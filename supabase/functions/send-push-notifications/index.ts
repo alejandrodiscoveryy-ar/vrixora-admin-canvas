@@ -369,6 +369,10 @@ async function finishRow(client: any, row: OutboxRow, status: "sent" | "failed" 
 }
 
 async function releaseForRetry(client: any, row: OutboxRow, lastError: string) {
+  if (row.attempt_count >= MAX_ATTEMPTS) {
+    await finishRow(client, row, "failed", lastError);
+    return;
+  }
   const retryAt = new Date(Date.now() + retryDelaySeconds(row.attempt_count) * 1000).toISOString();
   await client.from("notification_outbox").update({
     delivery_status: "pending",

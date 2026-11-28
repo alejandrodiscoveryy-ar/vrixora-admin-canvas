@@ -37,7 +37,7 @@ function parseProvider(raw: unknown): ProviderSample | null {
   return p;
 }
 type Level = "ok" | "warning" | "critical" | "unknown";
-type Signal = { label: string; value: string; detail: string; level: Level; action: string; gauge?: { value: number | null; warning: number; critical: number } };
+type Signal = { label: string; value: string; detail: string; level: Level; action: string; statusLabel?: string; gauge?: { value: number | null; warning: number; critical: number } };
 
 function parseSnapshot(raw: unknown): Snapshot {
   if (!raw || typeof raw !== "object") throw new Error("Medición no disponible");
@@ -111,8 +111,8 @@ function MetricGauge({ signal }: { signal: Signal }) {
 }
 function MetricPanel({ signal }: { signal: Signal }) {
   return <article className={cn("min-w-0 rounded-lg border border-border-subtle p-2 sm:p-3",premiumSurface)} title={signal.action}>
-    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5"><h3 className="text-sm font-semibold">{signal.label}</h3><span className={cn("text-[11px] leading-tight",colors[signal.level])}>{signal.level==="unknown"?(signal.value==="—"||signal.gauge?.value===null?"Sin datos":"Sin umbral"):"● "+levels[signal.level]}</span></div>
-    {signal.gauge?<MetricGauge signal={signal}/>:<p className="mt-3 text-lg sm:text-xl font-semibold tabular-nums break-words">{signal.value}</p>}
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5"><h3 className="text-sm font-semibold">{signal.label}</h3>{(signal.statusLabel || signal.level!=="unknown" || signal.value==="—" || signal.gauge?.value===null) && <span className={cn("text-[11px] leading-tight",colors[signal.level])}>{signal.statusLabel ?? (signal.level==="unknown"?"Sin datos":"● "+levels[signal.level])}</span>}</div>
+    {signal.gauge?<MetricGauge signal={signal}/>:<p className={cn("mt-2 font-semibold tabular-nums break-words",/^\d+$/.test(signal.value)?"text-3xl leading-none":"text-lg sm:text-xl",signal.level==="unknown"?"text-foreground":colors[signal.level])}>{signal.value}</p>}
     <p className="mt-1 text-xs leading-snug text-muted-foreground">{signal.detail}</p>
   </article>;
 }
@@ -198,11 +198,11 @@ export default function SystemHealthSection() {
   const opsFresh=!stale && !!ops && !!q.data && Date.parse(q.data.server_time)-Date.parse(ops.sampled_at)<=12*60_000;
   const observedSignal=(label:string,k:typeof operationsFields[number],detail:string,attention=false):Signal=>{
     const n=opsFresh && ops?ops[k]:null;
-    return {label,value:n===null?"—":String(n),detail,level:n===null?"unknown":attention&&n>0?"warning":"unknown",action:"Evidencia parcial: investigar el origen antes de intervenir."};
+    return {label,value:n===null?"—":String(n),detail,level:n===null?"unknown":attention?(n>0?"warning":"ok"):"unknown",statusLabel:n===null?"Sin datos":attention?(n>0?"● Revisar":"● Sin hallazgos"):undefined,action:"Evidencia parcial: investigar el origen antes de intervenir."};
   };
   const serviceSignals=[
-    observedSignal("Push pendientes vencidos","push_due_10m","En cola ≥10 min y elegibles para envío",true),
-    observedSignal("Push en proceso","push_processing_10m","Reclamados hace ≥10 min",true),
+    observedSignal("Push pendientes vencidos","push_due_10m","Pendientes ≥10 min con fecha de reintento alcanzada",true),
+    observedSignal("Push en proceso vencido","push_processing_10m","Reclamados hace ≥10 min",true),
     observedSignal("Push fallidos","push_failed_created_1h","Filas creadas en la última hora",true),
     observedSignal("Push enviados","push_sent_created_1h","Filas creadas en la última hora; no confirma recepción"),
   ];
