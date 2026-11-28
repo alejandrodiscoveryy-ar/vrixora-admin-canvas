@@ -74,7 +74,7 @@ async function collectLogs(rpc:(name:string,body:unknown)=>Promise<Response>) {
     if(res.ok){
       const raw=await res.json();
       const rows=raw?.result;
-      if(!Array.isArray(rows)) throw Error("invalid response");
+      if(raw?.error || !Array.isArray(rows) || rows.some(r=>!r || typeof r!=="object" || !["edge_logs","auth_audit_logs"].includes(r.source)) || new Set(rows.map(r=>r.source)).size!==rows.length) throw Error("invalid response");
       const edge=rows.find(r=>r.source==="edge_logs"), auth=rows.find(r=>r.source==="auth_audit_logs");
       const count=(row:Record<string,unknown>|undefined,key:string)=>{
         if(!row) return 0;
