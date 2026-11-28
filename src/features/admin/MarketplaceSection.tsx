@@ -114,6 +114,8 @@ function DriverDirectoryPortrait({
           key={activeUrl}
           src={activeUrl}
           alt={`Foto de ${name}`}
+          loading="lazy"
+          decoding="async"
           className="absolute inset-0 h-full w-full object-cover"
           onError={() => setFailedUrls((previous) => previous.includes(activeUrl)
             ? previous : [...previous, activeUrl])}
