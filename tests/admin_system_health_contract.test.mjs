@@ -121,8 +121,10 @@ test("v4 operations reuse central sampling and protect partial evidence",()=>{
 test("optional log monitoring uses a scoped credential and non-overlapping windows",()=>{
   const v5=read("supabase/migrations/20261128220000_system_health_api_auth_v5.sql");
   assert.match(collector,/Deno.env.get\("SYSTEM_HEALTH_LOGS_READ_TOKEN"\)/);
-  assert.match(collector,/if \(!token\) return/);
-  assert.match(collector,/getUTCMinutes\(\)%30!==5/);
+  assert.match(collector,/if\(!token\)\{/);
+  assert.match(collector,/p_status:0,p_metrics:null/);
+  assert.match(collector,/system_health_logs_due_v5/);
+  assert.match(collector,/now.getTime\(\)-5\*60_000/);
   assert.match(collector,/iso_timestamp_start/);
   assert.match(collector,/iso_timestamp_end/);
   assert.match(collector,/log_attributes\['response.status_code'\]/);
@@ -134,4 +136,13 @@ test("optional log monitoring uses a scoped credential and non-overlapping windo
   assert.match(health,/m.status_rows>0&&m.status_rows===m.api_rows/);
   assert.match(health,/Fuente de registros aún sin activar/);
   assert.doesNotMatch(health,/SYSTEM_HEALTH_LOGS_READ_TOKEN/);
+});
+
+test("log collection diagnoses missing secret and avoids repeat queries",()=>{
+  const sql=read("supabase/migrations/20261128225000_system_health_logs_diagnostic_v5.sql");
+  assert.match(sql,/status=0 and excluded.status<>0/);
+  assert.match(sql,/status<>0 or not coalesce\(p_has_token,false\)/);
+  assert.match(sql,/grant execute on function public.system_health_logs_due_v5\(timestamptz,boolean\) to service_role/);
+  assert.match(collector,/Health logs credential absent/);
+  assert.doesNotMatch(collector,/console\.(log|info|warn)\([^\n]*\+token/);
 });
