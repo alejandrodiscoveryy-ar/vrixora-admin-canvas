@@ -40,3 +40,11 @@ test("Driver listing shows retryable error without deleting photo records", () =
   assert.doesNotMatch(edge, /admin_get_marketplace_driver_360/);
   assert.doesNotMatch(edge.split('if (operation === "driver_directory_media") {')[1]?.split('if (operation === "operational_driver_avatars") {')[0] ?? "", /\.from\("driver_profiles"\)/);
 });
+
+
+test("Directory portraits defer offscreen image downloads", () => {
+  const portrait = page.split("function DriverDirectoryPortrait(")[1]?.split("const label = ")[0] ?? "";
+  assert.match(portrait, /loading="lazy"/);
+  assert.match(portrait, /decoding="async"/);
+  assert.match(portrait, /onError=/);
+});
