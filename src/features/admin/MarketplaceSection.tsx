@@ -1144,6 +1144,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
   const overview = useQuery({
     queryKey: ["marketplace-overview", projectId],
     queryFn: () => supabaseServices.marketplace.overview(projectId),
+    enabled: tab === "resumen" || tab === "trabajos",
     staleTime: 30_000,
     refetchInterval: (query) => query.state.status === "error" ? 120_000 : 60_000,
     refetchIntervalInBackground: false,
@@ -1708,7 +1709,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     return true;
   });
   const visibleDriverRows = filteredDriverRows.slice(0, driverVisibleCount);
-  const driverMediaIds = visibleDriverRows.map((row) => row.userId);
+  const driverMediaIds = Array.from(new Set(visibleDriverRows.map((row) => row.userId))).sort();
   const driverFiltersActive = Boolean(driverSearch || driverStatusFilter || driverAvailabilityFilter ||
     driverCategoryFilter || driverPeriodFilter || driverVerificationFilter);
   useEffect(() => {
@@ -1721,6 +1722,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     staleTime: 10 * 60_000,
     refetchInterval: 10 * 60_000,
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
     retry: 1,
   });
   const selectedDriverMedia = useQuery({
@@ -2288,6 +2290,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                                 <JobRadarShortcut
                                   projectId={projectId}
                                   jobId={job.jobId}
+                                  jobStatus={job.status}
                                   onOpen={() => {
                                     setJobDetailInitialTab("radar");
                                     setJobId(job.jobId);
@@ -3740,11 +3743,13 @@ type JobRadarAnalysis = {
   impacts: JobRadarImpact[];
 };
 
-function JobRadarShortcut({ projectId, jobId, onOpen }: {
+function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
   projectId: string;
   jobId: string;
+  jobStatus: string;
   onOpen: () => void;
 }) {
+  const historical = ["completed", "settled", "cancelled_by_customer", "cancelled_by_driver", "expired"].includes(jobStatus);
   const analysis = useQuery({
     queryKey: ["marketplace-job-radar-analysis", projectId, jobId],
     queryFn: async () => {
@@ -3755,8 +3760,10 @@ function JobRadarShortcut({ projectId, jobId, onOpen }: {
       if (error) throw error;
       return data as JobRadarAnalysis;
     },
-    staleTime: 15_000,
-    refetchInterval: 30_000,
+    staleTime: historical ? 60_000 : 15_000,
+    refetchInterval: historical ? false : 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: !historical,
   });
 
   const state = analysis.isPending || analysis.isError
