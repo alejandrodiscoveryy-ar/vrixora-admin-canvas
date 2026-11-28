@@ -52,6 +52,42 @@ export function parseMetrics(body: string) {
     net_tx:counters("node_network_transmit_bytes_total",iface),
   };
 }
+
+// Opt-in log query. Do not scan overlapping windows or use the project secret as a management token.
+const LOG_QUERY = "SELECT source, count() AS total, countIf(toInt32OrZero(log_attributes['response.status_code'])=429) AS http429, countIf(toInt32OrZero(log_attributes['response.status_code']) BETWEEN 500 AND 599) AS http5xx, countIf(log_attributes['response.status_code']!='') AS status_rows, countIf(log_attributes['auth_audit_event.action']='token_refreshed') AS refreshes, countIf(log_attributes['auth_audit_event.action']='logout') AS logouts, countIf(match(log_attributes['request.path'],'^/auth/v1/token') AND toInt32OrZero(log_attributes['response.status_code'])>=400) AS token_errors FROM logs WHERE source IN ('edge_logs','auth_audit_logs') GROUP BY source";
+async function collectLogs(rpc:(name:string,body:unknown)=>Promise<Response>) {
+  const token=Deno.env.get("SYSTEM_HEALTH_LOGS_READ_TOKEN");
+  if (!token) return;
+  const now=new Date();
+  if (now.getUTCMinutes()%30!==5) return;
+  const end=new Date(Math.floor(now.getTime()/1800000)*1800000);
+  const start=new Date(end.getTime()-1800000);
+  const url=new URL("https://api.supabase.com/v1/projects/vvxvnywzgtqhlaqpxyqh/analytics/endpoints/logs");
+  url.searchParams.set("sql",LOG_QUERY);
+  url.searchParams.set("iso_timestamp_start",start.toISOString());
+  url.searchParams.set("iso_timestamp_end",end.toISOString());
+  let status=0;
+  let metrics:Record<string,number>|null=null;
+  try {
+    const res=await fetch(url,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(10000)});
+    status=res.status;
+    if(res.ok){
+      const raw=await res.json();
+      const rows=raw?.result;
+      if(raw?.error || !Array.isArray(rows) || rows.some(r=>!r || typeof r!=="object" || !["edge_logs","auth_audit_logs"].includes(r.source)) || new Set(rows.map(r=>r.source)).size!==rows.length) throw Error("invalid response");
+      const edge=rows.find(r=>r.source==="edge_logs"), auth=rows.find(r=>r.source==="auth_audit_logs");
+      const count=(row:Record<string,unknown>|undefined,key:string)=>{
+        if(!row) return 0;
+        const v=row[key]; if(typeof v!=="number"||!Number.isSafeInteger(v)||v<0)throw Error("invalid count");
+        return v;
+      };
+      metrics={api_rows:count(edge,"total"),status_rows:count(edge,"status_rows"),http429:count(edge,"http429"),http5xx:count(edge,"http5xx"),token_errors:count(edge,"token_errors"),auth_rows:count(auth,"total"),refreshes:count(auth,"refreshes"),logouts:count(auth,"logouts")};
+      status=200;
+    }else await res.body?.cancel();
+  }catch{status=502;metrics=null;}
+  await rpc("system_health_record_logs_v5",{p_end:end.toISOString(),p_status:status,p_metrics:metrics});
+}
+
 Deno.serve(async req=>{
   const out=(status:number)=>Response.json({accepted:status===200},{status,headers:{"Cache-Control":"no-store"}});
   if(req.method!=="POST")return out(405);
@@ -80,6 +116,7 @@ Deno.serve(async req=>{
       }else await response.body?.cancel();
     }catch{status=503;raw=null;}
     const done=await rpc("system_health_finish_provider_v3",{challenge:nonce,provider_status:status,elapsed_ms:Math.round(performance.now()-started),raw_sample:raw});
+    if(done.ok) { try { await collectLogs(rpc); } catch { /* logs must not interrupt resource sampling */ } }
     return out(done.ok?200:502);
   }catch{return out(503);}
 });
