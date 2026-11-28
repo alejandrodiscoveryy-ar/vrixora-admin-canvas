@@ -2,7 +2,7 @@
 const BASE = "https://vvxvnywzgtqhlaqpxyqh.supabase.co";
 const allowed = new Set([
   "node_cpu_seconds_total","node_memory_MemTotal_bytes","node_memory_MemAvailable_bytes",
-  "node_memory_SwapTotal_bytes","node_memory_SwapFree_bytes","node_load1","node_boot_time_seconds",
+  "node_memory_SwapTotal_bytes","node_memory_SwapFree_bytes", "node_vmstat_pswpin", "node_vmstat_pswpout","node_load1","node_boot_time_seconds",
   "node_disk_io_time_seconds_total","node_disk_read_bytes_total","node_disk_written_bytes_total",
   "node_network_receive_bytes_total","node_network_transmit_bytes_total",
 ]);
@@ -41,6 +41,7 @@ export function parseMetrics(body: string) {
     metric_families:families.size, boot:gauge("node_boot_time_seconds"),
     ram_total:gauge("node_memory_MemTotal_bytes"),ram_available:gauge("node_memory_MemAvailable_bytes"),
     swap_total:gauge("node_memory_SwapTotal_bytes"),swap_free:gauge("node_memory_SwapFree_bytes"),
+    swap_in_pages:gauge("node_vmstat_pswpin"),swap_out_pages:gauge("node_vmstat_pswpout"),
     load1:gauge("node_load1"),
     cpu_total:cpu,cpu_idle:counters("node_cpu_seconds_total",s=>s.labels.mode==="idle"?cpuKey(s):null),
     cpu_iowait:counters("node_cpu_seconds_total",s=>s.labels.mode==="iowait"?cpuKey(s):null),
