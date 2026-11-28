@@ -29,7 +29,16 @@ function parseOperations(raw: unknown): OperationsSample | null {
   if (typeof p.sampled_at!=="string" || !Number.isFinite(Date.parse(p.sampled_at)) || !operationsFields.every(k=>Number.isSafeInteger(p[k])&&p[k]>=0)) return null;
   return p;
 }
-type HealthData = { operations: OperationsSample | null; server_time: string; snapshot: Snapshot; incidents: Incident[]; history: HistoryPoint[]; provider: ProviderSample | null; provider_history: ProviderSample[] };
+const logFields=["api_rows","status_rows","http429","http5xx","token_errors","auth_rows","refreshes","logouts"] as const;
+type LogMetrics=Record<typeof logFields[number],number>;
+type LogSample={window_end:string;sampled_at:string;status:number;metrics:LogMetrics|null};
+function parseLogs(raw:unknown):LogSample|null {
+  if(!raw||typeof raw!=="object")return null;
+  const p=raw as LogSample;
+  if(typeof p.window_end!=="string"||!Number.isFinite(Date.parse(p.window_end))||typeof p.sampled_at!=="string"||!Number.isFinite(Date.parse(p.sampled_at))||!Number.isInteger(p.status))return null;
+  return {...p,metrics:p.status===200&&p.metrics&&logFields.every(k=>Number.isSafeInteger(p.metrics![k])&&p.metrics![k]>=0)?p.metrics:null};
+}
+type HealthData = { logs:LogSample|null; operations: OperationsSample | null; server_time: string; snapshot: Snapshot; incidents: Incident[]; history: HistoryPoint[]; provider: ProviderSample | null; provider_history: ProviderSample[] };
 function parseProvider(raw: unknown): ProviderSample | null {
   if (!raw || typeof raw !== "object") return null;
   const p = raw as ProviderSample;
@@ -54,13 +63,14 @@ function parseHealth(raw: unknown): HealthData {
   if (!raw || typeof raw !== "object") throw new Error("Monitor no disponible");
   const row = raw as Record<string, unknown>;
   if (typeof row.server_time !== "string" || !Number.isFinite(Date.parse(row.server_time)) || !Array.isArray(row.incidents) || !Array.isArray(row.history)) throw new Error("Monitor incompleto");
-  return { operations: parseOperations(row.operations), server_time: row.server_time, snapshot: parseSnapshot(row.snapshot), incidents: row.incidents as Incident[], history: row.history as HistoryPoint[], provider: parseProvider(row.provider), provider_history: Array.isArray(row.provider_history) ? row.provider_history.map(parseProvider).filter((p): p is ProviderSample => p !== null) : [] };
+  return { logs:parseLogs(row.logs), operations: parseOperations(row.operations), server_time: row.server_time, snapshot: parseSnapshot(row.snapshot), incidents: row.incidents as Incident[], history: row.history as HistoryPoint[], provider: parseProvider(row.provider), provider_history: Array.isArray(row.provider_history) ? row.provider_history.map(parseProvider).filter((p): p is ProviderSample => p !== null) : [] };
 }
 function useHealthQuery(projectId: string, userId: string, enabled: boolean) {
   return useQuery({
-    queryKey: ["admin-system-health-v4", projectId, userId],
+    queryKey: ["admin-system-health-v5", projectId, userId],
     queryFn: async ({ signal }) => {
-      let { data, error } = await getSupabaseClient().rpc("admin_get_system_health_v4", { target_project_id: projectId }).abortSignal(signal);
+      let { data, error } = await getSupabaseClient().rpc("admin_get_system_health_v5", { target_project_id: projectId }).abortSignal(signal);
+      if (error?.code==="PGRST202") ({data,error}=await getSupabaseClient().rpc("admin_get_system_health_v4", {target_project_id:projectId}).abortSignal(signal));
       if (error?.code==="PGRST202") ({data,error}=await getSupabaseClient().rpc("admin_get_system_health_v3", {target_project_id:projectId}).abortSignal(signal));
       if (error) throw error;
       return parseHealth(data);
@@ -164,8 +174,8 @@ const missing = [
   ["Disk IO Balance exacto", "Créditos de ráfaga; actividad de disco y espera de E/S ya se miden"],
   ["Egress y Cached Egress", "Cuotas mensuales de tráfico"],
   ["Log Ingestion y Log Query", "Cuotas mensuales de registros"],
-  ["HTTP 5xx y 429", "Errores y restricciones de la API"],
-  ["Renovaciones y cierres de sesión", "Eventos de autenticación"],
+  ["HTTP 5xx y 429", "Lectura preparada; requiere autorización de registros y una muestra válida"],
+  ["Desconexiones inesperadas", "Los registros de autenticación no prueban el estado de sesión del dispositivo"],
   ["Sincronización de dispositivos", "Pendientes locales y conciliación"],
   ["Pruebas de extremo a extremo", "Radar, GPS, billetera e Impulsa: señales parciales disponibles; falta probar el recorrido completo"],
 ];
@@ -216,6 +226,21 @@ export default function SystemHealthSection() {
     observedSignal("Recargas sin asiento","topups_no_ledger_24h","Confirmadas en 24 h sin movimiento vinculado",true),
     observedSignal("Impulsa pendiente","impulsa_pending","Solicitudes por revisar"),
   ];
+  const logs=q.data?.logs;
+  const logsFresh=!stale && !!logs?.metrics && !!q.data && Date.parse(q.data.server_time)-Date.parse(logs.window_end)<=70*60_000;
+  const logSignal=(label:string,k:typeof logFields[number],detail:string,source:"api"|"auth",attention=false):Signal=>{
+    const m=logsFresh?logs?.metrics:null;
+    const n=m&&(source==="api"?m.status_rows>0&&m.status_rows===m.api_rows:m.auth_rows>0)?m[k]:null;
+    return {label,value:n===null?"—":String(n),detail,level:n===null?"unknown":attention?(n>0?"warning":"ok"):"unknown",statusLabel:n===null?"Sin datos":attention?(n>0?"● Revisar":"● Sin hallazgos"):undefined,action:"Conteos observados en registros de Supabase; no prueba extremo a extremo."};
+  };
+  const logSignals=[
+    logSignal("HTTP 429","http429","Respuestas limitadas por frecuencia","api",true),
+    logSignal("HTTP 5xx","http5xx","Errores del servidor","api",true),
+    logSignal("Errores de token","token_errors","HTTP ≥400 en endpoint /auth/v1/token","api",true),
+    logSignal("Respuestas HTTP","status_rows","Registros con código de respuesta","api"),
+    logSignal("Tokens renovados","refreshes","Eventos de renovación registrados","auth"),
+    logSignal("Cierres de sesión","logouts","Incluye cierres voluntarios; no prueba desconexión","auth"),
+  ];
   const dateLabel=(value:string)=>new Date(value).toLocaleString("es");
   return <main className="space-y-3 min-w-0" aria-label="Salud del sistema">
     <header className={cn("rounded-[var(--radius-card)] border p-3 space-y-2", premiumHeaderSurface)}>
@@ -263,6 +288,12 @@ export default function SystemHealthSection() {
       {opsFresh&&ops&&<p className="text-xs text-muted-foreground">Lectura: {dateLabel(ops.sampled_at)}</p>}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{serviceSignals.map(m=><MetricPanel key={m.label} signal={m}/>)}</div>
       <p className="text-xs text-muted-foreground">La cola no certifica la entrega al teléfono ni incluye todos los canales externos.</p>
+    </SectionCard>
+    <SectionCard appearance="premium" density="compact" module="resumen" title="API y autenticación" description="Registros del proyecto · ventanas cerradas de 30 min" contentClassName="p-2 sm:p-3 space-y-2">
+      {!logsFresh&&<p role="status" className="text-xs text-muted-foreground">{logs?.status===401||logs?.status===403?"Acceso de lectura a registros no autorizado.":!logs?"Fuente de registros aún sin activar.":"Sin lectura reciente válida de registros."}</p>}
+      {logsFresh&&logs&&<p className="text-xs text-muted-foreground">Ventana finalizada: {dateLabel(logs.window_end)}</p>}
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">{logSignals.map(m=><MetricPanel key={m.label} signal={m}/>)}</div>
+      <p className="text-xs text-muted-foreground">Los cierres voluntarios no se distinguen de los inesperados. Sin eventos o códigos completos no se certifica ausencia de fallos. No hay alertas automáticas de registros todavía.</p>
     </SectionCard>
     <SectionCard appearance="premium" density="compact" module="resumen" title="Operaciones de TukTuk" description="Evidencia registrada en el servidor · cobertura parcial" contentClassName="p-2 sm:p-3 space-y-2">
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{operationalSignals.map(m=><MetricPanel key={m.label} signal={m}/>)}</div>
