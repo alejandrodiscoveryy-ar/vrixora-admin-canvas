@@ -20,7 +20,7 @@ type CronCheck = { name: string; enabled: boolean; last_success: string | null; 
 type Snapshot = Record<Field, number> & { sampled_at: string; essential_cron: CronCheck[]; growth_24h_bytes?: number; days_to_90_percent?: number | null };
 type Incident = { id: number; code: string; severity: "warning" | "critical"; detail: string; opened_at: string; last_seen_at: string; resolved_at: string | null; acknowledged_at: string | null };
 type HistoryPoint = { at: string; database_bytes: number; client_connections: number; blocked_queries: number };
-type ProviderSample = { sampled_at: string; http_status: number; duration_ms?: number; metric_families?: number; ram_pct?: number | null; ram_total_mb?: number | null; swap_pct?: number | null; swap_total_mb?: number | null; cpu_pct?: number | null; cpu_iowait_pct?: number | null; disk_busy_pct?: number | null; load1?: number | null; cpu_count?: number | null; read_mbps?: number | null; write_mbps?: number | null; network_rx_mbps?: number | null; network_tx_mbps?: number | null };
+type ProviderSample = { sampled_at: string; http_status: number; duration_ms?: number; metric_families?: number; ram_pct?: number | null; ram_total_mb?: number | null; swap_pct?: number | null; swap_in_pages_s?: number | null; swap_out_pages_s?: number | null; swap_total_mb?: number | null; cpu_pct?: number | null; cpu_iowait_pct?: number | null; disk_busy_pct?: number | null; load1?: number | null; cpu_count?: number | null; read_mbps?: number | null; write_mbps?: number | null; network_rx_mbps?: number | null; network_tx_mbps?: number | null };
 type OperationsSample = { sampled_at: string; push_due_10m: number; push_processing_10m: number; push_failed_created_1h: number; push_sent_created_1h: number; published_jobs: number; published_no_trace_2m: number; jobs_in_incident: number; gps_stored: number; gps_recent_5m: number; topups_pending: number; topups_no_ledger_24h: number; impulsa_pending: number };
 const operationsFields = ["push_due_10m","push_processing_10m","push_failed_created_1h","push_sent_created_1h","published_jobs","published_no_trace_2m","jobs_in_incident","gps_stored","gps_recent_5m","topups_pending","topups_no_ledger_24h","impulsa_pending"] as const;
 function parseOperations(raw: unknown): OperationsSample | null {
@@ -142,11 +142,13 @@ function providerSignals(p: ProviderSample | null, stale: boolean): Signal[] {
     return {label,value:valid?n.toLocaleString("es",{maximumFractionDigits:1})+"%":"—",detail:valid?detail:"Esperando datos comparables",level:valid?threshold(n,w,c):"unknown",gauge:{value:valid?n:null,warning:w,critical:c},action:"Consultar recursos y carga en Supabase."};
   };
   const rate=(k:keyof ProviderSample)=>{const n=value(k);return n===null?"—":n.toLocaleString("es",{maximumFractionDigits:3})+" MB/s";};
+  const pages=(k:keyof ProviderSample)=>{const n=value(k);return n===null?"—":n.toLocaleString("es",{maximumFractionDigits:3})+" pág/s";};
   const load=value("load1"), cores=value("cpu_count"), latency=value("duration_ms");
   return [
     usage("CPU","cpu_pct",70,90,"Incluye espera de E/S"),
     usage("Memoria RAM","ram_pct",80,90,"Memoria no disponible"+(value("ram_total_mb")!==null?" · "+value("ram_total_mb")+" MB":"")),
     usage("Swap","swap_pct",50,85,"Espacio utilizado"+(value("swap_total_mb")!==null?" · "+value("swap_total_mb")+" MB":"")),
+    {label:"Intercambio real de memoria",value:pages("swap_in_pages_s")+" / "+pages("swap_out_pages_s"),detail:"Entrada / salida de Swap · promedio entre muestras; — si no hay datos comparables",level:"unknown",action:"Comparar actividad real con RAM y espera de disco. Swap ocupado no implica intercambio activo."},
     usage("Actividad de disco","disk_busy_pct",70,90,"Disco más ocupado; no es Disk IO Balance"),
     usage("Espera de E/S","cpu_iowait_pct",15,30,"CPU esperando disco"),
     {label:"Lectura / escritura",value:rate("read_mbps")+" / "+rate("write_mbps"),detail:"Máximo por disco; no es cuota",level:"unknown",action:"Comparar con los límites del proveedor."},

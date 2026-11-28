@@ -146,3 +146,15 @@ test("log collection diagnoses missing secret and avoids repeat queries",()=>{
   assert.match(collector,/Health logs credential absent/);
   assert.doesNotMatch(collector,/console\.(log|info|warn)\([^\n]*\+token/);
 });
+
+
+test("swap activity is optional and measured separately from occupancy",()=>{
+  const sql=read("supabase/migrations/20261128232000_system_health_swap_activity_v6.sql");
+  assert.match(collector,/node_vmstat_pswpin/);
+  assert.match(collector,/node_vmstat_pswpout/);
+  assert.match(sql,/swap_in_pages_s/);
+  assert.match(sql,/swap_out_pages_s/);
+  assert.match(sql,/raw_sample->>'boot' is not null/);
+  assert.match(sql,/secs between 30 and 900/);
+  assert.match(health,/Intercambio real de memoria/);
+});
