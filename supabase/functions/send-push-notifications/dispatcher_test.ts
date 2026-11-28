@@ -240,3 +240,17 @@ Deno.test("health alerts use only authorized admin web devices even if payload r
     } finally { globalThis.fetch=originalFetch; }
   }
 });
+
+Deno.test("dispatcher: exhausted device lookup failures become terminal rather than unclaimable pending", async () => {
+  for (const attempt of [4,5]) {
+    const {db,messages}=setup(["daily_exchange_rate"]);
+    db.tables.notification_outbox[0].attempt_count=attempt;
+    db.failures.add("push_device_tokens");
+    try {
+      await run(db);
+      equal(messages.length,0);
+      equal(db.tables.notification_outbox[0].delivery_status,attempt===5?"failed":"pending");
+      equal(db.tables.notification_outbox[0].claim_id,null);
+    } finally { globalThis.fetch=originalFetch; }
+  }
+});
