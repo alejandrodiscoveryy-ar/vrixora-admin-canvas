@@ -56,11 +56,17 @@ export function parseMetrics(body: string) {
 // Opt-in log query. Do not scan overlapping windows or use the project secret as a management token.
 const LOG_QUERY = "SELECT source, count() AS total, countIf(toInt32OrZero(log_attributes['response.status_code'])=429) AS http429, countIf(toInt32OrZero(log_attributes['response.status_code']) BETWEEN 500 AND 599) AS http5xx, countIf(log_attributes['response.status_code']!='') AS status_rows, countIf(log_attributes['auth_audit_event.action']='token_refreshed') AS refreshes, countIf(log_attributes['auth_audit_event.action']='logout') AS logouts, countIf(match(log_attributes['request.path'],'^/auth/v1/token') AND toInt32OrZero(log_attributes['response.status_code'])>=400) AS token_errors FROM logs WHERE source IN ('edge_logs','auth_audit_logs') GROUP BY source";
 async function collectLogs(rpc:(name:string,body:unknown)=>Promise<Response>) {
-  const token=Deno.env.get("SYSTEM_HEALTH_LOGS_READ_TOKEN");
-  if (!token) return;
+  const token=Deno.env.get("SYSTEM_HEALTH_LOGS_READ_TOKEN")?.trim();
   const now=new Date();
-  if (now.getUTCMinutes()%30!==5) return;
-  const end=new Date(Math.floor(now.getTime()/1800000)*1800000);
+  const end=new Date(Math.floor((now.getTime()-5*60_000)/1800000)*1800000);
+  const due=await rpc("system_health_logs_due_v5",{p_end:end.toISOString(),p_has_token:!!token});
+  if(!due.ok){console.warn("Health logs due check HTTP "+due.status);return;}
+  if(await due.json()!==true)return;
+  if(!token){
+    const saved=await rpc("system_health_record_logs_v5",{p_end:end.toISOString(),p_status:0,p_metrics:null});
+    console.info("Health logs credential absent; record HTTP "+saved.status);
+    return;
+  }
   const start=new Date(end.getTime()-1800000);
   const url=new URL("https://api.supabase.com/v1/projects/vvxvnywzgtqhlaqpxyqh/analytics/endpoints/logs");
   url.searchParams.set("sql",LOG_QUERY);
@@ -85,7 +91,8 @@ async function collectLogs(rpc:(name:string,body:unknown)=>Promise<Response>) {
       status=200;
     }else await res.body?.cancel();
   }catch{status=502;metrics=null;}
-  await rpc("system_health_record_logs_v5",{p_end:end.toISOString(),p_status:status,p_metrics:metrics});
+  const saved=await rpc("system_health_record_logs_v5",{p_end:end.toISOString(),p_status:status,p_metrics:metrics});
+  console.info("Health logs query HTTP "+status+"; record HTTP "+saved.status+"; accepted "+(saved.ok&&await saved.json()===true));
 }
 
 Deno.serve(async req=>{
