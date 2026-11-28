@@ -84,7 +84,9 @@ test("compact health overview keeps incident priority, freshness and readable ga
   assert.match(health,/alerts.length>0 \|\| stale \|\| \(!q.isPending && providerStale\) \|\| ack.isError/);
   assert.match(health,/max-w-\[220px\]/);
   assert.match(health,/Cómo interpretar las métricas/);
-  assert.match(health,/Sin umbral/);
+  assert.match(health,/Sin datos/);
+  assert.doesNotMatch(health,/Sin umbral/);
+  assert.match(health,/Sin hallazgos/);
   assert.match(health,/dot=\{\{r:2\}\}/);
   assert.match(health,/Cobertura parcial/);
 });
