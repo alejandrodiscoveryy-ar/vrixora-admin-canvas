@@ -18,7 +18,7 @@ test("health is privileged, first for TukTuk and preserves business summary",()=
   assert.match(sql,/revoke all on function .* from public, anon, authenticated/);
 });
 test("health polling is bounded, avoids background logging and communicates missing data",()=>{
-  assert.match(health,/REFRESH_MS = 60_000/);
+  assert.match(health,/REFRESH_MS = 120_000/);
   assert.match(health,/refetchIntervalInBackground: false/);
   assert.match(health,/retry: false/);
   assert.match(sql,/order by runid desc limit 100/);
