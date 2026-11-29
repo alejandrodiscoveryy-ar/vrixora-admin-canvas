@@ -161,7 +161,7 @@ export function SystemHealthProvider({ projectId, userId, enabled, children }: {
   const q = useHealthQuery(projectId, userId, enabled);
   const matchRoute = useMatchRoute();
   const onHealthPage = !!matchRoute({ to: "/admin/proyectos/$id/$section", params: { id: projectId, section: "salud" } });
-  const alerts = enabled && q.data && !unavailable(q) ? q.data.incidents.filter(i => !i.resolved_at) : [];
+  const alerts = enabled && q.data && !unavailable(q) ? q.data.incidents.filter(i => !i.resolved_at && (i.severity === "critical" || !i.acknowledged_at)) : [];
   const providerStale = enabled && !!q.data && providerUnavailable(q.data);
   return <HealthContext.Provider value={enabled ? { q, projectId } : null}>
     {enabled && !onHealthPage && (unavailable(q) || providerStale || alerts.length > 0) && <PageAlert tone={unavailable(q) || alerts.some(s => s.severity === "critical") ? "error" : "warning"} title={unavailable(q) ? "No se puede verificar la salud del sistema" : alerts.length ? alerts.length + " alerta(s) de infraestructura" : "Métricas oficiales sin confirmar"}>
