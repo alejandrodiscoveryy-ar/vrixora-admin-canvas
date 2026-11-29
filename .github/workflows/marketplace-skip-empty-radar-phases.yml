@@ -1,0 +1,35 @@
+name: Radar - fases vacías (PostgreSQL aislado)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261129184000_marketplace_skip_empty_radar_phases.sql'
+      - 'supabase/verification/marketplace_skip_empty_radar_phases_fixture.sql'
+      - '.github/workflows/marketplace-skip-empty-radar-phases.yml'
+permissions:
+  contents: read
+jobs:
+  radar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Ejecutar migración con datos ficticios y push simulado
+        run: |
+          docker run --rm --network host -e PGPASSWORD=postgres -v "$GITHUB_WORKSPACE:/repo:ro" postgres:17 psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f /repo/supabase/verification/marketplace_skip_empty_radar_phases_fixture.sql
