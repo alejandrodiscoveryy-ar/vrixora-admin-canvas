@@ -97,7 +97,9 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
       };
     },
     enabled: canManage,
-    refetchInterval: 60_000,
+    staleTime: 5 * 60_000,
+    refetchInterval: 15 * 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const driverAudience = useQuery({
@@ -138,7 +140,9 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
       };
     },
     enabled: canManage,
-    refetchInterval: 60_000,
+    staleTime: 60_000,
+    refetchInterval: (q) => q.state.data && q.state.data.pending_drivers === 0 ? 15 * 60_000 : 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const parsedBuild = Number(build);
