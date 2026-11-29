@@ -170,7 +170,7 @@ export default function AgencyVitalityOverview({
   const vitality = useQuery({
     queryKey: ["agency-vitality-v1", projectId, from, to],
     queryFn: () => fetchVitality(projectId, from, to),
-    staleTime: 60_000, refetchInterval: 60_000, refetchOnWindowFocus: false, retry: 1,
+    staleTime: 2 * 60_000, refetchInterval: 5 * 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: false, retry: 1,
   });
   const signals = useMemo(() => !vitality.isError && vitality.data ? agencyVitalitySignals(vitality.data) : [], [vitality.data, vitality.isError]);
   const priorities = signals.filter(s => s.priority >= 2).sort((a,b) => b.priority - a.priority);

@@ -96,7 +96,9 @@ export default function MarketplaceAlliesPanel({ projectId, canManage }: { proje
       return (Array.isArray(data) ? data : []) as Ally[];
     },
     enabled: Boolean(projectId),
-    refetchInterval: 120000,
+    staleTime: 2 * 60_000,
+    refetchInterval: 10 * 60_000,
+    refetchIntervalInBackground: false,
   });
   const identityStatus = useQuery({
     queryKey: ["marketplace-allies-identity-status", projectId],
@@ -108,7 +110,9 @@ export default function MarketplaceAlliesPanel({ projectId, canManage }: { proje
       return (Array.isArray(data) ? data : []) as AllyIdentityStatus[];
     },
     enabled: canManage && Boolean(projectId),
-    refetchInterval: 120000,
+    staleTime: 2 * 60_000,
+    refetchInterval: 10 * 60_000,
+    refetchIntervalInBackground: false,
   });
   const contacts = useQuery({
     queryKey: ["marketplace-allies-private-whatsapp", projectId],
@@ -120,7 +124,9 @@ export default function MarketplaceAlliesPanel({ projectId, canManage }: { proje
       return (Array.isArray(data) ? data : []) as AllyContact[];
     },
     enabled: canManage && Boolean(projectId),
-    refetchInterval: 120000,
+    staleTime: 2 * 60_000,
+    refetchInterval: 10 * 60_000,
+    refetchIntervalInBackground: false,
   });
   const contactByAlly = new Map((contacts.data ?? []).map((row) => [row.id, row.whatsapp]));
   const identityByAlly = new Map((identityStatus.data ?? []).map((row) => [row.id, row.masked]));

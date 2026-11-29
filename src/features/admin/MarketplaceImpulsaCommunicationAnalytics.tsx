@@ -156,7 +156,7 @@ export default function MarketplaceImpulsaCommunicationAnalytics({projectId,canM
   const [expanded,setExpanded]=useState<Set<string>>(() => new Set());
   const query=useQuery({queryKey:["impulsa-communication-analytics",projectId,days],
     queryFn:()=>fetchReport(projectId,days),enabled:Boolean(projectId),
-    staleTime:60_000,refetchInterval:120_000,refetchIntervalInBackground:false,retry:1,
+    staleTime:5*60_000,refetchInterval:15*60_000,refetchIntervalInBackground:false,refetchOnWindowFocus:false,retry:1,
   });
   const d=query.data,t=d?.totals??zero;
   const promoterIds=(d?.drivers??[]).map(driver=>driver.driver_user_id);
@@ -173,7 +173,7 @@ export default function MarketplaceImpulsaCommunicationAnalytics({projectId,canM
     queryKey:["impulsa-driver-contacts",projectId,promoterIds.join("|")],
     queryFn:()=>fetchImpulsaDriverContacts(projectId,promoterIds),
     enabled:canManage && query.isSuccess && promoterIds.length>0,
-    staleTime:60_000,refetchInterval:120_000,refetchIntervalInBackground:false,retry:1,
+    staleTime:5*60_000,refetchInterval:15*60_000,refetchIntervalInBackground:false,refetchOnWindowFocus:false,retry:1,
   });
   const timeline=useMemo(()=>d?.trend.map(x=>({date:dateLabel(x.day),clics:number(x.clicks),
     cotizaciones:number(x.quotes),solicitudes:number(x.requests),difusiones:number(x.shares)}))??[],[d?.trend]);

@@ -104,12 +104,16 @@ export default function PagosSection({ projectId }: { projectId: string }) {
   const query = useQuery({
     queryKey: ["admin-payments", projectId],
     queryFn: () => supabaseServices.payments.listAdmin(projectId),
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
   });
   const licenses = useQuery({
     queryKey: ["admin-licenses", projectId],
     queryFn: () => supabaseServices.licenses.list(projectId),
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
   });
   const renewalLicenseIds = useMemo(
     () => [
@@ -130,7 +134,9 @@ export default function PagosSection({ projectId }: { projectId: string }) {
         )
       ).flat(),
     enabled: query.data !== undefined,
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
   });
   const clients = useQuery({
     queryKey: ["admin-clients", projectId],
@@ -143,7 +149,9 @@ export default function PagosSection({ projectId }: { projectId: string }) {
   const preinvoices = useQuery({
     queryKey: ["admin-preinvoices", projectId],
     queryFn: () => supabaseServices.foundations.listPreinvoices(projectId, true),
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const refresh = () => {
