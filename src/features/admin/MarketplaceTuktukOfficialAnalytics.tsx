@@ -86,7 +86,7 @@ export default function MarketplaceTuktukOfficialAnalytics({projectId,canManage,
   const query=useQuery({
     queryKey:["tuktuk-official-communications",projectId,days],
     queryFn:()=>getReport(projectId,days),enabled:Boolean(projectId)&&mode!=="generator",
-    staleTime:60_000,refetchInterval:120_000,refetchIntervalInBackground:false,retry:1,
+    staleTime:5*60_000,refetchInterval:15*60_000,refetchIntervalInBackground:false,refetchOnWindowFocus:false,retry:1,
   });
   const d=query.data,t=d?.totals??zero;
   const timeline=useMemo(()=>(d?.trend??[]).map(v=>({
