@@ -1,0 +1,32 @@
+name: Cash refunds - isolated
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-cash-refund-engine-candidate.sql'
+      - 'supabase/verification/cash_refund_disposable_fixture.sql'
+      - 'src/features/admin/MarketplaceCashRefundPanel.tsx'
+      - 'src/features/admin/MarketplaceSection.tsx'
+      - '.github/workflows/cash-refunds-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  refund-ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cash_refunds
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cash_refunds"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Test cash refund ledger on disposable PostgreSQL
+        run: |
+          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d cash_refunds -v ON_ERROR_STOP=1 -f supabase/verification/cash_refund_disposable_fixture.sql
