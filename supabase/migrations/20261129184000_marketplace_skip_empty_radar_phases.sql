@@ -148,7 +148,7 @@ begin
           as c(radius_stage integer, eligible_from timestamptz)
         where c.eligible_from is not null and (
           c.radius_stage=v_current_stage or
-          (c.radius_stage<v_current_stage and c.eligible_from>now())
+          (c.radius_stage<v_current_stage and c.eligible_from >= v_base_time + make_interval(secs => (v_current_stage-1)*v_interval-v_offset))
         )
       ) then
         select min(c.radius_stage) into v_next_stage
