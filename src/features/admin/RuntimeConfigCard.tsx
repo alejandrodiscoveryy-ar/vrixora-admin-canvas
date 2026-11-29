@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 
 type App = "conductor" | "cliente";
+type Group = "runtime" | "motion";
 type Values = Record<string, number>;
 type Limit = { default: number; min: number; max: number };
 type History = { revision: number; config: Values; changed_at: string };
@@ -21,15 +22,26 @@ const LABELS: Record<string, string> = {
   fleet_poll_seconds: "Actualización de flota",
   exchange_poll_seconds: "Tasa de cambio",
   lite_support_poll_seconds: "Soporte Lite",
+  available_sample_seconds: "GPS disponible · muestreo WebApp",
+  available_stream_seconds: "GPS disponible · muestreo Android",
+  available_heartbeat_seconds: "GPS disponible · reporte periódico",
+  available_distance_meters: "GPS disponible · distancia de actualización",
+  active_sample_seconds: "GPS en servicio · muestreo",
+  active_heartbeat_seconds: "GPS en servicio · reporte periódico",
+  active_distance_meters: "GPS en servicio · distancia de actualización",
+  offer_recovery_seconds: "Recuperación de ofertas sin notificación",
+  presence_heartbeat_seconds: "Reporte de presencia",
+  tracking_poll_seconds: "Seguimiento de carrera",
 };
 
 export default function RuntimeConfigCard({ projectId }: { projectId: string }) {
   const [app, setApp] = useState<App>("conductor");
+  const [group, setGroup] = useState<Group>("runtime");
   const [draft, setDraft] = useState<{ revision: number; values: Values } | null>(null);
   const query = useQuery({
-    queryKey: ["runtime-config-v1", projectId, app],
+    queryKey: ["runtime-config", projectId, app, group],
     queryFn: async (): Promise<Snapshot> => {
-      const { data, error } = await getSupabaseClient().rpc("admin_get_tuktuk_runtime_history_v1", {
+      const { data, error } = await getSupabaseClient().rpc(group === "motion" ? "admin_get_tuktuk_motion_history_v2" : "admin_get_tuktuk_runtime_history_v1", {
         target_project_id: projectId, target_app: app,
       });
       if (error) throw error;
@@ -52,11 +64,11 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
       if (!snapshot || stale) throw new Error("Revisa la configuración vigente antes de guardar.");
       const revision = draft?.revision ?? snapshot.current.revision;
       const { error } = restore === null
-        ? await getSupabaseClient().rpc("admin_set_tuktuk_runtime_config_v1", {
+        ? await getSupabaseClient().rpc(group === "motion" ? "admin_set_tuktuk_motion_config_v2" : "admin_set_tuktuk_runtime_config_v1", {
             target_project_id: projectId, target_app: app, expected_revision: revision,
             target_config: values,
           })
-        : await getSupabaseClient().rpc("admin_restore_tuktuk_runtime_config_v1", {
+        : await getSupabaseClient().rpc(group === "motion" ? "admin_restore_tuktuk_motion_config_v2" : "admin_restore_tuktuk_runtime_config_v1", {
             target_project_id: projectId, target_app: app, expected_revision: revision,
             restore_revision: restore,
           });
@@ -74,6 +86,12 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
     setDraft(null);
     setApp(next);
   }
+  function changeGroup(next: Group) {
+    if (next === group) return;
+    if (draft && !window.confirm("¿Descartar cambios sin guardar?")) return;
+    setDraft(null);
+    setGroup(next);
+  }
   function restore(revision: number) {
     if (window.confirm("¿Restaurar esta revisión? Se conservará el historial.")) {
       save.mutate(revision);
@@ -82,16 +100,21 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
   return (
     <SectionCard title="Control remoto de aplicaciones" module="configuracion" appearance="premium" density="compact">
       <div className="space-y-4">
-        <p className="text-sm text-text-secondary">Ajustes operativos para versiones compatibles. No cambian tarifas, permisos ni carreras activas. La aplicación recoge los cambios al renovar la configuración; no es instantáneo.</p>
+        <p className="text-sm text-text-secondary">Ajustes operativos para versiones compatibles. No cambian tarifas ni permisos. Los intervalos activos del GPS se mantienen durante el servicio mientras la aplicación conserva la sesión de trabajo. La aplicación recoge los cambios al renovar la configuración; no es instantáneo.</p>
         <div className="flex flex-wrap gap-2">
           <Button variant={app === "conductor" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeApp("conductor")}>Conductor</Button>
           <Button variant={app === "cliente" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeApp("cliente")}>Cliente</Button>
           <Button variant="outline" disabled={save.isPending || query.isFetching} onClick={() => void query.refetch()}>Actualizar</Button>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant={group === "runtime" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeGroup("runtime")}>Operación y sincronización</Button>
+          <Button variant={group === "motion" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeGroup("motion")}>GPS y seguimiento</Button>
+        </div>
+        {group === "motion" && <p role="note" className="text-sm text-amber-400">Conserva los valores iniciales hasta completar las pruebas de ubicación, recepción de ofertas y seguimiento en WebApp y Android. Los límites de seguridad y llegada automática no son editables.</p>}
         {query.isPending && <p className="text-sm">Cargando configuración…</p>}
         {query.isError && <p role="alert" className="text-sm text-red-400">No se pudo consultar la configuración. No se aplicaron cambios.</p>}
         {snapshot && <>
-          <p className="text-xs text-text-secondary">Revisión vigente: {snapshot.current.revision} · todos los valores en segundos</p>
+          <p className="text-xs text-text-secondary">Revisión vigente: {snapshot.current.revision} · {group === "motion" ? "segundos y metros" : "segundos"}</p>
           {stale && <p role="alert" className="text-sm text-amber-400">La revisión cambió en el servidor. Descarta tu edición y revisa los valores nuevos.</p>}
           <div className="grid gap-3 md:grid-cols-2">
             {Object.entries(snapshot.policy).map(([key, limit]) => (
@@ -104,7 +127,7 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
                     const value = event.currentTarget.value === "" ? NaN : Number(event.currentTarget.value);
                     setDraft({ revision: draft?.revision ?? snapshot.current.revision, values: { ...values, [key]: value } });
                   }} />
-                <span className="block text-xs text-text-secondary">Rango: {limit.min}–{limit.max} s · inicial: {limit.default} s</span>
+                <span className="block text-xs text-text-secondary">Rango: {limit.min}–{limit.max} {key.endsWith("_meters") ? "m" : "s"} · inicial: {limit.default} {key.endsWith("_meters") ? "m" : "s"}</span>
               </label>
             ))}
           </div>
