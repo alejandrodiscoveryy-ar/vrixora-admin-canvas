@@ -1,0 +1,36 @@
+name: "TukTuk · configuración remota aislada"
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-runtime-config-v1-candidate.sql'
+      - 'supabase/verification/tuktuk_runtime_config_v1_fixture.sql'
+      - '.github/workflows/tuktuk-runtime-config-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime-config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: runtime_config_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d runtime_config_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Isolated SQL contract tests
+        run: |
+          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d runtime_config_fixture -v ON_ERROR_STOP=1 -f supabase/verification/tuktuk_runtime_config_v1_fixture.sql
