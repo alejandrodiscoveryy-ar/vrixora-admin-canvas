@@ -12,6 +12,12 @@ const statusNames:Record<string,string>={requested:"Solicitada",reserved:"Aproba
 const labels:Record<Action,string>={approve:"Aprobar y reservar",start_payment:"Iniciar transferencia manual",cancel:"Cancelar solicitud",confirm_paid:"Registrar transferencia realizada",reconcile_not_sent:"Confirmar que no se transfirió"};
 const cup=(n:number|string)=>new Intl.NumberFormat("es-CU",{maximumFractionDigits:2}).format(Number(n))+" CUP";
 const date=(v:string)=>new Date(v).toLocaleString("es-CU");
+function downloadReceipt(r:Refund){
+ if(r.status!=="paid"||!r.payment_reference||!r.paid_at||!r.ledger_transaction_id)return;
+ const content=["TUKTUK — CONSTANCIA INTERNA DE DEVOLUCIÓN","No sustituye el comprobante emitido por el banco.","Conductor: "+(r.display_name||"Conductor"),"Importe: "+cup(r.amount),"Fecha de registro: "+date(r.paid_at),"Referencia bancaria: "+r.payment_reference,"Recarga original: "+r.topup_id,"Expediente: "+r.id,"Asiento de billetera: "+r.ledger_transaction_id,"Motivo: "+r.reason].join("\n");
+ const url=URL.createObjectURL(new Blob([content],{type:"text/plain;charset=utf-8"}));
+ const link=document.createElement("a");link.href=url;link.download="TukTuk-devolucion-"+r.id+".txt";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 const fieldClass="w-full rounded-md border border-border-default bg-background px-3 py-2 text-sm text-foreground";
 function errorMessage(e:unknown):string {
  const msg=e instanceof Error?e.message:String(e);
@@ -87,6 +93,7 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
     {r.status==="paying"&&<p className="text-sm">Fondos reservados. No repitas una transferencia sin comprobar el resultado en el banco.</p>}
     {r.payment_reference&&<p className="text-sm break-all">Referencia: {r.payment_reference} · {r.paid_at?date(r.paid_at):""}</p>}
     {r.ledger_transaction_id&&<p className="text-xs break-all">Asiento: {r.ledger_transaction_id}</p>}
+    {r.status==="paid"&&r.payment_reference&&r.ledger_transaction_id&&<Button size="sm" variant="outline" onClick={()=>downloadReceipt(r)}>Descargar constancia</Button>}
     <details><summary className="text-sm cursor-pointer">Historial y constancia</summary><p className="text-xs break-words">{r.evidence_note}</p>{(r.events??[]).map(e=><p className="text-xs break-words" key={e.id}>{date(e.created_at)} · {statusNames[e.to_status]||e.to_status} · {e.note}</p>)}</details>
     {canManage&&<div className="flex flex-wrap gap-2">
      {r.status==="requested"&&<Button size="sm" disabled={busy} onClick={()=>beginAction(r,"approve")}>Aprobar y reservar</Button>}
