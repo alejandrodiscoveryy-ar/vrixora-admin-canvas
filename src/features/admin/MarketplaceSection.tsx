@@ -1,3 +1,4 @@
+import MarketplaceCashRefundPanel from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import MarketplaceRecoverServiceButton from "@/features/admin/MarketplaceRecoverServiceButton";
 import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
@@ -2632,6 +2633,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
           <>
           <TabsContent value="billeteras" className="mt-3">
             <section aria-label="Billeteras" data-nav-tone="finanzas" className="marketplace-record-workspace min-w-0 space-y-2.5">
+              {tab === "billeteras" && <MarketplaceCashRefundPanel key={projectId} projectId={projectId} canManage={canManagePayments} /> }
               <div className={cn("marketplace-record-toolbar marketplace-wallet-toolbar relative isolate overflow-hidden rounded-[var(--radius-card)] border p-3", premiumHeaderSurface)}>
                 <WalletCards aria-hidden="true" className="pointer-events-none absolute marketplace-finance-watermark" />
                 <div className="marketplace-wallet-toolbar-top relative z-10 grid min-w-0 gap-2.5">
