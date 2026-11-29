@@ -1,7 +1,8 @@
 -- Skip empty radar phases using a shared persisted eligibility clock.
 ALTER TABLE public.marketplace_job_radar_trace
   ADD COLUMN IF NOT EXISTS acceleration_seconds integer NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS acceleration_published_at timestamptz;
+  ADD COLUMN IF NOT EXISTS acceleration_published_at timestamptz,
+  ADD COLUMN IF NOT EXISTS acceleration_settings_updated_at timestamptz;
 CREATE OR REPLACE FUNCTION app_private.marketplace_dispatch_candidate_state(target_project_id uuid, target_driver_user_id uuid, target_vehicle_id text, target_job_id uuid)
  RETURNS TABLE(policy_enabled boolean, allowed boolean, distance_km numeric, radius_stage integer, radius_limit_km numeric, rating_average numeric, rating_count bigint, rating_preferred boolean, eligible_from timestamp with time zone, rating_score numeric, tie_breaker text)
  LANGUAGE sql
@@ -22,11 +23,13 @@ AS $function$
         AND a.priority_until>now()
         AND app_private.marketplace_promo_preferred_eligible(a.job_id,a.driver_user_id,a.source_code)
     ) ELSE b.allowed OR (b.policy_enabled AND b.eligible_from IS NOT NULL AND b.eligible_from <= now() + make_interval(secs => coalesce(t.acceleration_seconds,0))) END,
-    b.distance_km,b.radius_stage,b.radius_limit_km,b.rating_average,b.rating_count,b.rating_preferred,case when b.policy_enabled then b.eligible_from - make_interval(secs => coalesce(t.acceleration_seconds,0)) else b.eligible_from end,b.rating_score,b.tie_breaker
+    b.distance_km,b.radius_stage,b.radius_limit_km,b.rating_average,b.rating_count,b.rating_preferred,case when b.policy_enabled and b.eligible_from is not null then greatest(coalesce(j.published_at,j.created_at),b.eligible_from - make_interval(secs => coalesce(t.acceleration_seconds,0))) else b.eligible_from end,b.rating_score,b.tie_breaker
   FROM app_private.marketplace_promo_base_candidate_state(target_project_id,target_driver_user_id,target_vehicle_id,target_job_id) b
   LEFT JOIN public.jobs j ON j.project_id=target_project_id AND j.id=target_job_id
+  LEFT JOIN public.project_marketplace_dispatch_settings cfg ON cfg.project_id=j.project_id
   LEFT JOIN public.marketplace_job_radar_trace t ON t.project_id=j.project_id AND t.job_id=j.id
     AND t.acceleration_published_at=coalesce(j.published_at,j.created_at)
+    AND t.acceleration_settings_updated_at=cfg.updated_at
 $function$;
 CREATE OR REPLACE FUNCTION app_private.enqueue_marketplace_job_offer_wave(target_job_id uuid)
  RETURNS integer
@@ -37,6 +40,7 @@ AS $function$
 declare
   v_project_id uuid;
   v_base_time timestamptz;
+  v_settings_updated_at timestamptz;
   v_candidates jsonb := '[]'::jsonb;
   v_promo_active boolean;
   v_offset integer := 0;
@@ -73,7 +77,7 @@ begin
         'expansion_seconds',cfg.expansion_seconds,
         'expansion_enabled',cfg.expansion_enabled,
         'outside_radius_allowed',cfg.allow_outside_max_radius
-      ) into v_radar_used,v_radar_snapshot
+      ), cfg.updated_at into v_radar_used,v_radar_snapshot,v_settings_updated_at
     from public.jobs j
     left join public.project_marketplace_dispatch_settings cfg
        on cfg.project_id=j.project_id
@@ -132,7 +136,7 @@ begin
     v_radius_count := (case when v_radar_snapshot->>'r1' is not null then 1 else 0 end)
       + (case when v_radar_snapshot->>'r2' is not null then 1 else 0 end)
       + (case when v_radar_snapshot->>'r3' is not null then 1 else 0 end);
-    select case when t.acceleration_published_at=v_base_time then t.acceleration_seconds else 0 end
+    select case when t.acceleration_published_at=v_base_time and t.acceleration_settings_updated_at=v_settings_updated_at then t.acceleration_seconds else 0 end
       into v_offset from public.marketplace_job_radar_trace t
       where t.project_id=v_project_id and t.job_id=target_job_id for update;
     if found and v_interval>0 and v_radius_count>0 then
@@ -154,7 +158,8 @@ begin
           v_skip := greatest(0,(v_next_stage-1)*v_interval-v_elapsed-v_offset);
           if v_skip>0 then
             update public.marketplace_job_radar_trace
-              set acceleration_seconds=v_offset+v_skip,acceleration_published_at=v_base_time
+              set acceleration_seconds=v_offset+v_skip,acceleration_published_at=v_base_time,
+                  acceleration_settings_updated_at=v_settings_updated_at
               where project_id=v_project_id and job_id=target_job_id;
           end if;
         end if;
