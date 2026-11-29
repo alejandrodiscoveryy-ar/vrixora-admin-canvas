@@ -307,7 +307,9 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
   const exchange = useQuery({
     queryKey: ["eltoque-integration", projectId],
     queryFn: () => getElToqueIntegration(projectId),
-    refetchInterval: 60_000,
+    staleTime: 60_000,
+    refetchInterval: 10 * 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const pricingRoute = useRouterState({
