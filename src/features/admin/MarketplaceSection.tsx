@@ -1306,6 +1306,11 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     queryKey: ["marketplace-driver-360", projectId, driver360Id],
     queryFn: () => supabaseServices.marketplace.getDriver360(projectId, driver360Id!),
     enabled: Boolean(driver360Id),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => !driver360Id ? false : query.state.status === "error" ? 240_000 : 120_000,
+    refetchIntervalInBackground: false,
   });
 
   const driverFinancial360 = useQuery({
@@ -3106,7 +3111,13 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                 financialLoading={driverFinancial360.isLoading}
                 media={resolvedDriver360Media}
                 isAvailable={
-                  driverRows.find((item) => item.userId === driver360Id)?.isAvailable ?? null
+                  driver360.isError
+                    ? null
+                    : driver360.data.vehicles.some((entry) =>
+                        entry.assignment?.isActive &&
+                        entry.vehicle.marketplaceStatus === "active" &&
+                        entry.assignment.isAvailable
+                      )
                 }
                 onOpenJob={(id) => {
                   setDriver360Id(null);
