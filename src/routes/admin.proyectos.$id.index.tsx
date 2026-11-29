@@ -72,8 +72,8 @@ export function ResumenPage({ id }: { id: string }) {
     queryKey: ["admin-clients", id],
     queryFn: () => supabaseServices.licenses.listClients(id),
     enabled: !permissionsLoading && canViewUsers,
-    staleTime: 30_000,
-    refetchInterval: (query) => query.state.status === "error" ? 120_000 : REFRESH_INTERVAL,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
     refetchIntervalInBackground: false,
     retry: 1,
   });
@@ -305,7 +305,7 @@ function StrategicCharts({ projectId, from, to, fleet, appUsers }: { projectId: 
       if (error) throw error;
       return parseAgencyVitality(data);
     },
-    staleTime: 60_000, refetchInterval: (query) => query.state.status === "error" ? 120_000 : 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: false, retry: 1,
+    staleTime: 2 * 60_000, refetchInterval: 5 * 60_000, refetchIntervalInBackground: false, refetchOnWindowFocus: false, retry: 1,
   });
   const d = query.isError ? undefined : query.data;
   const fmt = (v: number) => new Intl.NumberFormat("es-CU", { maximumFractionDigits: 1 }).format(v);
