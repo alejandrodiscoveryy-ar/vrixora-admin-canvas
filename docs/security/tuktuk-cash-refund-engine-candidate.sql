@@ -155,6 +155,7 @@ BEGIN
   NEW.real_delta:=NEW.amount_delta; NEW.impulsa_delta:=NEW.amount_delta; rh:=rh-wd.amount; ih:=ih-wd.amount;
  ELSIF NEW.transaction_type='cash_refund' THEN
   PERFORM app_private.require_project_permission(NEW.project_id,'payments.manage');
+  PERFORM app_private.require_project_permission(NEW.project_id,'payments.correct');
   SELECT * INTO rf FROM app_private.marketplace_cash_refunds r WHERE r.project_id=NEW.project_id AND r.user_id=NEW.user_id AND r.id::text=NEW.source_id AND r.status='paying';
   IF NOT FOUND OR NEW.source_type<>'cash_refund' OR NEW.amount_delta<>-rf.amount OR NEW.idempotency_key<>rf.id OR NEW.actor_id IS DISTINCT FROM auth.uid() OR nullif(btrim(NEW.metadata->>'payment_reference'),'') IS NULL THEN RAISE EXCEPTION 'CASH_REFUND_LEDGER_INVALID' USING ERRCODE='22023'; END IF;
   NEW.real_delta:=NEW.amount_delta; rh:=rh-rf.amount;
@@ -186,6 +187,7 @@ CREATE FUNCTION app_private.admin_create_cash_refund_v1(pid uuid,tid uuid,amt nu
 DECLARE actor uuid; uid uuid; rf app_private.marketplace_cash_refunds%ROWTYPE;
 BEGIN
  actor:=app_private.require_project_permission(pid,'payments.manage');
+ PERFORM app_private.require_project_permission(pid,'payments.correct');
  IF NOT EXISTS(SELECT 1 FROM public.projects WHERE id=pid AND slug='tuktuk-control') THEN RAISE EXCEPTION 'CASH_REFUND_INVALID_PROJECT'; END IF;
  IF req_key IS NULL OR amt IS NULL OR amt<=0 OR amt>100000000 OR amt<>round(amt,2) OR nullif(btrim(why),'') IS NULL OR length(why)>500 OR nullif(btrim(evidence),'') IS NULL OR length(evidence)>500 THEN RAISE EXCEPTION 'CASH_REFUND_INVALID_REQUEST' USING ERRCODE='22023'; END IF;
  SELECT user_id INTO uid FROM public.topups WHERE project_id=pid AND id=tid;
@@ -208,6 +210,7 @@ CREATE FUNCTION app_private.admin_act_cash_refund_v1(pid uuid,rid uuid,expected 
 DECLARE actor uuid; uid uuid; rf app_private.marketplace_cash_refunds%ROWTYPE; next_status text; tx uuid; ref text:=nullif(btrim(bank_ref),'');
 BEGIN
  actor:=app_private.require_project_permission(pid,'payments.manage');
+ PERFORM app_private.require_project_permission(pid,'payments.correct');
  IF NOT EXISTS(SELECT 1 FROM public.projects WHERE id=pid AND slug='tuktuk-control') THEN RAISE EXCEPTION 'CASH_REFUND_INVALID_PROJECT'; END IF;
  IF expected IS NULL OR nullif(btrim(note),'') IS NULL OR length(note)>500 OR length(coalesce(ref,''))>120 THEN RAISE EXCEPTION 'CASH_REFUND_INVALID_ACTION' USING ERRCODE='22023'; END IF;
  SELECT user_id INTO uid FROM app_private.marketplace_cash_refunds WHERE project_id=pid AND id=rid;
