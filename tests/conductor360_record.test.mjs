@@ -23,3 +23,19 @@ test("expediente responsive y sin estadísticas falsas", () => {
   assert.match(ui, /Información restringida por permisos/);
   assert.match(ui, /Ver servicios anteriores/);
 });
+
+test("la disponibilidad 360 no depende de la caché del directorio ni de Impulsa", () => {
+  const parent = readFileSync(new URL("../src/features/admin/MarketplaceSection.tsx", import.meta.url), "utf8");
+  const detailQuery = parent.split("const driver360 = useQuery({")[1].split("const driverFinancial360")[0];
+  assert.match(detailQuery, /enabled: Boolean\(driver360Id\)/);
+  assert.match(detailQuery, /staleTime: 0/);
+  assert.match(detailQuery, /refetchIntervalInBackground: false/);
+  assert.match(detailQuery, /!driver360Id \? false/);
+  const availability = parent.split("<MarketplaceDriver360Record")[1].split("onOpenJob=")[0];
+  assert.match(availability, /driver360\.isError\s*\? null/);
+  assert.match(availability, /driver360\.data\.vehicles\.some/);
+  assert.match(availability, /entry\.assignment\?\.isActive/);
+  assert.match(availability, /entry\.vehicle\.marketplaceStatus === "active"/);
+  assert.match(availability, /entry\.assignment\.isAvailable/);
+  assert.doesNotMatch(availability, /driverRows|identity|impulsa/i);
+});
