@@ -105,8 +105,9 @@ export default function MarketplaceDriverConsistencyPanel({
     queryKey: ["marketplace-driver-consistency", projectId, days],
     queryFn: () => getConsistency(projectId, days),
     enabled,
-    staleTime: 60_000,
-    refetchInterval: enabled ? 120_000 : false,
+    staleTime: 5 * 60_000,
+    refetchInterval: enabled ? 10 * 60_000 : false,
+    refetchOnWindowFocus: false,
     refetchIntervalInBackground: false,
     retry: 1,
   });
