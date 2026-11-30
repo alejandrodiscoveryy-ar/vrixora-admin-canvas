@@ -4644,7 +4644,7 @@ function WalletFinancialHistory({projectId,userId,currency,driverName}:{projectI
   return <details className="mt-3 border-t border-border-subtle pt-2" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer text-sm font-semibold text-primary py-2">Actividad financiera y comprobantes</summary>
     {open && (history.isError?<RecordLoadError onRetry={()=>void history.refetch()}/>:history.isLoading?<LoadingState/>:data?<div className="space-y-3">
-      <p className="text-xs text-text-secondary">Recargas, devoluciones, comprobantes, premios y total de comisiones. Los saldos de cada devolución corresponden al momento de su registro.</p>
+      <p className="text-xs text-text-secondary">Recargas, devoluciones, comprobantes, premios y total de comisiones. No es el libro completo de movimientos. Los saldos de cada devolución corresponden al momento de su registro.</p>
       <RecordMetric labelText="Comisiones registradas" value={formatWalletAmount(data.commissionTotal,currency)}/>
       <div><h4 className="text-xs font-semibold mb-1">Recargas</h4>{data.topups.length?data.topups.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle py-2 text-xs"><span>{formatDate(t.confirmedAt??t.requestedAt)} · {label(t.status)}{t.reference?" · "+t.reference:""}</span><strong>{formatWalletAmount(t.amount,t.currency)}</strong></div>):<p className="text-xs text-text-secondary">Sin recargas registradas.</p>}</div>
       <div><h4 className="text-xs font-semibold mb-1">Devoluciones</h4>
