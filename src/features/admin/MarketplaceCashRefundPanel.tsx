@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Wallet, History } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { getSupabaseClient } from "@/lib/supabase";
 
 type Topup = { id:string; user_id:string; display_name:string|null; amount:number|string; eligible:number|string; confirmed_at:string };
@@ -103,12 +104,13 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
  const history=data.data?.refunds??[];
  const pendingCount=history.slice(0,50).filter(r=>["requested","reserved","paying"].includes(r.status)).length;
  const duplicatePending=!!selected&&history.some(r=>r.topup_id===selected.id&&["requested","reserved","paying"].includes(r.status));
- return <section aria-label="Devoluciones" className="rounded-[var(--radius-card)] border border-border-default bg-surface-2 p-4 min-w-0 space-y-3">
-  <div className="flex flex-wrap items-center justify-between gap-2">
-   <div className="flex items-center gap-2"><Wallet aria-hidden="true" className="h-5 w-5 text-primary"/><h2 className="font-semibold text-foreground">Devoluciones</h2></div>
-   <Button size="sm" variant="outline" disabled={busy} aria-expanded={opened} onClick={()=>{setOpened(v=>!v);}}>{opened?"Cerrar":"Gestionar devoluciones"}</Button>
-  </div>
-  {opened&&<div className="space-y-4 border-t border-border-default pt-4">
+ return <Dialog open={opened} onOpenChange={next=>{if(!busy)setOpened(next);}}>
+  <DialogTrigger asChild>
+   <Button size="sm" variant="outline" className="marketplace-record-filter min-h-11 sm:min-h-8 gap-2 whitespace-nowrap" disabled={busy}><Wallet aria-hidden="true" className="h-4 w-4"/>Devoluciones</Button>
+  </DialogTrigger>
+  <DialogContent className="admin-graphite-dialog sm:max-w-xl" onEscapeKeyDown={e=>{if(busy)e.preventDefault();}} onInteractOutside={e=>{if(busy)e.preventDefault();}}>
+   <DialogHeader className="pr-7"><DialogTitle className="flex items-center gap-2"><Wallet aria-hidden="true" className="h-5 w-5 text-primary"/>Devoluciones</DialogTitle><DialogDescription className="sr-only">Gestión de devoluciones voluntarias de saldo real y registro de transferencias.</DialogDescription></DialogHeader>
+   {opened&&<div className="space-y-4 border-t border-border-default pt-3">
    {message&&<p role="status" className="text-sm break-words">{message}</p>}
    {data.isError?<div role="alert" className="space-y-2 text-sm"><p>No se pudo consultar las devoluciones. No realices ninguna transferencia.</p><Button size="sm" variant="outline" onClick={()=>void data.refetch()}>Reintentar consulta</Button></div>:data.isLoading?<p className="text-sm text-text-secondary">Consultando conductores…</p>:<>
     {canManage&&<div className="space-y-3">
@@ -155,5 +157,6 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
     </div>
    </>}
   </div>}
- </section>;
+  </DialogContent>
+ </Dialog>;
 }
