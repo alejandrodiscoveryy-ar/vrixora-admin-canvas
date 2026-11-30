@@ -125,6 +125,15 @@ begin
     limit least(greatest(coalesce(target_limit,100),1),200);
 end;
 $function$;
+CREATE OR REPLACE FUNCTION app_private.marketplace_wallet_available_balance(target_project_id uuid, target_user_id uuid)
+ RETURNS numeric
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select app_private.marketplace_wallet_total_balance(target_project_id, target_user_id)
+    - app_private.marketplace_wallet_reserved_balance(target_project_id, target_user_id);
+$function$;
 \i docs/security/tuktuk-cash-refund-history-candidate.sql
 SELECT set_config('request.jwt.claim.sub','90000000-0000-0000-0000-000000000001',false);
 -- Original synthetic fixture's movements share one transaction timestamp.
