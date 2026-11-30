@@ -1135,7 +1135,27 @@ export interface MarketplaceDriverRecordPage {
   items: MarketplaceDriverRecordItem[];
   nextCursor: MarketplaceCursor | null;
 }
+export interface MarketplaceRefundBalanceSnapshot {
+  real_before: number | string | null;
+  real_after: number | string | null;
+  total_after: number | string | null;
+}
+export interface MarketplaceRefundHistoryEntry {
+  id: string;
+  display_name?: string | null;
+  amount: number | string;
+  currency?: string;
+  status: string;
+  created_at: string;
+  paid_at: string | null;
+  reason: string;
+  payment_reference: string | null;
+  topup_id: string;
+  ledger_transaction_id: string | null;
+  balance_snapshot?: MarketplaceRefundBalanceSnapshot | null;
+}
 export interface MarketplaceDriverFinancial360 {
+  refunds?: MarketplaceRefundHistoryEntry[];
   wallet: {
     realBalance: number;
     promotionalBalance: number;

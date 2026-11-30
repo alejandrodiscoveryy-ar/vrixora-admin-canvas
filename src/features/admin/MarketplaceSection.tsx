@@ -1,4 +1,4 @@
-import MarketplaceCashRefundPanel from "@/features/admin/MarketplaceCashRefundPanel";
+import MarketplaceCashRefundPanel, { RefundBalanceSummary, downloadReceipt } from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import MarketplaceRecoverServiceButton from "@/features/admin/MarketplaceRecoverServiceButton";
 import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
@@ -2712,7 +2712,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                           <RecordMetric labelText="Promocional disponible" value={formatWalletAmount(wallet.promotionalAvailableBalance, wallet.currency)} />
                           <RecordMetric labelText="Real reservado" value={formatWalletAmount(wallet.realReservedBalance, wallet.currency)} />
                           <RecordMetric labelText="Promocional reservado" value={formatWalletAmount(wallet.promotionalReservedBalance, wallet.currency)} />
-                          <RecordMetric labelText="Última actualización" value={formatDate(wallet.updatedAt)} />
+                          <RecordMetric labelText="Último movimiento / actualización" value={formatDate(wallet.updatedAt)} />
                         </div>
                         {canManagePayments && <WalletFinancialHistory projectId={projectId} userId={wallet.userId} currency={wallet.currency}/>}
                       </details>
@@ -4644,9 +4644,17 @@ function WalletFinancialHistory({projectId,userId,currency}:{projectId:string;us
   return <details className="mt-3 border-t border-border-subtle pt-2" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer text-sm font-semibold text-primary py-2">Actividad financiera y comprobantes</summary>
     {open && (history.isError?<RecordLoadError onRetry={()=>void history.refetch()}/>:history.isLoading?<LoadingState/>:data?<div className="space-y-3">
-      <p className="text-xs text-text-secondary">Recargas, comprobantes, premios y total de comisiones. No es el libro completo de movimientos ni un saldo histórico.</p>
+      <p className="text-xs text-text-secondary">Recargas, devoluciones, comprobantes, premios y comisiones. No es el libro completo de movimientos. Los saldos de cada devolución son históricos; el saldo actual se muestra arriba.</p>
       <RecordMetric labelText="Comisiones registradas" value={formatWalletAmount(data.commissionTotal,currency)}/>
       <div><h4 className="text-xs font-semibold mb-1">Recargas</h4>{data.topups.length?data.topups.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle py-2 text-xs"><span>{formatDate(t.confirmedAt??t.requestedAt)} · {label(t.status)}{t.reference?" · "+t.reference:""}</span><strong>{formatWalletAmount(t.amount,t.currency)}</strong></div>):<p className="text-xs text-text-secondary">Sin recargas registradas.</p>}</div>
+      <div className="space-y-2"><h4 className="text-xs font-semibold">Devoluciones</h4>
+        {data.refunds===undefined?<p className="text-xs text-text-secondary">Historial de devoluciones no disponible.</p>:data.refunds.length===0?<p className="text-xs text-text-secondary">Sin devoluciones registradas.</p>:data.refunds.map(r=><article key={r.id} className="space-y-2 rounded-lg border border-border-subtle p-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2"><span>{formatDate(r.paid_at??r.created_at)} · {r.status==="paid"?"Pagada":r.status==="paying"?"En conciliación":r.status==="reserved"?"Reservada":r.status==="requested"?"Solicitada":"Cancelada"}</span><strong>{formatWalletAmount(Number(r.amount),r.currency??currency)}</strong></div>
+          <p className="text-text-secondary break-words">{r.reason}{r.payment_reference?" · Referencia: "+r.payment_reference:""}</p>
+          <RefundBalanceSummary refund={r}/>
+          {r.status==="paid"&&r.payment_reference&&r.ledger_transaction_id&&<Button size="sm" variant="outline" onClick={()=>downloadReceipt(r)}>Descargar constancia</Button>}
+        </article>)}
+      </div>
       <div><h4 className="text-xs font-semibold mb-1">Comprobantes y correcciones</h4>{data.documents.map(d=><div key={d.id} className="flex flex-wrap justify-between gap-2 border-b border-border-subtle py-2 text-xs"><span>{formatDate(d.issuedAt)} · {d.documentNumber} · {d.concept}</span><strong>{formatWalletAmount(d.amount,d.currency)}</strong></div>)}</div>
       <div><h4 className="text-xs font-semibold mb-1">Premios por referidos</h4>{data.referralCredits.map(d=><div key={d.id} className="flex justify-between gap-2 py-2 text-xs"><span>{formatDate(d.qualifiedAt)}</span><strong>{formatWalletAmount(d.amount,d.currency)}</strong></div>)}</div>
     </div>:null)}

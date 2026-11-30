@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'docs/security/tuktuk-cash-refund-engine-candidate.sql'
+      - 'docs/security/tuktuk-refund-history-projection-candidate.sql'
+      - 'supabase/verification/refund_history_projection_fixture.sql'
       - 'supabase/verification/cash_refund_disposable_fixture.sql'
       - 'src/features/admin/MarketplaceCashRefundPanel.tsx'
       - 'src/features/admin/MarketplaceSection.tsx'
@@ -29,4 +31,4 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Test cash refund ledger on disposable PostgreSQL
         run: |
-          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d cash_refunds -v ON_ERROR_STOP=1 -f supabase/verification/cash_refund_disposable_fixture.sql
+          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d cash_refunds -v ON_ERROR_STOP=1 -f supabase/verification/refund_history_projection_fixture.sql

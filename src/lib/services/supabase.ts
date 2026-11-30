@@ -40,6 +40,7 @@ import type {
   MarketplaceDriver,
   MarketplaceDriver360,
   MarketplaceDriverFinancial360,
+  MarketplaceRefundHistoryEntry,
   MarketplaceDriverRecordPage,
   MarketplaceJob,
   MarketplaceJobDetail,
@@ -2233,6 +2234,7 @@ export const supabaseServices: AdminServices = {
           currency: String(row.reward_currency_snapshot ?? "CUP"),
           qualifiedAt: String(row.qualified_at ?? ""),
         })),
+        refunds: Array.isArray(root.refunds) ? root.refunds as MarketplaceRefundHistoryEntry[] : undefined,
         commissionTotal: Number(root.commission_total ?? 0),
       } satisfies MarketplaceDriverFinancial360;
     },
