@@ -1,4 +1,4 @@
-import MarketplaceCashRefundPanel from "@/features/admin/MarketplaceCashRefundPanel";
+import MarketplaceCashRefundPanel, { RefundHistoryAmounts, downloadReceipt } from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import MarketplaceRecoverServiceButton from "@/features/admin/MarketplaceRecoverServiceButton";
 import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
@@ -2712,9 +2712,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                           <RecordMetric labelText="Promocional disponible" value={formatWalletAmount(wallet.promotionalAvailableBalance, wallet.currency)} />
                           <RecordMetric labelText="Real reservado" value={formatWalletAmount(wallet.realReservedBalance, wallet.currency)} />
                           <RecordMetric labelText="Promocional reservado" value={formatWalletAmount(wallet.promotionalReservedBalance, wallet.currency)} />
-                          <RecordMetric labelText="Última actualización" value={formatDate(wallet.updatedAt)} />
+                          <RecordMetric labelText="Última actividad de billetera" value={formatDate(wallet.updatedAt)} />
                         </div>
-                        {canManagePayments && <WalletFinancialHistory projectId={projectId} userId={wallet.userId} currency={wallet.currency}/>}
+                        {canManagePayments && <WalletFinancialHistory projectId={projectId} userId={wallet.userId} currency={wallet.currency} driverName={wallet.driverDisplayName}/>}
                       </details>
                     </article>;
                   })}
@@ -4637,16 +4637,24 @@ function JobDetail({ detail, projectId, jobId, initialTab = "overview", canShare
   );
 }
 
-function WalletFinancialHistory({projectId,userId,currency}:{projectId:string;userId:string;currency:string}){
+function WalletFinancialHistory({projectId,userId,currency,driverName}:{projectId:string;userId:string;currency:string;driverName:string}){
   const [open,setOpen]=useState(false);
   const history=useQuery({queryKey:["marketplace-driver-financial-360",projectId,userId],queryFn:()=>supabaseServices.marketplace.getDriverFinancial360(projectId,userId),enabled:open,staleTime:30_000});
   const data=history.data;
   return <details className="mt-3 border-t border-border-subtle pt-2" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="cursor-pointer text-sm font-semibold text-primary py-2">Actividad financiera y comprobantes</summary>
     {open && (history.isError?<RecordLoadError onRetry={()=>void history.refetch()}/>:history.isLoading?<LoadingState/>:data?<div className="space-y-3">
-      <p className="text-xs text-text-secondary">Recargas, comprobantes, premios y total de comisiones. No es el libro completo de movimientos ni un saldo histórico.</p>
+      <p className="text-xs text-text-secondary">Recargas, devoluciones, comprobantes, premios y total de comisiones. No es el libro completo de movimientos. Los saldos de cada devolución corresponden al momento de su registro.</p>
       <RecordMetric labelText="Comisiones registradas" value={formatWalletAmount(data.commissionTotal,currency)}/>
       <div><h4 className="text-xs font-semibold mb-1">Recargas</h4>{data.topups.length?data.topups.map(t=><div key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle py-2 text-xs"><span>{formatDate(t.confirmedAt??t.requestedAt)} · {label(t.status)}{t.reference?" · "+t.reference:""}</span><strong>{formatWalletAmount(t.amount,t.currency)}</strong></div>):<p className="text-xs text-text-secondary">Sin recargas registradas.</p>}</div>
+      <div><h4 className="text-xs font-semibold mb-1">Devoluciones</h4>
+        {data.refunds===undefined?<p className="text-xs text-text-secondary">Historial de devoluciones no disponible.</p>:data.refunds.length?data.refunds.map(r=><article key={r.id} className="rounded-lg border border-border-subtle bg-surface-2 px-3 py-2 my-2 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>{formatDate(r.paidAt??r.createdAt)} · {r.status==="paid"?"Pagada":r.status==="paying"?"Pendiente de confirmar":r.status==="reserved"?"Reservada":r.status==="cancelled"?"Cancelada":"Solicitada"}</span><strong className={r.status==="paid"?"text-red-400":"text-foreground"}>{r.status==="paid"?"−":""}{formatWalletAmount(r.amount,r.currency)}</strong></div>
+          {r.status==="paid"&&<RefundHistoryAmounts realBefore={r.realBefore} realAfter={r.realAfter} promotionalAfter={r.promotionalAfter} netAfter={r.netAfter} amount={r.amount} format={n=>formatWalletAmount(n,r.currency)}/>}
+          {r.paymentReference&&<p className="text-xs break-all text-text-secondary">Referencia: {r.paymentReference}</p>}
+          {r.status==="paid"&&r.paymentReference&&r.ledgerTransactionId&&<Button size="sm" variant="outline" onClick={()=>downloadReceipt({id:r.id,display_name:driverName,topup_id:r.topupId,amount:r.amount,status:r.status,reason:r.reason,paid_at:r.paidAt,payment_reference:r.paymentReference,ledger_transaction_id:r.ledgerTransactionId,real_before:r.realBefore,real_after:r.realAfter,promotional_after:r.promotionalAfter,net_after:r.netAfter})}>Descargar constancia</Button>}
+        </article>):<p className="text-xs text-text-secondary">Sin devoluciones registradas.</p>}
+      </div>
       <div><h4 className="text-xs font-semibold mb-1">Comprobantes y correcciones</h4>{data.documents.map(d=><div key={d.id} className="flex flex-wrap justify-between gap-2 border-b border-border-subtle py-2 text-xs"><span>{formatDate(d.issuedAt)} · {d.documentNumber} · {d.concept}</span><strong>{formatWalletAmount(d.amount,d.currency)}</strong></div>)}</div>
       <div><h4 className="text-xs font-semibold mb-1">Premios por referidos</h4>{data.referralCredits.map(d=><div key={d.id} className="flex justify-between gap-2 py-2 text-xs"><span>{formatDate(d.qualifiedAt)}</span><strong>{formatWalletAmount(d.amount,d.currency)}</strong></div>)}</div>
     </div>:null)}

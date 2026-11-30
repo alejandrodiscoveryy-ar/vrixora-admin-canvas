@@ -7,19 +7,31 @@ import { getSupabaseClient } from "@/lib/supabase";
 
 type Topup = { id:string; user_id:string; display_name:string|null; amount:number|string; eligible:number|string; confirmed_at:string };
 type Event = { id:number; action:string; from_status:string|null; to_status:string; note:string; created_at:string };
-type Refund = { id:string; display_name:string|null; topup_id:string; amount:number|string; status:string; version:number; reason:string; evidence_note:string; created_at:string; paid_at:string|null; payment_reference:string|null; ledger_transaction_id:string|null; events:Event[] };
+type Refund = { id:string; display_name:string|null; topup_id:string; amount:number|string; status:string; version:number; reason:string; evidence_note:string; created_at:string; paid_at:string|null; payment_reference:string|null; ledger_transaction_id:string|null; real_before?:number|string|null; real_after?:number|string|null; promotional_after?:number|string|null; net_after?:number|string|null; events:Event[] };
 type Data = { topups:Topup[]; refunds:Refund[] };
 type Action = "approve"|"start_payment"|"cancel"|"confirm_paid"|"reconcile_not_sent";
 const statusNames:Record<string,string>={requested:"Solicitada",reserved:"Aprobada / reservada",paying:"En conciliación",paid:"Pagada",cancelled:"Cancelada"};
 const cup=(n:number|string)=>new Intl.NumberFormat("es-CU",{maximumFractionDigits:2}).format(Number(n))+" CUP";
 const date=(v:string)=>new Date(v).toLocaleString("es-CU");
-function downloadReceipt(r:Refund){
+type RefundReceipt=Pick<Refund,"id"|"display_name"|"topup_id"|"amount"|"status"|"reason"|"paid_at"|"payment_reference"|"ledger_transaction_id"|"real_before"|"real_after"|"promotional_after"|"net_after">;
+export function RefundHistoryAmounts({realBefore,realAfter,promotionalAfter,netAfter,amount,format=cup}:{realBefore?:number|string|null;realAfter?:number|string|null;promotionalAfter?:number|string|null;netAfter?:number|string|null;amount:number|string;format?:(n:number)=>string}){
+ const value=(n:number|string|null|undefined)=>n==null?"No disponible":format(Number(n));
+ return <div className="space-y-2 text-xs"><div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+  <div><p className="text-text-secondary">Saldo real anterior</p><strong>{value(realBefore)}</strong></div>
+  <div><p className="text-text-secondary">Importe devuelto</p><strong className="text-red-400">−{value(amount)}</strong></div>
+  <div><p className="text-text-secondary">Saldo real restante</p><strong>{value(realAfter)}</strong></div>
+  <div><p className="text-text-secondary">Saldo promocional</p><strong>{value(promotionalAfter)}</strong></div>
+  <div><p className="text-text-secondary">Saldo neto tras devolución</p><strong>{value(netAfter)}</strong></div>
+ </div><p className="text-text-secondary">Importes históricos al registrar la devolución, no saldo disponible actual.</p></div>;
+}
+export function downloadReceipt(r:RefundReceipt){
  if(r.status!=="paid"||!r.payment_reference||!r.paid_at||!r.ledger_transaction_id)return;
- const content=["TUKTUK — CONSTANCIA INTERNA DE DEVOLUCIÓN","No sustituye el comprobante emitido por el banco.","Conductor: "+(r.display_name||"Conductor"),"Importe: "+cup(r.amount),"Fecha de registro: "+date(r.paid_at),"Referencia bancaria: "+r.payment_reference,"Recarga original: "+r.topup_id,"Expediente: "+r.id,"Asiento de billetera: "+r.ledger_transaction_id,"Motivo: "+r.reason].join("\n");
+ const historical=[r.real_before==null?null:"Saldo real anterior: "+cup(r.real_before),r.real_after==null?null:"Saldo real restante: "+cup(r.real_after),r.promotional_after==null?null:"Saldo promocional: "+cup(r.promotional_after),r.net_after==null?null:"Saldo neto tras devolución: "+cup(r.net_after)].filter(Boolean);
+ const content=["TUKTUK — CONSTANCIA INTERNA DE DEVOLUCIÓN","No sustituye el comprobante emitido por el banco.","Conductor: "+(r.display_name||"Conductor"),"Importe: "+cup(r.amount),"Fecha de registro: "+date(r.paid_at),"Referencia bancaria: "+r.payment_reference,"Recarga original: "+r.topup_id,"Expediente: "+r.id,"Asiento de billetera: "+r.ledger_transaction_id,"Motivo: "+r.reason,...historical].join("\n");
  const url=URL.createObjectURL(new Blob([content],{type:"text/plain;charset=utf-8"}));
  const link=document.createElement("a");link.href=url;link.download="TukTuk-devolucion-"+r.id+".txt";document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-const fieldClass="w-full rounded-md border border-border-default bg-background px-3 py-2 text-sm text-foreground";
+const fieldClass="w-full rounded-md border border-border-default bg-surface-3 px-3 py-2 text-sm text-foreground";
 function errorMessage(e:unknown):string {
  const msg=e instanceof Error?e.message:String(e);
  if(msg.includes("CASH_REFUND_INSUFFICIENT_AVAILABLE"))return "El saldo disponible cambió o existe otra reserva. Actualiza y revisa el importe.";
@@ -50,6 +62,7 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
   qc.invalidateQueries({queryKey:["marketplace-cash-refunds",projectId]}),
   qc.invalidateQueries({queryKey:["marketplace-wallets",projectId]}),
   qc.invalidateQueries({queryKey:["marketplace-topups",projectId]}),
+  qc.invalidateQueries({queryKey:["marketplace-driver-financial-360",projectId]}),
  ]);};
  const reset=()=>{setSelected(null);setActive(null);setAmount("");setReason(DEFAULT_REASON);setReference("");attempt.current=null;setWarning(false);};
  const callAction=async(r:ActiveRefund,action:Action,note:string,ref:string|null=null):Promise<ActiveRefund>=>{
@@ -117,11 +130,11 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
      <label className="block space-y-1 text-sm"><span className="text-text-secondary">Conductor</span>
       {active?<div className={fieldClass}>{active.display_name||"Conductor"}</div>:<select aria-label="Seleccionar conductor" className={fieldClass} value={selected?.id??""} disabled={locked} onChange={e=>selectTopup(e.target.value)}>
        <option value="">Seleccionar conductor</option>
-       {eligibleRows.map(t=><option key={t.id} value={t.id}>{t.display_name||"Conductor"} · {cup(t.eligible)} · {date(t.confirmed_at)}</option>)}
+       {eligibleRows.map(t=><option key={t.id} value={t.id}>{t.display_name||"Conductor"} · {cup(t.eligible)} · {new Date(t.confirmed_at).toLocaleDateString("es-CU")}{eligibleRows.some(other=>other.id!==t.id&&other.user_id===t.user_id&&Number(other.eligible)===Number(t.eligible)&&new Date(other.confirmed_at).toLocaleDateString("es-CU")===new Date(t.confirmed_at).toLocaleDateString("es-CU"))?" · "+t.id.slice(-6):""}</option>)}
       </select>}
      </label>
      {!active&&(rows.length>50||topupOffset>0||search!=="")&&<div className="flex flex-wrap gap-2 items-center">
-      <input aria-label="Filtrar conductores" placeholder="Buscar por nombre" className="min-w-0 flex-1 rounded-md border border-border-default bg-background px-3 py-2 text-sm" maxLength={100} disabled={locked} value={searchInput} onChange={e=>setSearchInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();searchNow();}}}/>
+      <input aria-label="Filtrar conductores" placeholder="Buscar por nombre" className="min-w-0 flex-1 rounded-md border border-border-default bg-surface-3 px-3 py-2 text-sm" maxLength={100} disabled={locked} value={searchInput} onChange={e=>setSearchInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();searchNow();}}}/>
       <Button size="sm" variant="outline" disabled={locked} onClick={searchNow}>Buscar</Button>
       {topupOffset>0&&<Button size="sm" variant="ghost" disabled={locked} onClick={()=>{reset();setTopupOffset(n=>Math.max(0,n-50));}}>Anterior</Button>}
       {rows.length>50&&<Button size="sm" variant="ghost" disabled={locked} onClick={()=>{reset();setTopupOffset(n=>n+50);}}>Más conductores</Button>}
@@ -146,6 +159,7 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
       {history.slice(0,50).map(r=><article key={r.id} className="rounded-lg border border-border-default p-3 space-y-2 text-sm">
        <div className="flex flex-wrap justify-between gap-2"><span className="font-medium">{r.display_name||"Conductor"} · {cup(r.amount)}</span><span>{statusText(r.status)}</span></div>
        <p className="text-xs text-text-secondary">{date(r.created_at)} · {r.reason}</p>
+       {r.status==="paid"&&<RefundHistoryAmounts realBefore={r.real_before} realAfter={r.real_after} promotionalAfter={r.promotional_after} netAfter={r.net_after} amount={r.amount}/>}
        {r.payment_reference&&<p className="break-all">Referencia: {r.payment_reference}</p>}
        {canManage&&["requested","reserved","paying"].includes(r.status)&&<Button size="sm" variant="outline" disabled={busy||!!active&&!warning&&active.id!==r.id} onClick={()=>resume(r)}>Continuar devolución</Button>}
        {r.status==="paid"&&r.payment_reference&&r.ledger_transaction_id&&<Button size="sm" variant="outline" onClick={()=>downloadReceipt(r)}>Descargar constancia</Button>}

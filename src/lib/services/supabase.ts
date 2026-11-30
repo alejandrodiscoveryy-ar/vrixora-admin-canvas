@@ -2233,6 +2233,16 @@ export const supabaseServices: AdminServices = {
           currency: String(row.reward_currency_snapshot ?? "CUP"),
           qualifiedAt: String(row.qualified_at ?? ""),
         })),
+        refunds: Array.isArray(root.refunds) ? (root.refunds as Record<string, unknown>[]).map(row => ({
+          id: String(row.id), topupId: String(row.topup_id), amount: Number(row.amount), currency: String(row.currency ?? "CUP"),
+          status: String(row.status), reason: String(row.reason ?? ""), createdAt: String(row.created_at ?? ""),
+          paidAt: row.paid_at ? String(row.paid_at) : null, paymentReference: row.payment_reference ? String(row.payment_reference) : null,
+          ledgerTransactionId: row.ledger_transaction_id ? String(row.ledger_transaction_id) : null,
+          realBefore: row.real_before == null ? null : Number(row.real_before),
+          realAfter: row.real_after == null ? null : Number(row.real_after),
+          promotionalAfter: row.promotional_after == null ? null : Number(row.promotional_after),
+          netAfter: row.net_after == null ? null : Number(row.net_after),
+        })) : undefined,
         commissionTotal: Number(root.commission_total ?? 0),
       } satisfies MarketplaceDriverFinancial360;
     },

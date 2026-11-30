@@ -1170,6 +1170,12 @@ export interface MarketplaceDriverFinancial360 {
     currency: string;
     qualifiedAt: string;
   }>;
+  refunds?: Array<{
+    id: string; topupId: string; amount: number; currency: string; status: string;
+    reason: string; createdAt: string; paidAt: string | null; paymentReference: string | null;
+    ledgerTransactionId: string | null; realBefore: number | null; realAfter: number | null;
+    promotionalAfter: number | null; netAfter: number | null;
+  }>;
   commissionTotal: number;
 }
 export interface MarketplaceJob {
