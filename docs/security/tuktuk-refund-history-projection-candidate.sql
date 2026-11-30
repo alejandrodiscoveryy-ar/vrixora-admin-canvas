@@ -125,7 +125,7 @@ begin
         '[]'::jsonb
       ),
     'refunds', coalesce((
-      select jsonb_agg(jsonb_build_object('id',r.id,'amount',r.amount,'currency',r.currency,'status',r.status,'created_at',r.created_at,'paid_at',r.paid_at,'reason',r.reason,'payment_reference',r.payment_reference,'topup_id',r.topup_id,'ledger_transaction_id',r.ledger_transaction_id,'balance_snapshot',app_private.cash_refund_balance_snapshot_v1(r.project_id,r.user_id,r.ledger_transaction_id)) order by r.created_at desc,r.id desc)
+      select jsonb_agg(jsonb_build_object('id',r.id,'display_name',(select p.display_name from public.profiles p where p.id=r.user_id),'amount',r.amount,'currency',r.currency,'status',r.status,'created_at',r.created_at,'paid_at',r.paid_at,'reason',r.reason,'payment_reference',r.payment_reference,'topup_id',r.topup_id,'ledger_transaction_id',r.ledger_transaction_id,'balance_snapshot',app_private.cash_refund_balance_snapshot_v1(r.project_id,r.user_id,r.ledger_transaction_id)) order by r.created_at desc,r.id desc)
       from app_private.marketplace_cash_refunds r
       where r.project_id=target_project_id and r.user_id=target_driver_user_id
     ),'[]'::jsonb),
