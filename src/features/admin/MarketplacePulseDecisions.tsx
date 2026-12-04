@@ -156,7 +156,8 @@ export default function MarketplacePulseDecisions({
   const radar = useQuery({
     queryKey: ["marketplace-radar-readiness", projectId],
     queryFn: () => readRadar(projectId),
-    refetchInterval: 30_000, staleTime: 10_000, retry: 1,
+    refetchInterval: (query) => query.state.status === "error" ? 120_000 : 30_000,
+    staleTime: 10_000, refetchIntervalInBackground: false, retry: 1,
   });
   const vitality = useQuery({
     queryKey: ["agency-vitality-v1", projectId, weekStart, today],
@@ -167,12 +168,16 @@ export default function MarketplacePulseDecisions({
       if (error) throw error;
       return parseAgencyVitality(data);
     },
-    enabled: canAnalytics, refetchInterval: 60_000, staleTime: 30_000, retry: 1,
+    enabled: canAnalytics,
+    refetchInterval: (query) => query.state.status === "error" ? 600_000 : 300_000,
+    staleTime: 120_000, refetchIntervalInBackground: false, retry: 1,
   });
   const finances = useQuery({
     queryKey: ["marketplace-topups", projectId, "pulse-decision", canManagePayments],
     queryFn: () => readFinance(projectId, canManagePayments),
-    enabled: canPayments, refetchInterval: 60_000, staleTime: 30_000, retry: 1,
+    enabled: canPayments,
+    refetchInterval: (query) => query.state.status === "error" ? 240_000 : 120_000,
+    staleTime: 60_000, refetchIntervalInBackground: false, retry: 1,
   });
 
   const live = radar.isError ? null : radar.data;
@@ -229,7 +234,7 @@ export default function MarketplacePulseDecisions({
       ) : null}
       <div className="relative mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-medium text-text-secondary">Jornada real, demanda, cancelaciones y dinero comprobable</p>
-        <span className="text-[11px] text-text-tertiary">{loading ? "Consultando…" : "Datos operativos cada 30–60 s"}</span>
+        <span className="text-[11px] text-text-tertiary">{loading ? "Consultando…" : "Radar: 30 s · Finanzas: 2 min · Demanda: 5 min"}</span>
       </div>
       <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4" aria-label="Indicadores para tomar decisiones">
         <PulseMetricLink projectId={projectId} vista="conductores" label="Conductores trabajando">
