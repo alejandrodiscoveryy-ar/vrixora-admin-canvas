@@ -8,15 +8,15 @@ const comms = read("src/features/admin/ComunicadosSection.tsx");
 const migration = read("supabase/migrations/20261118121617_unify_driver_android_release_center.sql");
 
 test("Android releases have a single editable configuration and separate explicit push confirmation", () => {
-  assert.match(release, /readOnly aria-readonly="true"/);
+  assert.match(release, /href=\{TUKTUK_CONDUCTOR_PLAY_URL\}/);
   assert.match(release, /target_download_url: TUKTUK_CONDUCTOR_PLAY_URL/);
   assert.match(release, /Guardar versión Android/);
-  assert.match(release, /Notificar actualización/);
-  assert.match(release, /admin_get_driver_app_update_audience/);
-  assert.match(release, /admin_send_driver_app_update/);
+  assert.match(release, /Notificar versión/);
+  assert.match(release, /admin_get_android_update_delivery_v2/);
+  assert.match(release, /admin_send_android_app_update_v2/);
   assert.match(release, /hasSavedActiveRelease/);
   assert.match(release, /pushConfirmationOpen/);
-  assert.match(release, /No se enviará nada por guardar/);
+  assert.match(release, /Guardar no envía notificaciones|guardar no envía notificaciones/);
 });
 
 test("General communications no longer expose duplicated Android update inputs", () => {
