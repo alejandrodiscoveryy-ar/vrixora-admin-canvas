@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { ChevronDown, ChevronUp, Clock3, Gauge, History, MapPin, RefreshCw, SlidersHorizontal, Smartphone } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { getSupabaseClient } from "@/lib/supabase";
 import { SectionCard } from "@/components/admin/SectionCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
+import { premiumMetricSurface } from "@/components/admin/density";
 
 type App = "conductor" | "cliente";
 type Group = "runtime" | "motion";
@@ -34,7 +36,16 @@ const LABELS: Record<string, string> = {
   tracking_poll_seconds: "Seguimiento de carrera",
 };
 
+function readableInterval(value: number, meters: boolean) {
+  if (!Number.isFinite(value)) return "—";
+  if (meters) return `${value} m`;
+  if (value >= 3600 && value % 3600 === 0) return `${value / 3600} h`;
+  if (value >= 60 && value % 60 === 0) return `${value / 60} min`;
+  return `${value} s`;
+}
+
 export default function RuntimeConfigCard({ projectId }: { projectId: string }) {
+  const [expanded, setExpanded] = useState(false);
   const [app, setApp] = useState<App>("conductor");
   const [group, setGroup] = useState<Group>("runtime");
   const [draft, setDraft] = useState<{ revision: number; values: Values } | null>(null);
@@ -51,8 +62,10 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
       }
       return snapshot;
     },
+    enabled: expanded,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const snapshot = query.data;
   const values = draft?.values ?? snapshot?.current.values ?? {};
@@ -82,6 +95,7 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
     onError: (error: Error) => toast.error(error.message),
   });
   function changeApp(next: App) {
+    if (next === app) return;
     if (draft && !window.confirm("¿Descartar cambios sin guardar?")) return;
     setDraft(null);
     setApp(next);
@@ -98,49 +112,88 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
     }
   }
   return (
-    <SectionCard title="Control remoto de aplicaciones" module="configuracion" appearance="premium" density="compact">
-      <div className="space-y-4">
-        <p className="text-sm text-text-secondary">Ajustes operativos para versiones compatibles. No cambian tarifas ni permisos. Los intervalos activos del GPS se mantienen durante el servicio mientras la aplicación conserva la sesión de trabajo. La aplicación recoge los cambios al renovar la configuración; no es instantáneo.</p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant={app === "conductor" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeApp("conductor")}>Conductor</Button>
-          <Button variant={app === "cliente" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeApp("cliente")}>Cliente</Button>
-          <Button variant="outline" disabled={save.isPending || query.isFetching} onClick={() => void query.refetch()}>Actualizar</Button>
+    <SectionCard title="Control remoto de aplicaciones" description="Configuración técnica avanzada" module="configuracion" appearance="premium" density="compact">
+      <button type="button" aria-expanded={expanded} aria-controls="runtime-config-content"
+        onClick={() => setExpanded(value => !value)}
+        className="flex min-h-11 w-full items-center gap-3 rounded-xl border border-border-default bg-surface-2/65 p-3 text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <SlidersHorizontal className="size-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <strong className="block text-sm font-semibold text-text-primary">Parámetros de operación y GPS</strong>
+          <span className="mt-0.5 block text-xs text-text-secondary">{draft ? "Cambios sin guardar · edición conservada" : "Conductor y Cliente · sincronización, rendimiento y seguimiento"}</span>
+        </span>
+        {expanded ? <ChevronUp className="size-4 shrink-0 text-primary" aria-hidden="true" /> : <ChevronDown className="size-4 shrink-0 text-primary" aria-hidden="true" />}
+      </button>
+      {expanded && <div id="runtime-config-content" className="mt-3 space-y-3">
+        <div className="grid gap-3 lg:grid-cols-[1fr_1.4fr_auto] lg:items-end">
+          <div className="min-w-0 space-y-1.5">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-text-secondary"><Smartphone className="size-3.5 text-primary" aria-hidden="true" /> Aplicación</p>
+            <div role="group" aria-label="Aplicación" className="grid grid-cols-2 gap-1 rounded-xl border border-border-default bg-surface-1 p-1">
+              <Button size="sm" variant={app === "conductor" ? "default" : "ghost"} aria-pressed={app === "conductor"} disabled={save.isPending} onClick={() => changeApp("conductor")}>Conductor</Button>
+              <Button size="sm" variant={app === "cliente" ? "default" : "ghost"} aria-pressed={app === "cliente"} disabled={save.isPending} onClick={() => changeApp("cliente")}>Cliente</Button>
+            </div>
+          </div>
+          <div className="min-w-0 space-y-1.5">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-text-secondary"><Gauge className="size-3.5 text-primary" aria-hidden="true" /> Categoría</p>
+            <div role="group" aria-label="Categoría de configuración" className="grid grid-cols-2 gap-1 rounded-xl border border-border-default bg-surface-1 p-1">
+              <Button size="sm" variant={group === "runtime" ? "default" : "ghost"} className="h-auto min-h-9 whitespace-normal px-2" aria-pressed={group === "runtime"} disabled={save.isPending} onClick={() => changeGroup("runtime")}>Operación y sincronización</Button>
+              <Button size="sm" variant={group === "motion" ? "default" : "ghost"} className="h-auto min-h-9 whitespace-normal px-2" aria-pressed={group === "motion"} disabled={save.isPending} onClick={() => changeGroup("motion")}>GPS y seguimiento</Button>
+            </div>
+          </div>
+          <Button size="sm" variant="outline" className="min-h-10" disabled={save.isPending || query.isFetching} onClick={() => void query.refetch()}><RefreshCw className={"mr-1.5 size-4" + (query.isFetching ? " animate-spin" : "")} />Actualizar</Button>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant={group === "runtime" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeGroup("runtime")}>Operación y sincronización</Button>
-          <Button variant={group === "motion" ? "default" : "outline"} disabled={save.isPending} onClick={() => changeGroup("motion")}>GPS y seguimiento</Button>
-        </div>
-        {group === "motion" && <p role="note" className="text-sm text-amber-400">Conserva los valores iniciales hasta completar las pruebas de ubicación, recepción de ofertas y seguimiento en WebApp y Android. Los límites de seguridad y llegada automática no son editables.</p>}
-        {query.isPending && <p className="text-sm">Cargando configuración…</p>}
+        <p className="text-xs leading-relaxed text-text-secondary">Ajustes para versiones compatibles. No cambian tarifas ni permisos. Los intervalos activos del GPS se mantienen durante el servicio mientras la aplicación conserva la sesión de trabajo. Los cambios se recogen al renovar la configuración; no son instantáneos.</p>
+        {group === "motion" && <p role="note" className="rounded-lg border border-amber-400/25 bg-amber-400/[0.07] p-3 text-xs leading-relaxed text-amber-300">Conserva los valores iniciales hasta completar las pruebas de ubicación, recepción de ofertas y seguimiento en WebApp y Android. Los límites de seguridad y llegada automática no son editables.</p>}
+        {query.isPending && <p role="status" className="text-sm text-text-secondary">Cargando configuración…</p>}
         {query.isError && <p role="alert" className="text-sm text-red-400">No se pudo consultar la configuración. No se aplicaron cambios.</p>}
         {snapshot && <>
-          <p className="text-xs text-text-secondary">Revisión vigente: {snapshot.current.revision} · {group === "motion" ? "segundos y metros" : "segundos"}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-1 px-3 py-2">
+            <p className="flex items-center gap-2 text-xs text-text-secondary"><Clock3 className="size-4 text-primary" aria-hidden="true" /> Revisión vigente: <strong className="tabular-nums text-text-primary">{snapshot.current.revision}</strong></p>
+            <span className="text-xs text-text-secondary">{draft ? "Edición sin guardar" : "Sin cambios pendientes"} · {group === "motion" ? "segundos y metros" : "segundos"}</span>
+          </div>
           {stale && <p role="alert" className="text-sm text-amber-400">La revisión cambió en el servidor. Descarta tu edición y revisa los valores nuevos.</p>}
-          <div className="grid gap-3 md:grid-cols-2">
-            {Object.entries(snapshot.policy).map(([key, limit]) => (
-              <label key={key} className="space-y-1 text-sm">
-                <span className="block font-medium">{LABELS[key] ?? key}</span>
-                <Input type="number" step={1} min={limit.min} max={limit.max}
-                  value={Number.isFinite(values[key]) ? values[key] : ""}
-                  disabled={save.isPending}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value === "" ? NaN : Number(event.currentTarget.value);
-                    setDraft({ revision: draft?.revision ?? snapshot.current.revision, values: { ...values, [key]: value } });
-                  }} />
-                <span className="block text-xs text-text-secondary">Rango: {limit.min}–{limit.max} {key.endsWith("_meters") ? "m" : "s"} · inicial: {limit.default} {key.endsWith("_meters") ? "m" : "s"}</span>
-              </label>
-            ))}
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {Object.entries(snapshot.policy).map(([key, limit]) => {
+              const meters = key.endsWith("_meters");
+              const invalid = !Number.isInteger(values[key]) || values[key] < limit.min || values[key] > limit.max;
+              const MetricIcon = meters ? MapPin : Clock3;
+              return (
+                <label key={key} className={`min-w-0 space-y-2 rounded-xl border border-border-default p-3 ${premiumMetricSurface}`}>
+                  <span className="flex items-start gap-2 text-sm font-semibold leading-snug text-text-primary"><MetricIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />{LABELS[key] ?? key}</span>
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-xl font-semibold tabular-nums text-text-primary">{readableInterval(values[key], meters)}</span>
+                    <span className="text-xs text-text-secondary">Valor editable ({meters ? "m" : "s"})</span>
+                  </span>
+                  <Input type="number" step={1} min={limit.min} max={limit.max}
+                    aria-label={`${LABELS[key] ?? key} (${meters ? "metros" : "segundos"})`}
+                    aria-invalid={invalid}
+                    className="min-h-10 rounded-lg border-border-default bg-surface-1 text-sm tabular-nums text-text-primary"
+                    value={Number.isFinite(values[key]) ? values[key] : ""}
+                    disabled={save.isPending}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value === "" ? NaN : Number(event.currentTarget.value);
+                      setDraft({ revision: draft?.revision ?? snapshot.current.revision, values: { ...values, [key]: value } });
+                    }} />
+                  <span className="block text-xs leading-relaxed text-text-secondary">Rango: {limit.min}–{limit.max} {meters ? "m" : "s"} · inicial: {limit.default} {meters ? "m" : "s"}</span>
+                  {invalid && <span className="block text-xs text-destructive">Introduce un valor entero dentro del rango.</span>}
+                </label>
+              );
+            })}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={!draft || !valid || stale || save.isPending || query.isError} onClick={() => {
-              if (window.confirm("¿Publicar los valores para esta aplicación?")) save.mutate(null);
-            }}>Guardar revisión</Button>
-            <Button variant="outline" disabled={!draft || save.isPending} onClick={() => setDraft(null)}>Descartar edición</Button>
-            <Button variant="outline" disabled={!!draft || save.isPending || query.isError} onClick={() => restore(0)}>Restaurar valores iniciales</Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+            <Button size="sm" variant="outline" disabled={!!draft || save.isPending || query.isError} onClick={() => restore(0)}>Restaurar valores iniciales</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={!draft || save.isPending} onClick={() => setDraft(null)}>Descartar edición</Button>
+              <Button size="sm" disabled={!draft || !valid || stale || save.isPending || query.isError} onClick={() => {
+                if (window.confirm("¿Publicar los valores para esta aplicación?")) save.mutate(null);
+              }}>Guardar revisión</Button>
+            </div>
           </div>
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">Historial de revisiones ({snapshot.history.length})</summary>
+          <details className="rounded-xl border border-border-default bg-surface-1 px-3 py-2">
+            <summary className="cursor-pointer rounded-md py-1 text-sm font-medium text-text-primary focus-visible:ring-2 focus-visible:ring-primary"><History className="mr-2 inline size-4 text-primary" aria-hidden="true" />Historial de revisiones ({snapshot.history.length})</summary>
             <div className="mt-2 space-y-2">
+              {snapshot.history.length === 0 && <p className="text-xs text-text-secondary">Sin revisiones anteriores registradas.</p>}
               {snapshot.history.map((item) => (
                 <div key={item.revision} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-default p-2">
                   <span className="text-sm">Rev. {item.revision} · {new Date(item.changed_at).toLocaleString("es")}</span>
@@ -150,7 +203,7 @@ export default function RuntimeConfigCard({ projectId }: { projectId: string }) 
             </div>
           </details>
         </>}
-      </div>
+      </div>}
     </SectionCard>
   );
 }
