@@ -36,6 +36,21 @@ const adoptionSegments = [
   ["no_profile", "Sin perfil de conductor"],
 ] as const;
 
+type AdoptionFilter = "all" | "current" | "outdated" | "unknown" | "unknown_android" | "android" | "web" | "licensed" | "licensed_current";
+type AdoptionDetail = {
+  user_id: string; display_name: string; segment: string; adoption: string;
+  installed_version: string | null; installed_build: number | null; last_reported_at: string | null;
+  android_token: boolean; web_token: boolean; android_seen_at: string | null; web_seen_at: string | null;
+  licensed: boolean; licensed_current: boolean;
+};
+const detailLabels: Record<AdoptionFilter, string> = {
+  all: "Todos los usuarios", current: "Actualizados", outdated: "Versiones anteriores",
+  unknown: "Sin versión conocida", unknown_android: "Sin versión conocida · token Android",
+  android: "Token Android habilitado", web: "Token web habilitado",
+  licensed: "Con licencia registrada", licensed_current: "Con licencia vigente",
+};
+const formatReportDate = (date: string | null) => date ? new Date(date).toLocaleString("es-CU", { timeZone: "America/Havana", dateStyle: "short", timeStyle: "short" }) : "Sin registro";
+
 type ReleaseSettings = {
   enabled: boolean;
   latest_version: string;
@@ -70,6 +85,9 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
   const [pushConfirmationOpen, setPushConfirmationOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [adoptionScope, setAdoptionScope] = useState<string>("all");
+  const [detailFilter, setDetailFilter] = useState<AdoptionFilter | null>(null);
+  const [detailSearch, setDetailSearch] = useState("");
+  const openDetails = (filter: AdoptionFilter) => { setDetailFilter(filter); setDetailSearch(""); };
 
   const query = useQuery({
     queryKey: ["app-release-settings", projectId],
@@ -127,17 +145,22 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
     refetchIntervalInBackground: false,
   });
 
-  const driverAudience = useQuery({
-    queryKey: ["driver-app-update-audience", projectId],
-    queryFn: async (): Promise<{ eligible_android_users: number; enabled_android_tokens: number }> => {
-      const { data, error } = await getSupabaseClient().rpc("admin_get_driver_app_update_audience", {
-        target_project_id: projectId,
+  const detailsQuery = useQuery({
+    queryKey: ["android-adoption-details", projectId, adoptionScope, detailFilter],
+    queryFn: async (): Promise<{ rows: AdoptionDetail[]; truncated: boolean }> => {
+      const { data, error } = await getSupabaseClient().rpc("admin_get_android_adoption_details", {
+        target_project_id: projectId, target_segment: adoptionScope, target_filter: detailFilter!,
       });
       if (error) throw error;
-      return data as { eligible_android_users: number; enabled_android_tokens: number };
+      return data as { rows: AdoptionDetail[]; truncated: boolean };
     },
-    enabled: canManage,
+    enabled: canManage && detailFilter !== null,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
+  const detailRows = (detailsQuery.data?.rows.slice(0, 500) ?? []).filter(row =>
+    (row.display_name + " " + row.user_id.slice(0,8)).toLocaleLowerCase().includes(detailSearch.trim().toLocaleLowerCase()));
 
   const deliveryQuery = useQuery({
     queryKey: ["driver-android-release-delivery", projectId],
@@ -145,12 +168,14 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
       release_version: string;
       release_build: number;
       eligible_drivers: number;
+      remaining_users: number;
+      eligible_android_users: number;
       sent_drivers: number;
       pending_drivers: number;
       failed_drivers: number;
       last_sent_at: string | null;
     }> => {
-      const { data, error } = await getSupabaseClient().rpc("admin_get_driver_android_release_delivery", {
+      const { data, error } = await getSupabaseClient().rpc("admin_get_android_update_delivery_v2", {
         target_project_id: projectId,
       });
       if (error) throw error;
@@ -158,6 +183,8 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
         release_version: string;
         release_build: number;
         eligible_drivers: number;
+      remaining_users: number;
+      eligible_android_users: number;
         sent_drivers: number;
         pending_drivers: number;
         failed_drivers: number;
@@ -208,10 +235,10 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
   // El envío es una acción independiente: guardar versiones nunca lanza push.
   const sendPush = useMutation({
     mutationFn: async (): Promise<{ queued_users: number }> => {
-      if (!canManage || !hasSavedActiveRelease || driverAudience.isError) {
-        throw new Error("Guarda primero una versión activa y comprueba la audiencia de conductores.");
+      if (!canManage || !hasSavedActiveRelease || deliveryQuery.isError || !deliveryQuery.data || deliveryQuery.data.remaining_users <= 0) {
+        throw new Error("Guarda primero una versión activa y comprueba la audiencia de usuarios Android.");
       }
-      const { data, error } = await getSupabaseClient().rpc("admin_send_driver_app_update", {
+      const { data, error } = await getSupabaseClient().rpc("admin_send_android_app_update_v2", {
         target_project_id: projectId,
         target_release_version: version.trim(),
         target_release_build: parsedBuild,
@@ -223,8 +250,8 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
       setPushConfirmationOpen(false);
       await queryClient.invalidateQueries({ queryKey: ["driver-android-release-delivery", projectId] });
       toast.success(result.queued_users > 0
-        ? `Aviso de actualización puesto en cola para ${result.queued_users} conductores.`
-        : "No se añadieron avisos: esta compilación ya pudo notificarse o no hay conductores elegibles.");
+        ? `Aviso de actualización puesto en cola para ${result.queued_users} usuarios Android.`
+        : "No se añadieron avisos: esta compilación ya pudo notificarse o no hay usuarios elegibles.");
     },
     onError: (error: Error) => toast.error(error.message),
   });
@@ -343,7 +370,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                 <p className="text-xs text-text-secondary">Avisos enviados e instalaciones conocidas son datos distintos. Enviado no significa instalado.</p>
               </div>
               <Button size="sm" variant="outline"
-                onClick={() => void Promise.all([versionAdoption.refetch(), deliveryQuery.refetch(), driverAudience.refetch()])}
+                onClick={() => void Promise.all([versionAdoption.refetch(), deliveryQuery.refetch(), ...(detailFilter ? [detailsQuery.refetch()] : [])])}
                 disabled={!canManage || versionAdoption.isFetching || deliveryQuery.isFetching}
                 aria-label="Actualizar el seguimiento de la versión">
                 <RefreshCw className={"mr-1.5 h-3.5 w-3.5" +
@@ -357,7 +384,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">
                     <BellRing className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  Notificaciones enviadas · agencia
+                  Notificaciones enviadas · universo Android
                 </div>
                 {deliveryQuery.isError ? (
                   <p role="alert" className="mt-3 text-xs text-destructive">No se pudo comprobar el envío.</p>
@@ -368,7 +395,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                         {deliveryQuery.data.sent_drivers}
                       </strong>
                       <span className="text-sm text-text-secondary">
-                        de {deliveryQuery.data.eligible_drivers} conductores elegibles
+                        de {deliveryQuery.data.eligible_drivers} usuarios en seguimiento
                       </span>
                     </div>
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3"
@@ -380,6 +407,11 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                           ? Math.min(100, 100 * deliveryQuery.data.sent_drivers / deliveryQuery.data.eligible_drivers)
                           : 0) + "%" }} />
                     </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block text-lg tabular-nums text-primary">{deliveryQuery.data.remaining_users}</strong>Sin aviso · elegibles ahora</div>
+                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block text-lg tabular-nums text-text-primary">{deliveryQuery.data.eligible_android_users}</strong>Android con actualización no confirmada</div>
+                    </div>
+                    <p className="mt-2 text-xs text-text-secondary">El total combina avisos históricos de esta compilación y usuarios elegibles aún sin aviso.</p>
                     <p className="mt-2 text-xs leading-relaxed text-text-secondary">
                       {deliveryQuery.data.pending_drivers === 0 && deliveryQuery.data.failed_drivers === 0
                         ? "Sin envíos pendientes ni errores registrados."
@@ -402,7 +434,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                     <div className="flex flex-wrap items-end justify-between gap-2">
                       <div>
                         <p className="text-xs text-text-secondary">Usuarios vinculados al proyecto</p>
-                        <strong className="text-3xl font-bold tabular-nums text-text-primary">{adoption.total}</strong>
+                        <button type="button" onClick={() => openDetails("all")} className="text-left text-3xl font-bold tabular-nums text-text-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary rounded-md" aria-label="Ver todos los usuarios del segmento">{adoption.total}</button>
                       </div>
                       <label className="flex min-w-0 flex-col gap-1 text-xs text-text-secondary">
                         Segmento
@@ -416,14 +448,14 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                     </div>
                     <div className="grid grid-cols-3 gap-1.5" role="status">
                       {[
-                        { label: "Actualizados", value: adoption.current, color: "text-emerald-300" },
-                        { label: "Anteriores", value: adoption.outdated, color: "text-orange-300" },
-                        { label: "Sin versión conocida", value: adoption.unknown, color: "text-amber-300" },
+                        { label: "Actualizados", value: adoption.current, color: "text-emerald-300", filter: "current" as const },
+                        { label: "Anteriores", value: adoption.outdated, color: "text-orange-300", filter: "outdated" as const },
+                        { label: "Sin versión conocida", value: adoption.unknown, color: "text-amber-300", filter: "unknown" as const },
                       ].map(metric => (
-                        <div key={metric.label} className="min-w-0 rounded-lg border border-border-subtle bg-surface-2 p-2">
+                        <button type="button" key={metric.label} onClick={() => openDetails(metric.filter)} aria-pressed={detailFilter === metric.filter} className="min-w-0 rounded-lg border border-border-subtle bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary">
                           <strong className={"block text-xl font-bold tabular-nums " + metric.color}>{metric.value}</strong>
-                          <span className="block text-xs leading-tight text-text-secondary">{metric.label}</span>
-                        </div>
+                          <span className="block text-xs leading-tight text-text-secondary">{metric.label} ›</span>
+                        </button>
                       ))}
                     </div>
                     <div className="flex h-2 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
@@ -437,13 +469,13 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                       ))}
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.licensed}</strong><span className="text-text-secondary">Con licencia registrada</span></div>
-                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.licensed_current}</strong><span className="text-text-secondary">Con licencia vigente</span></div>
-                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.android_token}</strong><span className="text-text-secondary">Token Android habilitado</span></div>
-                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.web_token}</strong><span className="text-text-secondary">Token web habilitado</span></div>
+                      <button type="button" onClick={() => openDetails("licensed")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.licensed}</strong><span className="text-text-secondary">Con licencia registrada ›</span></button>
+                      <button type="button" onClick={() => openDetails("licensed_current")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.licensed_current}</strong><span className="text-text-secondary">Con licencia vigente ›</span></button>
+                      <button type="button" onClick={() => openDetails("android")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.android_token}</strong><span className="text-text-secondary">Token Android habilitado ›</span></button>
+                      <button type="button" onClick={() => openDetails("web")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.web_token}</strong><span className="text-text-secondary">Token web habilitado ›</span></button>
                     </div>
                     <p className="text-xs leading-relaxed text-text-secondary">
-                      {adoption.unknown_android_token} sin versión conocida tienen token Android habilitado. Un token no confirma una instalación ni excluye el uso web. Los reportes de más de 30 días ({adoption.stale}) se consideran desconocidos.
+                      <button type="button" onClick={() => openDetails("unknown_android")} className="font-semibold text-primary underline underline-offset-2">{adoption.unknown_android_token} sin versión conocida tienen token Android habilitado.</button> Un token no confirma una instalación ni excluye el uso web. Los reportes de más de 30 días ({adoption.stale}) se consideran desconocidos.
                     </p>
                   </div>
                 ) : versionAdoption.data ? (
@@ -485,6 +517,35 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                 ) : <p className="mt-3 text-xs text-text-secondary">Consultando instalaciones...</p>}
               </div>
             </div>
+            {detailFilter !== null && (
+              <section aria-label="Detalle de usuarios" className="rounded-xl border border-border-default bg-surface-1 p-3 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-semibold text-text-primary">{detailLabels[detailFilter]}</h4>
+                    <p className="text-xs text-text-secondary">{adoptionSegments.find(([value]) => value === adoptionScope)?.[1]} · detalle bajo demanda · fechas de Cuba</p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setDetailFilter(null)}>Cerrar detalle</Button>
+                </div>
+                <Input aria-label="Buscar usuario" placeholder="Buscar nombre o identificador" value={detailSearch} onChange={e => setDetailSearch(e.target.value)} />
+                {detailsQuery.isError ? <p role="alert" className="text-xs text-destructive">No se pudo consultar el detalle. <button type="button" className="underline" onClick={() => void detailsQuery.refetch()}>Reintentar</button></p>
+                  : detailsQuery.isFetching ? <p role="status" className="text-xs text-text-secondary">Consultando usuarios…</p>
+                  : <>
+                    <p className="text-xs text-text-secondary">{detailRows.length} usuarios mostrados{detailsQuery.data?.truncated ? " · limitado a 500 registros" : ""}</p>
+                    <div className="max-h-96 overflow-y-auto divide-y divide-border-subtle">
+                      {detailRows.map(row => (
+                        <div key={row.user_id} className="grid gap-2 py-2.5 text-xs sm:grid-cols-3">
+                          <div className="min-w-0"><strong className="block break-words text-sm text-text-primary">{row.display_name}</strong><span className="text-text-secondary">{adoptionSegments.find(([value]) => value === row.segment)?.[1] ?? row.segment} · {row.user_id.slice(0,8)}</span></div>
+                          <div className="min-w-0"><strong className={row.adoption === "current" ? "text-emerald-300" : row.adoption === "outdated" ? "text-orange-300" : "text-amber-300"}>{row.adoption === "current" ? "Actualizado" : row.adoption === "outdated" ? "Anterior" : "Sin versión conocida"}</strong>
+                            <p className="text-text-secondary">{row.installed_version ? row.installed_version + " · build " + row.installed_build : "Sin reporte APK"}</p><p className="text-text-secondary">Reporte: {formatReportDate(row.last_reported_at)}</p></div>
+                          <div className="text-text-secondary"><p>{row.licensed_current ? "Licencia vigente" : row.licensed ? "Licencia no vigente" : "Sin licencia registrada"}</p><p>Android: {row.android_token ? formatReportDate(row.android_seen_at) : "Sin token habilitado"}</p><p>Web: {row.web_token ? formatReportDate(row.web_seen_at) : "Sin token habilitado"}</p></div>
+                        </div>
+                      ))}
+                      {detailRows.length === 0 && <p className="py-3 text-xs text-text-secondary">No hay usuarios en este filtro.</p>}
+                    </div>
+                  </>}
+                <p className="text-xs text-text-secondary">Las fechas de token indican su último registro, no una sesión activa ni una instalación garantizada.</p>
+              </section>
+            )}
           </section>
 
           <section aria-label="Preparar la siguiente actualización" className={`rounded-[var(--radius-card)] border p-3 sm:p-4 ${premiumColumnHeaderSurface}`}>
@@ -624,14 +685,14 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                 <Megaphone className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-text-primary">3. Avisar a los conductores</h3>
+                <h3 className="text-sm font-semibold text-text-primary">3. Avisar a los usuarios Android</h3>
                 <p className="text-xs leading-relaxed text-text-secondary">
-                  Solo después de publicar y guardar. Cada compilación se envía una vez.
+                  Envío manual a usuarios elegibles de toda la aplicación. Cada compilación se envía una vez por usuario.
                 </p>
               </div>
             </div>
             {deliveryQuery.data && deliveryQuery.data.eligible_drivers > 0 &&
-              deliveryQuery.data.sent_drivers >= deliveryQuery.data.eligible_drivers &&
+              deliveryQuery.data.remaining_users === 0 &&
               deliveryQuery.data.pending_drivers === 0 && deliveryQuery.data.failed_drivers === 0 ? (
               <span role="status"
                 className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-400/[0.09] px-3 text-xs font-semibold text-emerald-200">
@@ -641,8 +702,8 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
             ) : (
               <Button type="button" size="sm" variant="outline"
                 onClick={() => setPushConfirmationOpen(true)}
-                disabled={!canManage || !hasSavedActiveRelease || !driverAudience.data ||
-                  driverAudience.data.eligible_android_users === 0 || driverAudience.isError ||
+                disabled={!canManage || !hasSavedActiveRelease || !deliveryQuery.data ||
+                  deliveryQuery.data.remaining_users === 0 || deliveryQuery.isError ||
                   sendPush.isPending || save.isPending}>
                 <Megaphone className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
                 Notificar versión
@@ -656,13 +717,14 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                 <AlertDialogTitle>¿Notificar esta versión?</AlertDialogTitle>
                 <AlertDialogDescription>
                   Se notificará la versión {query.data.latest_version} (compilación {query.data.latest_build})
-                  a los conductores activos con Android habilitado. Guardar una versión no envía
-                  notificaciones; esta acción es independiente y evita duplicados por compilación.
+                  a aproximadamente {deliveryQuery.data?.remaining_users ?? 0} usuarios sin aviso previo,
+                  con token Android habilitado y sin versión actual confirmada. No se restringe a la agencia.
+                  Se excluyen suspendidos y se evitan duplicados por compilación; guardar no envía notificaciones.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={sendPush.isPending}>Cancelar</AlertDialogCancel>
-                <AlertDialogAction disabled={sendPush.isPending || !hasSavedActiveRelease}
+                <AlertDialogAction disabled={sendPush.isPending || !hasSavedActiveRelease || deliveryQuery.isError || !deliveryQuery.data?.remaining_users}
                   onClick={() => sendPush.mutate()}>
                   {sendPush.isPending ? "Enviando..." : "Confirmar envío"}
                 </AlertDialogAction>
