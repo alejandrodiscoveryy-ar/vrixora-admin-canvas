@@ -25,7 +25,7 @@ test("UI defaults to all accounts and distinguishes token evidence from version 
   assert.match(ui, /Con licencia vigente/);
   assert.match(ui, /Un token no confirma una instalación/);
   assert.match(ui, /Vista de agencia únicamente/);
-  assert.match(ui, /Notificaciones enviadas · agencia/);
+  assert.match(ui, /Notificaciones enviadas · universo Android/);
   assert.match(sql, /'30 days'/);
-  assert.doesNotMatch(sql, /create or replace function public.admin_send_driver_app_update/);
+  assert.doesNotMatch(sql, /create or replace function public.admin_send_android_app_update_v2/);
 });
