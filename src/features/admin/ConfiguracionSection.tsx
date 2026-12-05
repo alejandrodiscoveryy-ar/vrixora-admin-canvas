@@ -1213,8 +1213,8 @@ export default function ConfiguracionSection({ projectId }: { projectId: string 
 
       {visibleSection === "application" ? (
         <div className="space-y-3">
-          {isMarketplaceReferralProgram && canManage && <RuntimeConfigCard key={projectId} projectId={projectId} />}
           <AppReleaseSettingsCard projectId={projectId} canManage={canManage} hasUnsavedProjectChanges={projectDirty} />
+          {isMarketplaceReferralProgram && canManage && <RuntimeConfigCard key={projectId} projectId={projectId} />}
           <button type="button" aria-expanded={showExtraAppSettings}
             aria-controls="app-extra-settings"
             onClick={() => setShowExtraAppSettings((prev) => !prev)}
