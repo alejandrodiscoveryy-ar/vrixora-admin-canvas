@@ -393,7 +393,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/[0.12] text-primary">
                     <Users className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  Adopción de versiones · universo general
+                  Instalaciones verificadas · universo general
                 </div>
                 {versionAdoption.isError ? (
                   <p role="alert" className="mt-3 text-xs text-destructive">No se pudieron consultar las instalaciones.</p>
