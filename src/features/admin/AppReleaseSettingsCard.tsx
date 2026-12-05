@@ -163,7 +163,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
     (row.display_name + " " + row.user_id.slice(0,8)).toLocaleLowerCase().includes(detailSearch.trim().toLocaleLowerCase()));
 
   const deliveryQuery = useQuery({
-    queryKey: ["driver-android-release-delivery", projectId],
+    queryKey: ["android-update-delivery-v2", projectId],
     queryFn: async (): Promise<{
       release_version: string;
       release_build: number;
@@ -232,10 +232,12 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
     !hasUnsavedProjectChanges
   );
 
+  const hasMatchingDelivery = deliveryQuery.data?.release_build === parsedBuild &&
+    deliveryQuery.data?.release_version === version.trim();
   // El envío es una acción independiente: guardar versiones nunca lanza push.
   const sendPush = useMutation({
     mutationFn: async (): Promise<{ queued_users: number }> => {
-      if (!canManage || !hasSavedActiveRelease || deliveryQuery.isError || !deliveryQuery.data || deliveryQuery.data.remaining_users <= 0) {
+      if (!canManage || !hasSavedActiveRelease || !hasMatchingDelivery || deliveryQuery.isError || !deliveryQuery.data || deliveryQuery.data.remaining_users <= 0) {
         throw new Error("Guarda primero una versión activa y comprueba la audiencia de usuarios Android.");
       }
       const { data, error } = await getSupabaseClient().rpc("admin_send_android_app_update_v2", {
@@ -248,7 +250,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
     },
     onSuccess: async (result) => {
       setPushConfirmationOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ["driver-android-release-delivery", projectId] });
+      await queryClient.invalidateQueries({ queryKey: ["android-update-delivery-v2", projectId] });
       toast.success(result.queued_users > 0
         ? `Aviso de actualización puesto en cola para ${result.queued_users} usuarios Android.`
         : "No se añadieron avisos: esta compilación ya pudo notificarse o no hay usuarios elegibles.");
@@ -279,6 +281,8 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["app-release-settings", projectId] }),
         queryClient.invalidateQueries({ queryKey: ["project-settings", projectId] }),
+        queryClient.invalidateQueries({ queryKey: ["android-update-delivery-v2", projectId] }),
+        queryClient.invalidateQueries({ queryKey: ["driver-android-adoption", projectId] }),
       ]);
       toast.success("Configuracion de actualizacion guardada.");
     },
@@ -371,7 +375,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
               </div>
               <Button size="sm" variant="outline"
                 onClick={() => void Promise.all([versionAdoption.refetch(), deliveryQuery.refetch(), ...(detailFilter ? [detailsQuery.refetch()] : [])])}
-                disabled={!canManage || versionAdoption.isFetching || deliveryQuery.isFetching}
+                disabled={!canManage || versionAdoption.isFetching || deliveryQuery.isFetching || (detailFilter !== null && detailsQuery.isFetching)}
                 aria-label="Actualizar el seguimiento de la versión">
                 <RefreshCw className={"mr-1.5 h-3.5 w-3.5" +
                   (versionAdoption.isFetching || deliveryQuery.isFetching ? " animate-spin" : "")} />
@@ -415,7 +419,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                     <p className="mt-2 text-xs leading-relaxed text-text-secondary">
                       {deliveryQuery.data.pending_drivers === 0 && deliveryQuery.data.failed_drivers === 0
                         ? "Sin envíos pendientes ni errores registrados."
-                        : deliveryQuery.data.pending_drivers + " pendientes · " + deliveryQuery.data.failed_drivers + " con error."}
+                        : deliveryQuery.data.pending_drivers + " pendientes · " + deliveryQuery.data.failed_drivers + " fallidos u omitidos."}
                     </p>
                   </>
                 ) : <p className="mt-3 text-xs text-text-secondary">Consultando envíos...</p>}
@@ -702,7 +706,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
             ) : (
               <Button type="button" size="sm" variant="outline"
                 onClick={() => setPushConfirmationOpen(true)}
-                disabled={!canManage || !hasSavedActiveRelease || !deliveryQuery.data ||
+                disabled={!canManage || !hasSavedActiveRelease || !hasMatchingDelivery || !deliveryQuery.data ||
                   deliveryQuery.data.remaining_users === 0 || deliveryQuery.isError ||
                   sendPush.isPending || save.isPending}>
                 <Megaphone className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
@@ -724,7 +728,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={sendPush.isPending}>Cancelar</AlertDialogCancel>
-                <AlertDialogAction disabled={sendPush.isPending || !hasSavedActiveRelease || deliveryQuery.isError || !deliveryQuery.data?.remaining_users}
+                <AlertDialogAction disabled={sendPush.isPending || !hasSavedActiveRelease || !hasMatchingDelivery || deliveryQuery.isError || !deliveryQuery.data?.remaining_users}
                   onClick={() => sendPush.mutate()}>
                   {sendPush.isPending ? "Enviando..." : "Confirmar envío"}
                 </AlertDialogAction>
