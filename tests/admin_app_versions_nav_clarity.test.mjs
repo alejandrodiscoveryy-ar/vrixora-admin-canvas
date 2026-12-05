@@ -26,7 +26,7 @@ test("Saving unrelated project settings is only offered for actual edits", () =>
   assert.match(config, /Guardar cambios/);
   assert.match(config, /save\.mutate\(\)/);
   assert.match(updates, /admin_save_app_release_policy/);
-  assert.match(updates, /admin_send_driver_app_update/);
+  assert.match(updates, /admin_send_android_app_update_v2/);
 });
 
 test("Navigation stays accessible outside Android view", () => {
