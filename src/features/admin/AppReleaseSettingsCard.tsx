@@ -14,6 +14,28 @@ import { premiumMetricSurface, premiumColumnHeaderSurface } from "@/components/a
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { TUKTUK_CONDUCTOR_PLAY_URL, suggestNextAndroidRelease } from "@/lib/androidRelease";
 
+type AdoptionSegment = {
+  total: number;
+  licensed: number;
+  licensed_current: number;
+  current: number;
+  outdated: number;
+  unknown: number;
+  android_token: number;
+  web_token: number;
+  unknown_android_token: number;
+  stale: number;
+  last_reported_at: string | null;
+};
+
+const adoptionSegments = [
+  ["all", "Todos los usuarios"],
+  ["active", "Agencia · activos"],
+  ["incomplete", "Perfil incompleto"],
+  ["suspended", "Suspendidos"],
+  ["no_profile", "Sin perfil de conductor"],
+] as const;
+
 type ReleaseSettings = {
   enabled: boolean;
   latest_version: string;
@@ -47,6 +69,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
   const [notes, setNotes] = useState("");
   const [pushConfirmationOpen, setPushConfirmationOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [adoptionScope, setAdoptionScope] = useState<string>("all");
 
   const query = useQuery({
     queryKey: ["app-release-settings", projectId],
@@ -74,6 +97,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
     queryFn: async (): Promise<{
       target_version: string;
       target_build: number;
+      universe?: Record<string, AdoptionSegment>;
       active_drivers: number;
       current_drivers: number;
       outdated_drivers: number;
@@ -88,7 +112,8 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
       return data as {
         target_version: string;
         target_build: number;
-        active_drivers: number;
+        universe?: Record<string, AdoptionSegment>;
+      active_drivers: number;
         current_drivers: number;
         outdated_drivers: number;
         unknown_drivers: number;
@@ -145,6 +170,12 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
     refetchIntervalInBackground: false,
   });
 
+  const adoptionUniverse = versionAdoption.data?.universe;
+  const adoption = adoptionUniverse?.[adoptionScope] ?? (adoptionUniverse ? {
+    total: 0, licensed: 0, licensed_current: 0, current: 0, outdated: 0,
+    unknown: 0, android_token: 0, web_token: 0, unknown_android_token: 0,
+    stale: 0, last_reported_at: null,
+  } : null);
   const parsedBuild = Number(build);
   const validVersion = /^\d+(?:\.\d+){1,3}$/.test(version.trim());
   const proposedRelease = query.data
@@ -326,7 +357,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">
                     <BellRing className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  Notificaciones enviadas
+                  Notificaciones enviadas · agencia
                 </div>
                 {deliveryQuery.isError ? (
                   <p role="alert" className="mt-3 text-xs text-destructive">No se pudo comprobar el envío.</p>
@@ -362,12 +393,62 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/[0.12] text-primary">
                     <Users className="h-4 w-4" aria-hidden="true" />
                   </span>
-                  Instalaciones verificadas
+                  Instalaciones verificadas · universo general
                 </div>
                 {versionAdoption.isError ? (
                   <p role="alert" className="mt-3 text-xs text-destructive">No se pudieron consultar las instalaciones.</p>
+                ) : adoption ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="flex flex-wrap items-end justify-between gap-2">
+                      <div>
+                        <p className="text-xs text-text-secondary">Usuarios vinculados al proyecto</p>
+                        <strong className="text-3xl font-bold tabular-nums text-text-primary">{adoption.total}</strong>
+                      </div>
+                      <label className="flex min-w-0 flex-col gap-1 text-xs text-text-secondary">
+                        Segmento
+                        <select value={adoptionScope} onChange={(e) => setAdoptionScope(e.target.value)}
+                          className="max-w-full rounded-lg border border-border-default bg-surface-1 px-2 py-2 text-sm text-text-primary">
+                          {adoptionSegments.map(([value, label]) => (
+                            <option key={value} value={value}>{label} ({adoptionUniverse?.[value]?.total ?? 0})</option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5" role="status">
+                      {[
+                        { label: "Actualizados", value: adoption.current, color: "text-emerald-300" },
+                        { label: "Anteriores", value: adoption.outdated, color: "text-orange-300" },
+                        { label: "Sin versión conocida", value: adoption.unknown, color: "text-amber-300" },
+                      ].map(metric => (
+                        <div key={metric.label} className="min-w-0 rounded-lg border border-border-subtle bg-surface-2 p-2">
+                          <strong className={"block text-xl font-bold tabular-nums " + metric.color}>{metric.value}</strong>
+                          <span className="block text-xs leading-tight text-text-secondary">{metric.label}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex h-2 overflow-hidden rounded-full bg-surface-3" aria-hidden="true">
+                      {[
+                        [adoption.current, "bg-emerald-400"],
+                        [adoption.outdated, "bg-orange-400"],
+                        [adoption.unknown, "bg-amber-400"],
+                      ].map(([value, color]) => (
+                        <span key={String(color)} className={String(color)}
+                          style={{ width: (adoption.total ? 100 * Number(value) / adoption.total : 0) + "%" }} />
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.licensed}</strong><span className="text-text-secondary">Con licencia registrada</span></div>
+                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.licensed_current}</strong><span className="text-text-secondary">Con licencia vigente</span></div>
+                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.android_token}</strong><span className="text-text-secondary">Token Android habilitado</span></div>
+                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block tabular-nums text-text-primary">{adoption.web_token}</strong><span className="text-text-secondary">Token web habilitado</span></div>
+                    </div>
+                    <p className="text-xs leading-relaxed text-text-secondary">
+                      {adoption.unknown_android_token} sin versión conocida tienen token Android habilitado. Un token no confirma una instalación ni excluye el uso web. Los reportes de más de 30 días ({adoption.stale}) se consideran desconocidos.
+                    </p>
+                  </div>
                 ) : versionAdoption.data ? (
                   <>
+                    <p className="mt-2 text-xs text-amber-300">Vista de agencia únicamente: el servidor todavía no ofrece el universo general.</p>
                     <div className="mt-3 flex items-baseline gap-2" role="status">
                       {!versionAdoption.data.last_reported_at ? (
                         <span className="text-base font-semibold text-text-primary">
