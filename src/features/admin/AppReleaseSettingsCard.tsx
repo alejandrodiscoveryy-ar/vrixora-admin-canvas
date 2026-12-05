@@ -383,7 +383,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
               </Button>
             </div>
             <div className="grid gap-3 lg:grid-cols-2">
-              <div className={`relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-border-default p-3 shadow-[var(--shadow-xs)] sm:p-4 ${premiumMetricSurface}`}>
+              <div className={`relative flex min-w-0 flex-col overflow-hidden rounded-[var(--radius-card)] border border-border-default p-3 shadow-[var(--shadow-xs)] sm:p-4 ${premiumMetricSurface}`}>
                 <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-300">
                     <BellRing className="h-4 w-4" aria-hidden="true" />
@@ -423,6 +423,38 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                     </p>
                   </>
                 ) : <p className="mt-3 text-xs text-text-secondary">Consultando envíos...</p>}
+                <div className="mt-auto pt-4">
+                  <section aria-label="Notificar la versión publicada"
+                    className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-semibold text-text-primary">Avisar a los usuarios Android</h4>
+                      <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                        {deliveryQuery.data?.remaining_users === 0
+                          ? deliveryQuery.data.pending_drivers > 0
+                            ? "Envío en proceso. No hay destinatarios nuevos."
+                            : "No hay destinatarios nuevos para esta compilación."
+                          : "Envío manual · una vez por usuario y compilación."}
+                      </p>
+                    </div>
+                    {deliveryQuery.data && deliveryQuery.data.eligible_drivers > 0 &&
+                      deliveryQuery.data.remaining_users === 0 &&
+                      deliveryQuery.data.pending_drivers === 0 && deliveryQuery.data.failed_drivers === 0 ? (
+                      <span role="status" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-400/[0.09] px-3 text-xs font-semibold text-emerald-200">
+                        <CheckCheck className="h-4 w-4" aria-hidden="true" />
+                        Ya notificados
+                      </span>
+                    ) : (
+                      <Button type="button" size="sm" variant="outline"
+                        onClick={() => setPushConfirmationOpen(true)}
+                        disabled={!canManage || !hasSavedActiveRelease || !hasMatchingDelivery || !deliveryQuery.data ||
+                          deliveryQuery.data.remaining_users === 0 || deliveryQuery.isError ||
+                          sendPush.isPending || save.isPending}>
+                        <Megaphone className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+                        Notificar versión
+                      </Button>
+                    )}
+                  </section>
+                </div>
               </div>
               <div className={`relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-border-default p-3 shadow-[var(--shadow-xs)] sm:p-4 ${premiumMetricSurface}`}>
                 <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
@@ -680,39 +712,6 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                 </div>
               </div>
             ) : null}
-          </section>
-
-          <section aria-label="Notificar la versión publicada"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-default bg-surface-1 p-3.5 sm:p-4">
-            <div className="flex min-w-0 items-start gap-2.5">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/[0.10] text-primary">
-                <Megaphone className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-text-primary">3. Avisar a los usuarios Android</h3>
-                <p className="text-xs leading-relaxed text-text-secondary">
-                  Envío manual a usuarios elegibles de toda la aplicación. Cada compilación se envía una vez por usuario.
-                </p>
-              </div>
-            </div>
-            {deliveryQuery.data && deliveryQuery.data.eligible_drivers > 0 &&
-              deliveryQuery.data.remaining_users === 0 &&
-              deliveryQuery.data.pending_drivers === 0 && deliveryQuery.data.failed_drivers === 0 ? (
-              <span role="status"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-400/25 bg-emerald-400/[0.09] px-3 text-xs font-semibold text-emerald-200">
-                <CheckCheck className="h-4 w-4" aria-hidden="true" />
-                Ya notificados
-              </span>
-            ) : (
-              <Button type="button" size="sm" variant="outline"
-                onClick={() => setPushConfirmationOpen(true)}
-                disabled={!canManage || !hasSavedActiveRelease || !hasMatchingDelivery || !deliveryQuery.data ||
-                  deliveryQuery.data.remaining_users === 0 || deliveryQuery.isError ||
-                  sendPush.isPending || save.isPending}>
-                <Megaphone className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-                Notificar versión
-              </Button>
-            )}
           </section>
 
           <AlertDialog open={pushConfirmationOpen} onOpenChange={setPushConfirmationOpen}>

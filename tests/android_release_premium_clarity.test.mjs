@@ -22,7 +22,7 @@ test("Premium update status explains release, delivery, adoption, and next actio
     "Notificaciones enviadas", "Instalaciones verificadas",
     "Enviado no significa instalado", "Sin datos no significa sin actualizar",
     "Sin información de instalación",
-    "2. Preparar versión", "3. Avisar a los usuarios Android",
+    "2. Preparar versión", "Avisar a los usuarios Android",
     "Usar sugerencia", "Ya notificados"
   ]) assert.ok(release.includes(word), word);
   assert.match(release, /lg:grid-cols-2/);

@@ -9,7 +9,13 @@ const sql = read("supabase/migrations/20261205183100_tuktuk_android_notification
 
 test("Android releases stay in a readable, compact and sequential workflow", () => {
   assert.ok(ui.indexOf("1. Seguimiento") < ui.indexOf("2. Preparar versión"));
-  assert.ok(ui.indexOf("2. Preparar versión") < ui.indexOf("3. Avisar a los usuarios Android"));
+  const delivery = ui.indexOf("Notificaciones enviadas · universo Android");
+  const notify = ui.indexOf('aria-label="Notificar la versión publicada"');
+  const adoption = ui.indexOf("Instalaciones verificadas · universo general");
+  assert.ok(delivery >= 0 && notify > delivery && notify < adoption);
+  assert.equal((ui.match(/aria-label="Notificar la versión publicada"/g) || []).length, 1);
+  assert.match(ui, /mt-auto pt-4/);
+  assert.match(ui, /Envío en proceso\. No hay destinatarios nuevos\./);
   assert.match(ui, /density="compact"/);
   assert.match(ui, /grid gap-3 lg:grid-cols-2/);
   assert.match(ui, /aria-expanded=\{editorOpen\}/);
