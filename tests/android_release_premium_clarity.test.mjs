@@ -39,3 +39,22 @@ test("The UI preserves release business actions and deduplicated push workflow",
   assert.match(release, /TUKTUK_CONDUCTOR_PLAY_URL/);
   assert.match(release, /window\.confirm/);
 });
+
+test("Operational release dashboard precedes collapsed advanced runtime controls", () => {
+  const runtime = read("src/features/admin/RuntimeConfigCard.tsx");
+  const section = settings.slice(settings.indexOf('{visibleSection === "application" ? ('));
+  assert.ok(section.indexOf("<AppReleaseSettingsCard") < section.indexOf("<RuntimeConfigCard"));
+  assert.match(runtime, /\[expanded, setExpanded\] = useState\(false\)/);
+  assert.match(runtime, /enabled: expanded/);
+  assert.match(runtime, /aria-expanded=\{expanded\}/);
+  assert.match(runtime, /readableInterval\(values\[key\], meters\)/);
+  assert.match(runtime, /min=\{limit.min\} max=\{limit.max\}/);
+  assert.match(runtime, /expected_revision: revision/);
+  assert.match(runtime, /restore_revision: restore/);
+  assert.match(runtime, /!draft \|\| !valid \|\| stale/);
+  assert.match(runtime, /window.confirm\("¿Publicar los valores para esta aplicación\?"\)/);
+  assert.match(release, /En cola · pendientes/);
+  assert.match(release, /Fallidos u omitidos/);
+  assert.match(release, /deliveryPercent/);
+  assert.match(release, /openDetails\(metric.filter\)/);
+});

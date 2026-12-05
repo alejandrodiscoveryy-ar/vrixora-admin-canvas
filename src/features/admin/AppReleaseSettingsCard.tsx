@@ -203,6 +203,9 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
     unknown: 0, android_token: 0, web_token: 0, unknown_android_token: 0,
     stale: 0, last_reported_at: null,
   } : null);
+  const delivery = deliveryQuery.data;
+  const deliveryPercent = delivery?.eligible_drivers
+    ? Math.min(100, 100 * delivery.sent_drivers / delivery.eligible_drivers) : 0;
   const parsedBuild = Number(build);
   const validVersion = /^\d+(?:\.\d+){1,3}$/.test(version.trim());
   const proposedRelease = query.data
@@ -394,33 +397,39 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                   <p role="alert" className="mt-3 text-xs text-destructive">No se pudo comprobar el envío.</p>
                 ) : deliveryQuery.data ? (
                   <>
-                    <div className="mt-3 flex items-baseline gap-2">
-                      <strong className="text-3xl font-bold tabular-nums text-emerald-200">
+                    <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <strong className="text-3xl font-bold tabular-nums text-emerald-200 sm:text-4xl">
                         {deliveryQuery.data.sent_drivers}
                       </strong>
                       <span className="text-sm text-text-secondary">
                         de {deliveryQuery.data.eligible_drivers} usuarios en seguimiento
                       </span>
+                      </div>
+                      <span className="rounded-lg border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-sm font-semibold tabular-nums text-emerald-300">{deliveryPercent.toLocaleString("es", { maximumFractionDigits: 1 })}% enviado</span>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3"
+                    <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-surface-3"
                       role="progressbar" aria-label="Notificaciones enviadas"
                       aria-valuemin={0} aria-valuemax={Math.max(1, deliveryQuery.data.eligible_drivers)}
                       aria-valuenow={Math.min(deliveryQuery.data.sent_drivers, deliveryQuery.data.eligible_drivers)}>
-                      <div className="h-full rounded-full bg-emerald-400 transition-[width]"
-                        style={{ width: (deliveryQuery.data.eligible_drivers > 0
-                          ? Math.min(100, 100 * deliveryQuery.data.sent_drivers / deliveryQuery.data.eligible_drivers)
-                          : 0) + "%" }} />
+                      <span className="h-full bg-emerald-400 transition-[width]" style={{ width: deliveryPercent + "%" }} />
+                      <span aria-hidden="true" className="h-full bg-sky-400" style={{ width: (deliveryQuery.data.eligible_drivers ? 100 * deliveryQuery.data.pending_drivers / deliveryQuery.data.eligible_drivers : 0) + "%" }} />
+                      <span aria-hidden="true" className="h-full bg-red-400" style={{ width: (deliveryQuery.data.eligible_drivers ? 100 * deliveryQuery.data.failed_drivers / deliveryQuery.data.eligible_drivers : 0) + "%" }} />
                     </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block text-lg tabular-nums text-primary">{deliveryQuery.data.remaining_users}</strong>Sin aviso · elegibles ahora</div>
-                      <div className="rounded-lg bg-surface-2 p-2"><strong className="block text-lg tabular-nums text-text-primary">{deliveryQuery.data.eligible_android_users}</strong>Android con actualización no confirmada</div>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {[
+                        { label: "Sin aviso · elegibles ahora", value: deliveryQuery.data.remaining_users, tone: "text-primary" },
+                        { label: "Android con actualización no confirmada", value: deliveryQuery.data.eligible_android_users, tone: "text-text-primary" },
+                        { label: "En cola · pendientes", value: deliveryQuery.data.pending_drivers, tone: "text-sky-300" },
+                        { label: "Fallidos u omitidos", value: deliveryQuery.data.failed_drivers, tone: deliveryQuery.data.failed_drivers ? "text-red-300" : "text-text-primary" },
+                      ].map(metric => (
+                        <div key={metric.label} className="min-w-0 rounded-xl border border-border-subtle bg-surface-2/65 p-3">
+                          <strong className={"block text-2xl font-semibold tabular-nums " + metric.tone}>{metric.value}</strong>
+                          <span className="mt-1 block text-xs leading-snug text-text-secondary">{metric.label}</span>
+                        </div>
+                      ))}
                     </div>
-                    <p className="mt-2 text-xs text-text-secondary">El total combina avisos históricos de esta compilación y usuarios elegibles aún sin aviso.</p>
-                    <p className="mt-2 text-xs leading-relaxed text-text-secondary">
-                      {deliveryQuery.data.pending_drivers === 0 && deliveryQuery.data.failed_drivers === 0
-                        ? "Sin envíos pendientes ni errores registrados."
-                        : deliveryQuery.data.pending_drivers + " pendientes · " + deliveryQuery.data.failed_drivers + " fallidos u omitidos."}
-                    </p>
+                    <p className="mt-3 text-xs leading-relaxed text-text-secondary">El total combina avisos históricos de esta compilación y usuarios elegibles aún sin aviso. Una notificación enviada no acredita una instalación.</p>
                   </>
                 ) : <p className="mt-3 text-xs text-text-secondary">Consultando envíos...</p>}
                 <div className="mt-auto pt-4">
@@ -470,7 +479,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                     <div className="flex flex-wrap items-end justify-between gap-2">
                       <div>
                         <p className="text-xs text-text-secondary">Usuarios vinculados al proyecto</p>
-                        <button type="button" onClick={() => openDetails("all")} className="text-left text-3xl font-bold tabular-nums text-text-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-primary rounded-md" aria-label="Ver todos los usuarios del segmento">{adoption.total}</button>
+                        <button type="button" onClick={() => openDetails("all")} className="text-left text-3xl font-bold tabular-nums text-text-primary sm:text-4xl hover:text-primary focus-visible:ring-2 focus-visible:ring-primary rounded-md" aria-label="Ver todos los usuarios del segmento">{adoption.total}</button>
                       </div>
                       <label className="flex min-w-0 flex-col gap-1 text-xs text-text-secondary">
                         Segmento
@@ -482,15 +491,16 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                         </select>
                       </label>
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5" role="status">
+                    <div className="grid grid-cols-3 gap-2" role="status">
                       {[
                         { label: "Actualizados", value: adoption.current, color: "text-emerald-300", filter: "current" as const },
                         { label: "Anteriores", value: adoption.outdated, color: "text-orange-300", filter: "outdated" as const },
                         { label: "Sin versión conocida", value: adoption.unknown, color: "text-amber-300", filter: "unknown" as const },
                       ].map(metric => (
-                        <button type="button" key={metric.label} onClick={() => openDetails(metric.filter)} aria-pressed={detailFilter === metric.filter} className="min-w-0 rounded-lg border border-border-subtle bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary">
-                          <strong className={"block text-xl font-bold tabular-nums " + metric.color}>{metric.value}</strong>
-                          <span className="block text-xs leading-tight text-text-secondary">{metric.label} ›</span>
+                        <button type="button" key={metric.label} onClick={() => openDetails(metric.filter)} aria-pressed={detailFilter === metric.filter} className="min-w-0 rounded-xl border border-border-subtle bg-surface-2/65 p-2.5 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary sm:p-3">
+                          <strong className={"block text-2xl font-semibold tabular-nums " + metric.color}>{metric.value}</strong>
+                          <span className="mt-1 block text-xs leading-snug text-text-secondary">{metric.label} ›</span>
+                          <span className="mt-1 block text-xs tabular-nums text-text-secondary">{(adoption.total ? 100 * metric.value / adoption.total : 0).toLocaleString("es", { maximumFractionDigits: 1 })}%</span>
                         </button>
                       ))}
                     </div>
@@ -505,10 +515,10 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                       ))}
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
-                      <button type="button" onClick={() => openDetails("licensed")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.licensed}</strong><span className="text-text-secondary">Con licencia registrada ›</span></button>
-                      <button type="button" onClick={() => openDetails("licensed_current")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.licensed_current}</strong><span className="text-text-secondary">Con licencia vigente ›</span></button>
-                      <button type="button" onClick={() => openDetails("android")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.android_token}</strong><span className="text-text-secondary">Token Android habilitado ›</span></button>
-                      <button type="button" onClick={() => openDetails("web")} className="rounded-lg border border-transparent bg-surface-2 p-2 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary"><strong className="block tabular-nums text-text-primary">{adoption.web_token}</strong><span className="text-text-secondary">Token web habilitado ›</span></button>
+                      <button type="button" onClick={() => openDetails("licensed")} className="rounded-xl border border-border-subtle bg-surface-2/65 p-2.5 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary sm:p-3"><strong className="block text-lg font-semibold tabular-nums text-text-primary">{adoption.licensed}</strong><span className="text-text-secondary">Con licencia registrada ›</span></button>
+                      <button type="button" onClick={() => openDetails("licensed_current")} className="rounded-xl border border-border-subtle bg-surface-2/65 p-2.5 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary sm:p-3"><strong className="block text-lg font-semibold tabular-nums text-text-primary">{adoption.licensed_current}</strong><span className="text-text-secondary">Con licencia vigente ›</span></button>
+                      <button type="button" onClick={() => openDetails("android")} className="rounded-xl border border-border-subtle bg-surface-2/65 p-2.5 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary sm:p-3"><strong className="block text-lg font-semibold tabular-nums text-text-primary">{adoption.android_token}</strong><span className="text-text-secondary">Token Android habilitado ›</span></button>
+                      <button type="button" onClick={() => openDetails("web")} className="rounded-xl border border-border-subtle bg-surface-2/65 p-2.5 text-left hover:border-primary focus-visible:ring-2 focus-visible:ring-primary sm:p-3"><strong className="block text-lg font-semibold tabular-nums text-text-primary">{adoption.web_token}</strong><span className="text-text-secondary">Token web habilitado ›</span></button>
                     </div>
                     <p className="text-xs leading-relaxed text-text-secondary">
                       <button type="button" onClick={() => openDetails("unknown_android")} className="font-semibold text-primary underline underline-offset-2">{adoption.unknown_android_token} sin versión conocida tienen token Android habilitado.</button> Un token no confirma una instalación ni excluye el uso web. Los reportes de más de 30 días ({adoption.stale}) se consideran desconocidos.
