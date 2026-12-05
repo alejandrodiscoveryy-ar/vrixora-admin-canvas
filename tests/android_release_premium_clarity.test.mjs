@@ -22,7 +22,7 @@ test("Premium update status explains release, delivery, adoption, and next actio
     "Notificaciones enviadas", "Instalaciones verificadas",
     "Enviado no significa instalado", "Sin datos no significa sin actualizar",
     "Sin información de instalación",
-    "2. Preparar versión", "3. Avisar a los conductores",
+    "2. Preparar versión", "3. Avisar a los usuarios Android",
     "Usar sugerencia", "Ya notificados"
   ]) assert.ok(release.includes(word), word);
   assert.match(release, /lg:grid-cols-2/);
@@ -32,9 +32,9 @@ test("Premium update status explains release, delivery, adoption, and next actio
 
 test("The UI preserves release business actions and deduplicated push workflow", () => {
   assert.match(release, /admin_save_app_release_policy/);
-  assert.match(release, /admin_send_driver_app_update/);
+  assert.match(release, /admin_send_android_app_update_v2/);
   assert.match(release, /admin_get_driver_android_adoption/);
-  assert.match(release, /admin_get_driver_android_release_delivery/);
+  assert.match(release, /admin_get_android_update_delivery_v2/);
   assert.match(release, /query\.data\.latest_version/);
   assert.match(release, /TUKTUK_CONDUCTOR_PLAY_URL/);
   assert.match(release, /window\.confirm/);

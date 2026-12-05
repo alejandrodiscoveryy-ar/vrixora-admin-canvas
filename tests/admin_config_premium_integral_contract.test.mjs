@@ -54,7 +54,7 @@ test("Android está en una sola categoría; se conservan sus acciones", () => {
   assert.equal((settings.match(/<AppReleaseSettingsCard /g) || []).length, 1);
   assert.match(settings, /APK Android/);
   assert.match(updates, /admin_save_app_release_policy/);
-  assert.match(updates, /admin_send_driver_app_update/);
+  assert.match(updates, /admin_send_android_app_update_v2/);
 });
 
 test("Se conservan pantallas, datos, permisos y guardados", () => {
