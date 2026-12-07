@@ -36,6 +36,7 @@ $$;
 -- Loads only the unchanged rotation/report functions extracted from the repo.
 \i /tmp/ally-report-under-test.sql
 \ir ../migrations/20261207151000_marketplace_ally_pause_report_access.sql
+\ir ../migrations/20261207154000_marketplace_ally_report_suspended_message.sql
 DO $$
 DECLARE
   p uuid := '10000000-0000-0000-0000-000000000001';
@@ -64,9 +65,20 @@ BEGIN
     RAISE EXCEPTION 'unexpected private report fields';
   END IF;
   UPDATE app_private.marketplace_allies SET status='paused' WHERE id=ally;
-  IF public.get_marketplace_ally_report_v1(prior_key) IS NOT NULL THEN
-    RAISE EXCEPTION 'paused ally must not be able to read the private report';
+  BEGIN
+    PERFORM public.get_marketplace_ally_report_v1(prior_key);
+    RAISE EXCEPTION 'paused ally unexpectedly received a response';
+  EXCEPTION WHEN SQLSTATE 'PT403' THEN
+    IF SQLERRM <> 'ALLY_REPORT_SUSPENDED' THEN RAISE; END IF;
+  END;
+  IF public.get_marketplace_ally_report_v1(repeat('0',64)) IS NOT NULL THEN
+    RAISE EXCEPTION 'unknown key must not reveal ally status';
   END IF;
+  UPDATE app_private.marketplace_allies SET report_expires_at=now()-interval '1 second' WHERE id=ally;
+  IF public.get_marketplace_ally_report_v1(prior_key) IS NOT NULL THEN
+    RAISE EXCEPTION 'expired paused key must not reveal ally status';
+  END IF;
+  UPDATE app_private.marketplace_allies SET report_expires_at=now()+interval '1 day' WHERE id=ally;
   UPDATE app_private.marketplace_allies SET status='active' WHERE id=ally;
   IF public.get_marketplace_ally_report_v1(prior_key) IS NULL THEN
     RAISE EXCEPTION 'reactivated ally must be able to use the still-valid link';
