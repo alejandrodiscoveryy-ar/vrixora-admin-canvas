@@ -34,11 +34,14 @@ function AllyDashboard() {
     queryFn: async () => {
       const { data, error } = await getSupabaseClient().rpc("get_marketplace_ally_report_v1", { target_key: key });
       if (error) throw error;
-      if (!data || typeof data !== "object") throw Error("El enlace ha expirado o fue reemplazado.");
+      if (!data || typeof data !== "object") throw Error("El acceso al tablero no está disponible.");
       return data as Report;
     },
     retry: false,
     staleTime: 60000,
+    refetchOnWindowFocus: "always",
+    refetchInterval: (query) => query.state.status === "success" ? 30000 : false,
+    refetchIntervalInBackground: false,
   });
   const d = report.data;
   return <main className="min-h-screen bg-[#07131a] px-4 py-8 text-slate-100 sm:px-6">
@@ -57,7 +60,7 @@ function AllyDashboard() {
         report.isLoading ? <p className="text-sm text-slate-400">Consultando resultados…</p> :
         report.isError || !d ? <div role="alert" className="rounded-xl border border-red-400/30 bg-white/5 p-5">
           <h2 className="font-semibold">Acceso no disponible</h2>
-          <p className="mt-2 text-sm text-slate-300">El enlace ha expirado o fue reemplazado. Solicita uno nuevo a TukTuk.</p>
+          <p className="mt-2 text-sm text-slate-300">El acceso al tablero no está disponible. Si necesitas ayuda, contacta con TukTuk.</p>
         </div> : <>
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
           <div><h2 className="text-xl font-semibold">{d.name}</h2>

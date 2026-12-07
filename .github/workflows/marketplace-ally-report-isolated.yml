@@ -1,0 +1,58 @@
+name: TukTuk Aliados - informe aislado
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261118233000_marketplace_allies_two_links_v1.sql'
+      - 'supabase/verification/marketplace_ally_report_access_fixture.sql'
+      - 'src/routes/aliados.tsx'
+      - 'tests/tuktuk_allies_contract.test.mjs'
+      - 'supabase/migrations/*_marketplace_ally_pause_report_access.sql'
+      - '.github/workflows/marketplace-ally-report-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  report-access:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ally_security_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ally_security_fixture"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Verify access, rotation and expiry in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          awk '
+            /^create or replace function public\.(admin_rotate_marketplace_ally_key_v1|get_marketplace_ally_report_v1)\(/ { printing=1; definitions++ }
+            printing { print }
+            printing && /^grant execute on function/ { printing=0 }
+            END { if (definitions != 2 || printing) exit 1 }
+          ' supabase/migrations/20261118233000_marketplace_allies_two_links_v1.sql > "$RUNNER_TEMP/ally-report-under-test.sql"
+          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -v "$RUNNER_TEMP/ally-report-under-test.sql:/tmp/ally-report-under-test.sql:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d ally_security_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_ally_report_access_fixture.sql
+
+  build-dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.2'
+      - name: Verify dashboard contract
+        run: node --test tests/tuktuk_allies_contract.test.mjs
+      - name: Install exact dependencies
+        run: bun install --frozen-lockfile
+      - name: Build WebApp without deployment
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
+        run: bun run build
