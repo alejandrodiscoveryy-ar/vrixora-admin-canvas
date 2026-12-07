@@ -83,3 +83,9 @@ test("el tablero visible revalida acceso y oculta datos al fallar", () => {
   assert.match(personal, /refetchIntervalInBackground: false/);
   assert.match(personal, /report\.isError \|\| !d/);
 });
+
+test("un aliado suspendido ve un aviso y el informe no se renderiza en error", () => {
+  assert.match(personal, /report\.error\?\.message === "ALLY_REPORT_SUSPENDED"/);
+  assert.match(personal, /suspended \? "Acceso suspendido" : "Acceso no disponible"/);
+  assert.match(personal, /report\.isError \|\| !d/);
+});

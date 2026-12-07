@@ -44,6 +44,7 @@ function AllyDashboard() {
     refetchIntervalInBackground: false,
   });
   const d = report.data;
+  const suspended = report.error?.message === "ALLY_REPORT_SUSPENDED";
   return <main className="min-h-screen bg-[#07131a] px-4 py-8 text-slate-100 sm:px-6">
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="flex items-center justify-between rounded-2xl border border-orange-400/20 bg-white/5 p-4">
@@ -59,8 +60,10 @@ function AllyDashboard() {
         </div> :
         report.isLoading ? <p className="text-sm text-slate-400">Consultando resultados…</p> :
         report.isError || !d ? <div role="alert" className="rounded-xl border border-red-400/30 bg-white/5 p-5">
-          <h2 className="font-semibold">Acceso no disponible</h2>
-          <p className="mt-2 text-sm text-slate-300">El acceso al tablero no está disponible. Si necesitas ayuda, contacta con TukTuk.</p>
+          <h2 className="font-semibold">{suspended ? "Acceso suspendido" : "Acceso no disponible"}</h2>
+          <p className="mt-2 text-sm text-slate-300">{suspended
+            ? "Tu acceso al tablero está suspendido. Si necesitas ayuda, contacta con la Agencia TukTuk."
+            : "El acceso al tablero no está disponible. Si necesitas ayuda, contacta con TukTuk."}</p>
         </div> : <>
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-4">
           <div><h2 className="text-xl font-semibold">{d.name}</h2>
