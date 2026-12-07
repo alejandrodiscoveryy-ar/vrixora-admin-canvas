@@ -5,6 +5,7 @@ on:
     paths:
       - 'supabase/migrations/20261118233000_marketplace_allies_two_links_v1.sql'
       - 'supabase/verification/marketplace_ally_report_access_fixture.sql'
+      - 'supabase/migrations/*_marketplace_ally_pause_report_access.sql'
       - '.github/workflows/marketplace-ally-report-isolated.yml'
 permissions:
   contents: read
