@@ -76,3 +76,10 @@ test("nicks públicos comparten espacio sin colisiones entre Aliados e Impulsa",
   assert.match(admin, /Nick comercial para compartir/);
   assert.doesNotMatch(admin, /\?aliado=/);
 });
+
+test("el tablero visible revalida acceso y oculta datos al fallar", () => {
+  assert.match(personal, /refetchOnWindowFocus: "always"/);
+  assert.match(personal, /query\.state\.status === "success" \? 30000 : false/);
+  assert.match(personal, /refetchIntervalInBackground: false/);
+  assert.match(personal, /report\.isError \|\| !d/);
+});
