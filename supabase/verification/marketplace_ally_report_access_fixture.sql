@@ -35,6 +35,7 @@ END;
 $$;
 -- Loads only the unchanged rotation/report functions extracted from the repo.
 \i /tmp/ally-report-under-test.sql
+\ir ../migrations/20261207151000_marketplace_ally_pause_report_access.sql
 DO $$
 DECLARE
   p uuid := '10000000-0000-0000-0000-000000000001';
@@ -61,6 +62,14 @@ BEGIN
   report := public.get_marketplace_ally_report_v1(prior_key);
   IF report IS NULL OR (SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys(report) k(key)) <> allowed THEN
     RAISE EXCEPTION 'unexpected private report fields';
+  END IF;
+  UPDATE app_private.marketplace_allies SET status='paused' WHERE id=ally;
+  IF public.get_marketplace_ally_report_v1(prior_key) IS NOT NULL THEN
+    RAISE EXCEPTION 'paused ally must not be able to read the private report';
+  END IF;
+  UPDATE app_private.marketplace_allies SET status='active' WHERE id=ally;
+  IF public.get_marketplace_ally_report_v1(prior_key) IS NULL THEN
+    RAISE EXCEPTION 'reactivated ally must be able to use the still-valid link';
   END IF;
   PERFORM set_config('test.project',p::text,true);
   BEGIN
