@@ -8,7 +8,12 @@ import {
   type AdminPushEvent,
 } from "@/lib/admin-push";
 
-type AlertKind = "driver" | "job" | "pending" | "health";
+type AlertKind = "driver" | "job" | "pending" | "health" | "arrival" | "cancellation";
+const SOUND_PRIORITY: readonly AlertKind[] = ["pending", "cancellation", "arrival", "job", "health", "driver"];
+const SOUND_LABELS: Record<AlertKind, string> = {
+  job: "Nueva carrera", arrival: "Llegada a la recogida", cancellation: "Carrera cancelada",
+  pending: "Carrera sin conductor", driver: "Nuevo conductor", health: "Salud del sistema",
+};
 type OperationalAlert = { id: string; kind: AlertKind; title: string; description: string; occurredAt: string; targetId?: string };
 type PendingJob = { id: string; label: string; started: string };
 const POLL_INTERVAL_MS = 20_000;
@@ -27,12 +32,13 @@ function alertDestination(projectId: string, alert: OperationalAlert) {
 }
 
 function tone(context: AudioContext, kind: AlertKind) {
-  const notes = kind === "health" ? [659, 784, 988] : kind === "driver" ? [523, 659] : kind === "pending" ? [659, 659, 784, 659] : [784, 988, 784];
+  const notes = kind === "health" ? [659, 784, 988] : kind === "driver" ? [523, 659] : kind === "pending" ? [659, 659, 784, 659] :
+    kind === "arrival" ? [1175] : kind === "cancellation" ? [784, 392] : [784, 988, 784];
   const start = context.currentTime + 0.02;
   notes.forEach((frequency, index) => {
     const oscillator = context.createOscillator();
     const gain = context.createGain();
-    const at = start + index * 0.16;
+    const at = start + index * (kind === "cancellation" ? 0.24 : 0.16);
     oscillator.type = "sine";
     oscillator.frequency.value = frequency;
     gain.gain.setValueAtTime(0.0001, at);
@@ -158,8 +164,8 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
       const seen = new Set<string>();
       return [...found, ...previous].filter((item) => !seen.has(item.id) && !!seen.add(item.id)).slice(0, MAX_VISIBLE_ALERTS);
     });
-    ring(found.some((item) => item.kind === "pending") ? "pending" :
-      found.some((item) => item.kind === "job") ? "job" : "driver");
+    const sound = SOUND_PRIORITY.find((kind) => found.some((item) => item.kind === kind));
+    if (sound) ring(sound);
   }, [ring]);
 
   useEffect(() => {
@@ -213,7 +219,7 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
             const arrivalKey = `arrival:${job.jobId}`;
             observed.push(arrivalKey);
             if (initialized && !known.has(arrivalKey)) {
-              fresh.push({ id: arrivalKey, kind: "job",
+              fresh.push({ id: arrivalKey, kind: "arrival",
                 title: "Conductor llegó al punto de recogida",
                 description: `${job.driverDisplayName || "Conductor"} · ${job.customerDisplayName || "Cliente"}`,
                 occurredAt: new Date().toISOString(), targetId: job.jobId });
@@ -285,7 +291,12 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
       try { known = JSON.parse(localStorage.getItem(storageKey) || "[]") as string[]; } catch { /* optional */ }
       if (known.includes(id)) return;
       try { localStorage.setItem(storageKey, JSON.stringify([id, ...known].slice(0, MAX_KNOWN_IDS))); } catch { /* optional */ }
-      appendAlerts([{ id, kind: message.kind === "admin_system_health" ? "health" : message.job_id ? (message.kind === "admin_marketplace_pending_job" ? "pending" : "job") : "driver",
+      const kind: AlertKind = message.kind === "admin_system_health" ? "health" :
+        message.kind === "admin_marketplace_pending_job" ? "pending" :
+        message.kind === "admin_marketplace_pickup" ? "arrival" :
+        message.kind === "admin_marketplace_cancellation" ? "cancellation" :
+        message.kind === "admin_marketplace_new_job" ? "job" : "driver";
+      appendAlerts([{ id, kind,
         title: message.title, description: message.body, occurredAt: new Date().toISOString(),
         targetId: message.job_id || message.driver_id }]);
     }).then((off) => { if (disposed) off(); else unsubscribe = off; }).catch(() => undefined);
@@ -397,6 +408,17 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
       {soundPreferred && !soundEnabled && <p role="status" className="mt-2 text-xs text-amber-300">
         Sonido recordado, pendiente de que Chrome lo permita. Basta con hacer clic normalmente en Vrixora.
       </p>}
+      <details className="mt-3 rounded-xl border border-border p-2.5">
+        <summary className="cursor-pointer text-xs font-semibold">Probar sonidos de avisos</summary>
+        {!soundEnabled && <p className="mt-2 text-xs text-muted-foreground">Activa el sonido para escuchar las muestras.</p>}
+        <div className="mt-2 flex flex-wrap gap-2">
+          {(Object.keys(SOUND_LABELS) as AlertKind[]).map((kind) => (
+            <button type="button" key={kind} disabled={!soundEnabled} onClick={() => ring(kind)}
+              className="rounded-lg border border-border px-2 py-1.5 text-xs hover:bg-accent disabled:opacity-50"
+              aria-label={`Escuchar sonido: ${SOUND_LABELS[kind]}`}>{SOUND_LABELS[kind]}</button>
+          ))}
+        </div>
+      </details>
       {pending.length > 0 && <div className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/5 p-2.5">
         <p className="text-xs font-semibold text-rose-300">Carreras que esperan conductor: {pending.length}</p>
         <p className="mt-1 truncate text-xs text-muted-foreground">{pending[0].label}</p>
