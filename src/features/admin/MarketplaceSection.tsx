@@ -3944,6 +3944,20 @@ function JobNotificationReach({
     staleTime: 15_000,
   });
 
+  const dispatchOutcome = useQuery({
+    queryKey: ["marketplace-dispatch-outcome", projectId, jobId],
+    queryFn: async () => {
+      const { data, error } = await getSupabaseClient().rpc("admin_get_marketplace_dispatch_outcome", {
+        target_project_id: projectId, target_job_id: jobId,
+      });
+      if (error) throw error;
+      return data as { outcome?: string; evaluated_at?: string };
+    },
+    enabled: !compact && !assignedDriverId && recipients.data?.length === 0 && radar.data?.total_offers_enqueued === 0,
+    retry: false,
+    staleTime: 15_000,
+  });
+
   if (recipients.isPending) {
     return <p className="mt-3 text-xs text-muted-foreground">Consultando alcance de la solicitud…</p>;
   }
@@ -4271,7 +4285,16 @@ function JobNotificationReach({
                       ? "Se encontraron destinatarios, pero los envíos registrados fallaron."
                       : actual.length === 0 && radar.data.total_offers_enqueued > 0
                         ? "Se encolaron avisos, pero no hay detalle de destinatarios disponible."
-                        : "Motivo no registrado."}
+                        : dispatchOutcome.data?.outcome === "no_eligible_candidates"
+                          ? "En la última evaluación no hubo conductores elegibles."
+                          : dispatchOutcome.data?.outcome === "not_yet_eligible"
+                            ? "Había candidatos, pero ninguno podía recibir el aviso en esa fase."
+                            : radar.data.status === "no"
+                              ? "El radar no se aplicó a esta carrera. Motivo sin destinatarios no registrado."
+                              : "Motivo no registrado."}
+                  {dispatchOutcome.data?.evaluated_at && (
+                    <span className="block">Evaluación: {new Date(dispatchOutcome.data.evaluated_at).toLocaleString("es-CU", { timeZone: "America/Havana" })}</span>
+                  )}
                 </p>
               </div>
             ) : null}
