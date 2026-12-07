@@ -4261,6 +4261,21 @@ function JobNotificationReach({
               </div>
             </div>
 
+            {!assignedDriverId && simulated === 0 && sent === 0 ? (
+              <div aria-label="Diagnóstico del despacho" className="rounded-xl border border-border/50 p-3 text-xs">
+                <p className="font-semibold text-foreground">Diagnóstico del despacho</p>
+                <p className="mt-1 text-muted-foreground">
+                  {actual.some((item) => item.deliveryStatus === "pending" || item.deliveryStatus === "processing")
+                    ? "Hay avisos en espera de envío."
+                    : actual.length > 0 && actual.every((item) => item.deliveryStatus === "failed")
+                      ? "Se encontraron destinatarios, pero los envíos registrados fallaron."
+                      : actual.length === 0 && radar.data.total_offers_enqueued > 0
+                        ? "Se encolaron avisos, pero no hay detalle de destinatarios disponible."
+                        : "Motivo no registrado."}
+                </p>
+              </div>
+            ) : null}
+
             {radar.data.first_radar_at ? (
               <p className="text-xs text-muted-foreground">
                 Primera ejecución radial:{" "}
