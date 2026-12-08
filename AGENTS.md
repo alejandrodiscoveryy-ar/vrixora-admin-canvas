@@ -54,3 +54,7 @@ Reglas de intervención visual:
 - Distinguir propuesta, implementación, verificación y publicación. No modificar producción por una solicitud de diseño.
 
 Los valores dimensionales y umbrales nuevos se documentan como propuestas; verificar contra main y pruebas reales antes de imponer cambios globales.
+
+## Campañas de redes sociales de TukTuk
+
+Para trabajo de campaña, identifica primero si Alejandro indicó Cliente o Conductor. Si no lo indicó, pregunta antes de diseñar. Consulta únicamente la skill correspondiente: [TukTuk Cliente](.agents/skills/tuktuk-cliente/SKILL.md) o [TukTuk Conductor](.agents/skills/tuktuk-conductor/SKILL.md). Ambas usan la [guía común de publicación](docs/marketing/publicacion-tuktuk.md). Estas reglas no sustituyen la skill de diseño de interfaz ni conceden permisos para publicar.
