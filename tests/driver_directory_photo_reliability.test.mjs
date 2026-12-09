@@ -17,8 +17,20 @@ test("Directory media batches IDs to the 25-ID secure gateway contract", () => {
   assert.match(client, /if \(successCount === 0 && firstFailure\) throw firstFailure/);
 });
 
+test("Directory Storage signing is batched by path and preserves partial fallbacks", () => {
+  const part = edge
+    .split('if (operation === "driver_directory_media") {')[1]
+    ?.split('if (operation === "operational_driver_avatars") {')[0];
+  assert.match(part, /createSignedUrlsByPath/);
+  assert.doesNotMatch(part, /\.createSignedUrl\(/);
+  assert.match(part, /signedByPath\.get\(asset\.storage_path\) \?\? null/);
+  assert.match(part, /avatar_url: uploaded \?\? google/);
+});
+
 test("Portrait prefers the conductor upload and falls back to their Google photo on URL failure", () => {
-  const part = edge.split('if (operation === "driver_directory_media") {')[1]?.split('if (operation === "operational_driver_avatars") {')[0];
+  const part = edge
+    .split('if (operation === "driver_directory_media") {')[1]
+    ?.split('if (operation === "operational_driver_avatars") {')[0];
   assert.ok(part);
   assert.match(part, /avatar_url: uploaded \?\? google/);
   assert.match(part, /google_avatar_url: google/);
@@ -26,8 +38,12 @@ test("Portrait prefers the conductor upload and falls back to their Google photo
   assert.match(page, /function DriverDirectoryPortrait\(/);
   assert.match(page, /\[url, googleUrl\]\.find/);
   assert.match(page, /onError=\{\(\) => setFailedUrls/);
-  assert.match(page, /googleUrl=\{driverMedia\.data\?\.\[item\.userId\]\?\.googleAvatarUrl \?\? null\}/);
-  const portrait = page.split("function DriverDirectoryPortrait(")[1]?.split("const label = ")[0] ?? "";
+  assert.match(
+    page,
+    /googleUrl=\{driverMedia\.data\?\.\[item\.userId\]\?\.googleAvatarUrl \?\? null\}/,
+  );
+  const portrait =
+    page.split("function DriverDirectoryPortrait(")[1]?.split("const label = ")[0] ?? "";
   assert.doesNotMatch(portrait, /currentTarget\.style\.display/);
 });
 
@@ -38,12 +54,17 @@ test("Driver listing shows retryable error without deleting photo records", () =
   assert.match(page, /driverMedia\.refetch\(\)/);
   assert.match(edge, /admin_get_marketplace_driver_media_batch_v1/);
   assert.doesNotMatch(edge, /admin_get_marketplace_driver_360/);
-  assert.doesNotMatch(edge.split('if (operation === "driver_directory_media") {')[1]?.split('if (operation === "operational_driver_avatars") {')[0] ?? "", /\.from\("driver_profiles"\)/);
+  assert.doesNotMatch(
+    edge
+      .split('if (operation === "driver_directory_media") {')[1]
+      ?.split('if (operation === "operational_driver_avatars") {')[0] ?? "",
+    /\.from\("driver_profiles"\)/,
+  );
 });
 
-
 test("Directory portraits defer offscreen image downloads", () => {
-  const portrait = page.split("function DriverDirectoryPortrait(")[1]?.split("const label = ")[0] ?? "";
+  const portrait =
+    page.split("function DriverDirectoryPortrait(")[1]?.split("const label = ")[0] ?? "";
   assert.match(portrait, /loading="lazy"/);
   assert.match(portrait, /decoding="async"/);
   assert.match(portrait, /onError=/);
