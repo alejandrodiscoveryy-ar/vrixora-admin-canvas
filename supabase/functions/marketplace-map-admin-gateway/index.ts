@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.110.8";
+import { createSignedUrlsByPath } from "../_shared/create-signed-urls-batched.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -615,15 +616,14 @@ Deno.serve(async (request: Request) => {
         assets = data ?? [];
       }
 
-      const signed = await Promise.all(
-        assets.map(async (asset) => {
-          const { data, error } = await serviceClient.storage
-            .from("marketplace-media")
-            .createSignedUrl(asset.storage_path, 900);
-          return [asset.id, !error && data?.signedUrl ? data.signedUrl : null] as const;
-        }),
+      const signedByPath = await createSignedUrlsByPath(
+        serviceClient.storage.from("marketplace-media"),
+        assets.map((asset) => asset.storage_path),
+        900,
       );
-      const signedById = new Map(signed);
+      const signedById = new Map(
+        assets.map((asset) => [asset.id, signedByPath.get(asset.storage_path) ?? null]),
+      );
       const drivers = details.map((entry) => {
         const uploaded = signedById.get(String(entry.driver.photo_asset_id ?? "")) ?? null;
         const google =
@@ -723,36 +723,32 @@ Deno.serve(async (request: Request) => {
 
       const detailByUserId = new Map(driverDetails.map((item) => [item.driverUserId, item]));
       const assetById = new Map(mediaAssets.map((row) => [String(row.id), row]));
-
-      const drivers = await Promise.all(
-        driverIds.map(async (driverUserId) => {
-          const detail = detailByUserId.get(driverUserId);
-          const photoAssetId = String(detail?.driver.photo_asset_id ?? "");
-          const asset = assetById.get(photoAssetId);
-
-          let uploadedPhotoUrl: string | null = null;
-          if (asset?.storage_bucket === "marketplace-media" && asset.storage_path) {
-            const { data: signed, error: signedError } = await serviceClient.storage
-              .from("marketplace-media")
-              .createSignedUrl(asset.storage_path, 900);
-            if (!signedError && signed?.signedUrl) {
-              uploadedPhotoUrl = signed.signedUrl;
-            }
-          }
-
-          const googleAvatar =
-            typeof detail?.account.avatar_url === "string" && detail.account.avatar_url.trim()
-              ? detail.account.avatar_url.trim()
-              : null;
-
-          return {
-            driver_user_id: driverUserId,
-            avatar_url: uploadedPhotoUrl ?? googleAvatar,
-            google_avatar_url: googleAvatar,
-            avatar_source: uploadedPhotoUrl ? "driver_photo" : googleAvatar ? "google" : null,
-          };
-        }),
+      const signedByPath = await createSignedUrlsByPath(
+        serviceClient.storage.from("marketplace-media"),
+        mediaAssets.map((asset) => asset.storage_path),
+        900,
       );
+
+      const drivers = driverIds.map((driverUserId) => {
+        const detail = detailByUserId.get(driverUserId);
+        const photoAssetId = String(detail?.driver.photo_asset_id ?? "");
+        const asset = assetById.get(photoAssetId);
+        const uploadedPhotoUrl = asset?.storage_bucket === "marketplace-media"
+          ? signedByPath.get(asset.storage_path) ?? null
+          : null;
+
+        const googleAvatar =
+          typeof detail?.account.avatar_url === "string" && detail.account.avatar_url.trim()
+            ? detail.account.avatar_url.trim()
+            : null;
+
+        return {
+          driver_user_id: driverUserId,
+          avatar_url: uploadedPhotoUrl ?? googleAvatar,
+          google_avatar_url: googleAvatar,
+          avatar_source: uploadedPhotoUrl ? "driver_photo" : googleAvatar ? "google" : null,
+        };
+      });
       const payload = {
         drivers,
         expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),

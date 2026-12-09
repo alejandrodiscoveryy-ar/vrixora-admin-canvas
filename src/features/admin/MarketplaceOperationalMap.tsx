@@ -913,8 +913,10 @@ export default function MarketplaceOperationalMap({
     queryKey: ["marketplace-operational-driver-avatars", projectId],
     queryFn: () => getMarketplaceOperationalDriverAvatars(projectId),
     enabled: isVisible,
-    staleTime: 6 * 60_000,
-    refetchInterval: 7 * 60_000,
+    // Storage URLs last 15 minutes. Reuse them until shortly before expiry
+    // instead of re-signing the complete authorised roster every 7 minutes.
+    staleTime: 13 * 60_000,
+    refetchInterval: 14 * 60_000,
     refetchIntervalInBackground: false,
     retry: 1,
   });
