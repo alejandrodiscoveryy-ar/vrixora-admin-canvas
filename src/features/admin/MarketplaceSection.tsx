@@ -67,6 +67,7 @@ import { cn } from "@/lib/utils";
 import MarketplaceDriver360Record from "@/features/admin/MarketplaceDriver360Record";
 import DriverVerifiedBadge from "@/features/admin/DriverVerifiedBadge";
 import { useDriverVerifications } from "@/hooks/useDriverVerifications";
+import { useDriverPhotoCacheEvents } from "@/hooks/useDriverPhotoCacheEvents";
 import { usePendingDriverVerifications } from "@/hooks/usePendingDriverVerifications";
 import { countPendingDriverVerifications, matchesDriverVerification, matchesPendingDriverVerification } from "@/features/admin/driver-verification-filter";
 import MarketplaceFleetPulse from "@/features/admin/MarketplaceFleetPulse";
@@ -1739,6 +1740,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     refetchInterval: driver360Id ? 12 * 60_000 : false, // renew 15-min signed portraits
     retry: 1,
   });
+  useDriverPhotoCacheEvents(projectId, permissions.includes("marketplace.view") && (tab === "conductores" || Boolean(driver360Id)));
   const resolvedDriver360Media = useMemo(() => {
     const userId = driver360Id ?? "";
     const selected = selectedDriverMedia.data?.[userId];
