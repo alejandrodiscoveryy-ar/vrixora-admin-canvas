@@ -7,6 +7,21 @@ Esta guía sirve para [Cliente](../../.agents/skills/tuktuk-cliente/SKILL.md) y 
 2. Antes de preparar una pieza, revisa fechas, público, objetivo, tema y destino ya planeados o usados. Si hay coincidencia, reutiliza la versión autorizada o propone un ángulo distinto; no crees un segundo turno por defecto.
 3. Usa America/Havana. Consulta el catálogo y turnos vigentes en la tarea de grupos; no copies horarios de pilotos temporales a esta guía ni deduzcas un permiso para publicar fuera del turno.
 
+## Maestras vigentes en Canva
+
+Usa estos diseños editables como punto de partida. Duplica cada formato de su propia maestra; no uses revisiones antiguas ni escales la pieza de un formato para sustituir el otro.
+
+| Público | 4:5 · 1080 × 1350 | 9:16 · 1080 × 1920 |
+| --- | --- | --- |
+| [Cliente](https://www.canva.com/folder/FAHdWwn_x2E) | [DAHdWy16kmo](https://www.canva.com/design/DAHdWy16kmo/edit) | [DAHdWxjOBtQ](https://www.canva.com/design/DAHdWxjOBtQ/edit) |
+| [Conductor](https://www.canva.com/folder/FAHdW9CPPlY) | [DAHdW93kb3A](https://www.canva.com/design/DAHdW93kb3A/edit) | [DAHdW0jaOb0](https://www.canva.com/design/DAHdW0jaOb0/edit) |
+
+- **4:5**: feed de Instagram, página y grupos de Facebook, y chat de WhatsApp.
+- **9:16**: historias de Instagram y Facebook, y Estados de WhatsApp.
+- **Cliente**: se pueden cambiar la foto y la pregunta del titular en Poppins Bold. Conserva el teléfono con su app, el QR y la firma original completa de Cliente.
+- **Conductor**: cambia solo la foto. Conserva el titular «Buscamos choferes», el teléfono con su pantalla aprobada, el QR y la firma con flecha y «Conductor» (solo la C mayúscula). Usa el dorado de marca `#D8A964`.
+- Revisa que el teléfono sea una capa separada, sin halo ni silueta fija en la foto, y que el texto y el QR se lean en ambas exportaciones. Preparar ambos formatos no autoriza publicarlos en todos los canales.
+
 ## Ficha de cada pieza
 Registra: público, objetivo, fecha/hora local, ID de diseño y versión de imagen, copy exacto, CTA y enlace/QR, origen y derechos de la foto, destinos exactos, evidencia de aprobación y estado. No guardes claves, contraseñas, listas de clientes ni datos de viajes en el repositorio.
 
@@ -29,7 +44,7 @@ Por destino registra hora, estado, enlace directo si se verificó y motivo si se
 | Entrada | Resultado esperado |
 | --- | --- |
 | «Haz una pieza de TukTuk» | Preguntar Cliente o Conductor antes de diseñar. |
-| «Una variante de Cliente» | Partir solo de la maestra Cliente; copiarla y cambiar únicamente la foto autorizada. |
+| «Una variante de Cliente» | Duplicar ambas maestras Cliente; cambiar la foto autorizada y, cuando corresponda, la pregunta en Poppins Bold. Conservar teléfono, firma y QR. |
 | «Captar conductores con 500 CUP» | Usar maestra Conductor; verificar condiciones y no anunciar efectivo. |
 | «Mejora una tarjeta de Administración» | Usar el sistema de diseño existente, no la guía de campañas. |
 | La pieza está aprobada para el muro, no para grupos | No publicar en grupos. |
