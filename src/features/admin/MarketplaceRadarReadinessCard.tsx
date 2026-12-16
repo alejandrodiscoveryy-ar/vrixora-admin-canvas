@@ -30,65 +30,83 @@ type RadarReadiness = {
 
 type MetricTone = "neutral" | "signal" | "eligible";
 
+type CategoryReach = {
+  category: string;
+  working: number;
+  fresh: number;
+  requests: number;
+  sent: number;
+  opened: number;
+  accepted: number;
+};
+
 type RadarFunnel = {
+  checkedAt: string;
   requests: number;
   settled: number;
   cancelled: number;
   noOffers: number;
   offersWithoutAssignment: number;
-  limited: boolean;
-  inspectedJobs: number;
+  unrecorded: number;
+  categories: CategoryReach[];
 };
 
-// Diagnostico bajo demanda para ahorrar datos moviles: permisos existentes
-// marketplace.view, sin nueva RPC ni exponer datos de otros proyectos.
+const vehicleNames: Record<string, string> = {
+  motorcycle: "Moto", tricycle: "Triciclo", light_car: "Auto", comfort: "Confort",
+  bicitaxi: "Bicitaxi", bicycle: "Bicicleta", van: "Furgoneta", truck: "Camión", other: "Otra",
+};
+const countValid = (n: number) => Number.isSafeInteger(n) && n >= 0;
+
+// Un único resumen a demanda, sin contactos, coordenadas ni bucles por carrera.
 async function getRadarFunnel(projectId: string): Promise<RadarFunnel> {
-  const client = getSupabaseClient();
-  const { data: rows, error } = await client.rpc("admin_list_marketplace_jobs", {
+  const { data, error } = await getSupabaseClient().rpc("admin_get_marketplace_radar_funnel_v1", {
     target_project_id: projectId,
-    target_limit: 200,
   });
   if (error) throw error;
-  if (!Array.isArray(rows)) throw new Error("RADAR_FUNNEL_RESPONSE_INVALID");
-  const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
-  const recent = (rows as Record<string, unknown>[]).filter((job) =>
-    job.is_test !== true &&
-    typeof job.created_at === "string" &&
-    Date.parse(job.created_at) >= cutoff);
-  const cancelled = recent.filter((job) => job.status === "cancelled_by_customer");
-  const unassigned = cancelled.filter((job) => !job.driver_user_id);
-  let noOffers = 0;
-  let offersWithoutAssignment = 0;
-  // Consultas acotadas por lotes; no disparar docenas de peticiones en paralelo.
-  for (let offset = 0; offset < unassigned.length; offset += 4) {
-    const batch = unassigned.slice(offset, offset + 4);
-    const results = await Promise.all(batch.map((job) =>
-      client.rpc("admin_get_marketplace_job_radar_analysis", {
-        target_project_id: projectId,
-        target_job_id: job.job_id,
-      })));
-    for (const result of results) {
-      if (result.error || !result.data ||
-          result.data.status === "unrecorded") {
-        throw new Error("RADAR_FUNNEL_TRACE_UNAVAILABLE");
-      }
-      const offers = Number(result.data.total_offers_enqueued);
-      if (!Number.isFinite(offers) || offers < 0) {
-        throw new Error("RADAR_FUNNEL_TRACE_INVALID");
-      }
-      if (offers === 0) noOffers++;
-      else offersWithoutAssignment++;
-    }
+  const row = data as RadarFunnel | null;
+  if (!row || !Number.isFinite(Date.parse(row.checkedAt)) ||
+      ![row.requests, row.settled, row.cancelled, row.noOffers,
+        row.offersWithoutAssignment, row.unrecorded].every(countValid) ||
+      !Array.isArray(row.categories) || !row.categories.every((r) =>
+        r && typeof r.category === "string" &&
+        [r.working, r.fresh, r.requests, r.sent, r.opened, r.accepted].every(countValid) &&
+        r.fresh <= r.working)) {
+    throw new Error("RADAR_FUNNEL_RESPONSE_INVALID");
   }
-  return {
-    requests: recent.length,
-    settled: recent.filter((job) => job.status === "settled").length,
-    cancelled: cancelled.length,
-    noOffers,
-    offersWithoutAssignment,
-    limited: rows.length === 200,
-    inspectedJobs: recent.length,
-  };
+  return row;
+}
+
+function CategoryReachList({ funnel }: { funnel: RadarFunnel }) {
+  const time = new Date(funnel.checkedAt).toLocaleTimeString("es-CU", {
+    hour: "2-digit", minute: "2-digit", timeZone: "America/Havana",
+  });
+  return (
+    <div className="space-y-2">
+      <h4 className="font-semibold text-white">Alcance por modalidad</h4>
+      <p>GPS de los últimos 5 minutos al consultar a las {time} de La Habana. Los demás datos cubren 14 días y excluyen pruebas y pedidos de operador.</p>
+      {funnel.categories.length === 0 ? <p>Sin actividad registrada.</p> : (
+        <ul className="space-y-1.5">
+          {funnel.categories.map((item) => (
+            <li key={item.category} className="rounded-lg border border-white/10 bg-white/[0.035] px-2.5 py-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-1">
+                <strong className="text-white">{vehicleNames[item.category] ?? item.category}</strong>
+                <span className={item.working > 0 && item.fresh === 0 ? "text-amber-200" : "text-cyan-100"}>
+                  GPS reciente en {item.fresh} de {item.working} trabajando
+                </span>
+              </div>
+              <dl className="mt-1.5 grid grid-cols-2 gap-1 tabular-nums sm:grid-cols-4">
+                <div><dt>Solicitudes</dt><dd className="font-semibold text-white">{item.requests}</dd></div>
+                <div><dt>Con aviso enviado</dt><dd className="font-semibold text-white">{item.sent}</dd></div>
+                <div><dt>Abrieron</dt><dd className="font-semibold text-white">{item.opened}</dd></div>
+                <div><dt>Aceptaron</dt><dd className="font-semibold text-white">{item.accepted}</dd></div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p>Los avisos, aperturas y aceptaciones cuentan conductores distintos por modalidad solicitada. Un mismo conductor puede aparecer en varias modalidades.</p>
+    </div>
+  );
 }
 
 function Metric({
@@ -176,7 +194,7 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
     queryKey: ["marketplace-radar-funnel-14d", projectId],
     queryFn: () => getRadarFunnel(projectId),
     enabled: diagnosisOpen && funnelOpen,
-    staleTime: 5 * 60_000,
+    staleTime: 60_000,
     retry: 1,
   });
   const d = readiness.data;
@@ -233,7 +251,7 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
         <>
           <div className="relative mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
             <Metric label="Trabajando" value={d.working} icon={UsersRound} />
-            <Metric label="GPS reciente" value={d.gps_recent} tone="signal" icon={MapPin} note="Posición validada" />
+            <Metric label="GPS reciente" value={d.gps_recent} tone="signal" icon={MapPin} note={d.working > 0 ? `${Math.round(d.gps_recent * 100 / d.working)} % de los que trabajan` : "Sin jornada activa"} />
             <Metric label="Aptos" value={d.profile_ready} icon={ShieldCheck} note="Perfil y vehículo aptos" />
             <Metric label="Candidatos con GPS" value={d.radar_reachable} tone="eligible" icon={Navigation} note="Preselección técnica" />
             <Metric label="Alertas Android" value={d.android_channel_v2} icon={BellRing} fullOnMobile note="Canal Android V2" />
@@ -274,13 +292,13 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
                 <button type="button" onClick={() => setFunnelOpen((open) => !open)}
                   aria-expanded={funnelOpen}
                   className="rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-100">
-                  {funnelOpen ? "Ocultar diagnóstico de solicitudes" : "Analizar solicitudes sin conductor · 14 días"}
+                  {funnelOpen ? "Ocultar diagnóstico de solicitudes" : "Ver solicitudes y conductores por modalidad · 14 días"}
                 </button>
                 {funnelOpen ? (
                   <div className="mt-3 space-y-2" role="status">
                     {funnel.isPending ? <p>Consultando radar de carreras reales…</p> : null}
                     {funnel.isError ? <p className="text-amber-200">No se pudo completar la auditoría; no mostramos cifras parciales.</p> : null}
-                    {funnel.data ? (
+                    {funnel.data && !funnel.isError ? (
                       <>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                           <Metric label="Solicitudes reales" value={funnel.data.requests} icon={UsersRound} />
@@ -288,9 +306,10 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
                           <Metric label="Sin ofertas" value={funnel.data.noOffers} icon={RadioTower} />
                           <Metric label="Ofertas sin asignación" value={funnel.data.offersWithoutAssignment} tone="signal" icon={BellRing} />
                         </div>
-                        <p>Cancelaciones del cliente: {funnel.data.cancelled}. Los dos grupos de ofertas solo incluyen solicitudes nunca asignadas. «Sin ofertas» significa ninguna oferta encolada; «Ofertas sin asignación» significa que hubo avisos encolados, no que llegaron al teléfono.</p>
+                        <p>El cliente canceló {funnel.data.cancelled} solicitudes. Los grupos de ofertas solo cuentan las canceladas por el cliente sin conductor asignado, según los avisos puestos en cola.</p>
+                        {funnel.data.unrecorded > 0 ? <p className="text-amber-200">{funnel.data.unrecorded} sin registro del radar. Se excluyen de ambos grupos.</p> : null}
+                        <CategoryReachList funnel={funnel.data} />
                         <p>Para identificar la causa, abre la carrera en «Trabajos» y consulta «Radar y cobertura» y sus destinatarios. Una notificación «enviada» no equivale a recepción confirmada.</p>
-                        {funnel.data.limited ? <p className="text-amber-200">Muestra limitada a las últimas 200 carreras: cifras parciales, no un total general de 14 días.</p> : null}
                       </>
                     ) : null}
                   </div>

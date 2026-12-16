@@ -38,7 +38,14 @@ function parseLogs(raw:unknown):LogSample|null {
   if(typeof p.window_end!=="string"||!Number.isFinite(Date.parse(p.window_end))||typeof p.sampled_at!=="string"||!Number.isFinite(Date.parse(p.sampled_at))||!Number.isInteger(p.status))return null;
   return {...p,metrics:p.status===200&&p.metrics&&logFields.every(k=>Number.isSafeInteger(p.metrics![k])&&p.metrics![k]>=0)?p.metrics:null};
 }
-type HealthData = { logs:LogSample|null; operations: OperationsSample | null; server_time: string; snapshot: Snapshot; incidents: Incident[]; history: HistoryPoint[]; provider: ProviderSample | null; provider_history: ProviderSample[] };
+type LogCoverage = { valid: number; expected: number; missing: number };
+function parseLogCoverage(value: unknown): LogCoverage | null {
+  if (!value || typeof value !== "object") return null;
+  const data = value as LogCoverage;
+  return data.expected === 336 && [data.valid, data.missing].every((n) =>
+    Number.isSafeInteger(n) && n >= 0) && data.valid + data.missing === data.expected ? data : null;
+}
+type HealthData = { logCoverage: LogCoverage | null; logs:LogSample|null; operations: OperationsSample | null; server_time: string; snapshot: Snapshot; incidents: Incident[]; history: HistoryPoint[]; provider: ProviderSample | null; provider_history: ProviderSample[] };
 function parseProvider(raw: unknown): ProviderSample | null {
   if (!raw || typeof raw !== "object") return null;
   const p = raw as ProviderSample;
@@ -63,7 +70,7 @@ function parseHealth(raw: unknown): HealthData {
   if (!raw || typeof raw !== "object") throw new Error("Monitor no disponible");
   const row = raw as Record<string, unknown>;
   if (typeof row.server_time !== "string" || !Number.isFinite(Date.parse(row.server_time)) || !Array.isArray(row.incidents) || !Array.isArray(row.history)) throw new Error("Monitor incompleto");
-  return { logs:parseLogs(row.logs), operations: parseOperations(row.operations), server_time: row.server_time, snapshot: parseSnapshot(row.snapshot), incidents: row.incidents as Incident[], history: row.history as HistoryPoint[], provider: parseProvider(row.provider), provider_history: Array.isArray(row.provider_history) ? row.provider_history.map(parseProvider).filter((p): p is ProviderSample => p !== null) : [] };
+  return { logCoverage:parseLogCoverage(row.log_coverage_7d), logs:parseLogs(row.logs), operations: parseOperations(row.operations), server_time: row.server_time, snapshot: parseSnapshot(row.snapshot), incidents: row.incidents as Incident[], history: row.history as HistoryPoint[], provider: parseProvider(row.provider), provider_history: Array.isArray(row.provider_history) ? row.provider_history.map(parseProvider).filter((p): p is ProviderSample => p !== null) : [] };
 }
 function useHealthQuery(projectId: string, userId: string, enabled: boolean) {
   return useQuery({
@@ -293,6 +300,12 @@ export default function SystemHealthSection() {
     </SectionCard>
     <SectionCard appearance="premium" density="compact" module="resumen" title="API y autenticación" description="Registros del proyecto · ventanas cerradas de 30 min" contentClassName="p-2 sm:p-3 space-y-2">
       {!logsFresh&&<p role="status" className="text-xs text-muted-foreground">{logs?.status===401||logs?.status===403?"Acceso de lectura a registros no autorizado.":!logs?"Fuente de registros aún sin activar.":"Sin lectura reciente válida de registros."}</p>}
+      {q.data?.logCoverage && !stale ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          Últimos 7 días · {q.data.logCoverage.valid} de {q.data.logCoverage.expected} lecturas válidas
+          {q.data.logCoverage.missing > 0 ? <strong className="text-foreground"> · {q.data.logCoverage.missing} intervalos sin datos</strong> : null}
+        </p>
+      ) : null}
       {logsFresh&&logs&&<p className="text-xs text-muted-foreground">Ventana finalizada: {dateLabel(logs.window_end)}</p>}
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">{logSignals.map(m=><MetricPanel key={m.label} signal={m}/>)}</div>
       <p className="text-xs text-muted-foreground">Los cierres voluntarios no se distinguen de los inesperados. Sin eventos o códigos completos no se certifica ausencia de fallos. No hay alertas automáticas de registros todavía.</p>

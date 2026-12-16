@@ -37,7 +37,11 @@ test('Cada conductor recibe su job independiente y puede cerrar mediante el fluj
   assert.match(sql,/INSERT INTO public\.jobs/);
   assert.match(sql,/INSERT INTO public\.notification_outbox/);
   assert.match(sql,/test_parallel_campaign_id/);
+  // La migración original se conserva. La actualización acota solo las ofertas nuevas.
   assert.match(sql,/expires_at=now\(\)\+interval '3 hours'/);
+  const bounded = readFileSync('supabase/migrations/20261216210656_tuktuk_fresh_gps_and_bounded_parallel_drills.sql', 'utf8');
+  assert.match(bounded,/expires_at=now\(\)\+interval '15 minutes'/);
+  assert.match(ui,/Si no se acepta en 15 minutos, vence/);
   assert.doesNotMatch(sql,/CREATE OR REPLACE FUNCTION public\.accept_job/);
   assert.doesNotMatch(sql,/CREATE OR REPLACE FUNCTION public\.advance_my_marketplace_job/);
   assert.doesNotMatch(sql,/CREATE OR REPLACE FUNCTION app_private\.finish_marketplace_job_core/);
