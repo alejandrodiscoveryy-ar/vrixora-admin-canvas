@@ -119,7 +119,9 @@ export function buildFcmMessage(
       fcm_options: {
         link: notificationKind === "admin_system_health" ? "https://admin.vrixora.com/admin/proyectos/dfb41cea-a812-46f2-b511-7a60bd3d78af/salud" : "https://admin.vrixora.com/admin/proyectos/dfb41cea-a812-46f2-b511-7a60bd3d78af/trabajos",
       },
-    } : { headers: gpsRecovery ? { Urgency: "high", TTL: "300" } : { Urgency: "high" } };
+    } : gpsRecovery ? {
+      headers: { Urgency: "high", TTL: "300" },
+    } : { headers: { Urgency: "high" } };
   } else {
     message.notification = { title, body };
     message.android = {
