@@ -706,7 +706,7 @@ function DesktopSidebar({
       >
         <Link to="/admin/proyectos" title="VRIXORA · Centro de control" aria-label="VRIXORA · Centro de control" className={`flex items-center ${collapsed ? "justify-center" : compact ? "gap-2.5" : "gap-3"}`}>
                     <div
-            className={`flex items-center justify-center rounded-xl bg-black ring-1 ring-primary/30 shadow-[0_0_24px_-8px_var(--primary)] ${
+            className={`flex items-center justify-center rounded-xl ${
               collapsed || compact ? "h-9 w-9" : "h-11 w-11"
             }`}
           >
@@ -825,7 +825,7 @@ function MobileDrawer({
       >
         <SheetHeader className="border-b border-sidebar-border/80 px-5 pb-4 pt-5 text-left">
           <SheetTitle className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-black ring-1 ring-primary/30">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl">
               <VrixoraLogo variant="mark" size={25} />
             </span>
             <span className="text-gradient text-sm tracking-[0.2em]">VRIXORA</span>
