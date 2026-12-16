@@ -97,3 +97,12 @@ test('la revisión de recargas es informativa y la asignación se comprueba apar
   assert.match(care, /Registrar aceptación del cliente/);
   assert.match(care, /Comprueba la asignación en el detalle/);
 });
+
+test('el corte indica hora local como Salud y permite actualizar solo a petición', () => {
+  assert.match(card, /dateTime=\{funnel.checkedAt\}/);
+  assert.match(card, /hora local/);
+  assert.match(card, /hour12: false/);
+  assert.doesNotMatch(card, /timeZone: "America\/Havana"/);
+  assert.match(card, /disabled=\{funnel.isFetching\}/);
+  assert.match(card, /onClick=\{\(\) => void funnel.refetch\(\)\}/);
+});
