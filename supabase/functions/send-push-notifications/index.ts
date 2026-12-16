@@ -36,6 +36,7 @@ const ALLOWED_KINDS = [
   "new_subscription",
   "marketplace_job_available",
   "marketplace_job_cancelled",
+  "marketplace_gps_recovery",
   "admin_marketplace_cancellation",
   "admin_marketplace_new_job",
   "admin_marketplace_new_driver",
@@ -256,6 +257,20 @@ export default {
           }
         }
       }
+      const gpsRecovery = row.kind === "marketplace_gps_recovery";
+      if (gpsRecovery) {
+        const { data: current, error: gpsError } = await admin.rpc("tuktuk_gps_reminder_current_v1", {
+          target_project_id: row.project_id, target_notification_id: row.id,
+        });
+        if (gpsError) {
+          await releaseForRetry(admin, row, "Could not check current GPS status");
+          return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
+        }
+        if (current !== true) {
+          await finishRow(admin, row, "skipped", "GPS reminder no longer applicable");
+          return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
+        }
+      }
       if (row.kind === "admin_system_health") {
         const { data: eligible, error: eligibilityError } = await admin.rpc("system_health_push_recipient_v1", {
           target_project_id: row.project_id, target_user_id: row.user_id,
@@ -271,7 +286,7 @@ export default {
       }
       const targetPlatform = row.kind === "admin_system_health" ? "web" : typeof row.data?.target_platform === "string" ? row.data.target_platform : null;
       const requestedAudience = typeof row.data?.target_audience === "string" ? row.data.target_audience : null;
-      const targetAudience = row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
+      const targetAudience = gpsRecovery ? "client" : row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
         ? requestedAudience
         : row.kind === "new_subscription"
           ? "admin"
@@ -285,7 +300,9 @@ export default {
         await releaseForRetry(admin, row, "Could not load device tokens");
         return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
       }
-      const typedDevices = (devices ?? []) as DeviceToken[];
+      const typedDevices = ((devices ?? []) as DeviceToken[]).filter(device =>
+        !gpsRecovery || device.platform === "android" || device.platform === "web"
+      );
       if (!typedDevices.length) {
         const platformText = targetPlatform ? ` ${targetPlatform}` : "";
         await finishRow(admin, row, "skipped", `No enabled ${targetAudience}${platformText} push device tokens`);

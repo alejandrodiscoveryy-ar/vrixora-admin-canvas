@@ -21,6 +21,10 @@ type RadarReadiness = {
   working: number;
   gps_recent: number;
   gps_missing: number;
+  gps_unconfirmed: number;
+  gps_no_contact: number;
+  gps_rests_today: number;
+  gps_watch_active: boolean;
   profile_ready: number;
   profile_blocked: number;
   radar_reachable: number;
@@ -200,7 +204,7 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
     staleTime: 60_000,
     retry: 1,
   });
-  const d = readiness.data;
+  const d = readiness.isError ? undefined : readiness.data;
   const problem = d != null && d.working > 0 && d.radar_reachable === 0;
 
   return (
@@ -260,6 +264,18 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
             <Metric label="Alertas Android" value={d.android_channel_v2} icon={BellRing} fullOnMobile note="Canal Android V2" />
           </div>
 
+          {d.gps_unconfirmed > 0 ? (
+            <div className="relative mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-amber-400/25 bg-amber-400/[0.08] px-2.5 py-2 text-[11px] leading-relaxed tabular-nums text-amber-100">
+              <strong className="inline-flex items-center gap-1.5">
+                <MapPinOff aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                Disponibilidad sin confirmar · {d.gps_unconfirmed}
+              </strong>
+              <span>{d.gps_no_contact} sin contacto</span>
+              <span>{d.gps_unconfirmed - d.gps_no_contact} con contacto reciente</span>
+              <span className="text-slate-300">15 min o más sin GPS</span>
+            </div>
+          ) : null}
+
           {problem ? (
             <p role="status" className="mt-2.5 flex items-center gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.08] px-2.5 py-2 text-[11px] font-medium text-amber-100">
               <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
@@ -289,6 +305,17 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
                   Alertas Android V2: {d.android_channel_v2} de {d.android_push_enabled} con token
                 </span>
               </div>
+              {typeof d.gps_rests_today === "number" ? (
+                <div className="space-y-1 border-t border-white/10 pt-2">
+                  <p className="font-medium text-white">
+                    Pasos automáticos a Descansando por desconexión hoy · {d.gps_rests_today}
+                  </p>
+                  <p>Tras 15 minutos sin ubicación, el radar distingue si hubo contacto con la app en los últimos 15 minutos.</p>
+                  <p>{d.gps_watch_active
+                    ? "A partir de 10 minutos sin GPS se solicita un aviso por jornada si hay un dispositivo habilitado. Tras 30 minutos sin GPS ni contacto se pasa a Descansando. Las carreras en curso, pendientes de cierre y las incidencias abiertas quedan protegidas."
+                    : "Los avisos y el descanso por desconexión están en pausa."}</p>
+                </div>
+              ) : null}
               <p>La selección definitiva depende de radio, expansión, prioridad, servicio y compatibilidad.</p>
               <p>Los indicadores pueden solaparse. El diagnóstico no cambia el estado de los conductores.</p>
               <div className="border-t border-white/10 pt-3">

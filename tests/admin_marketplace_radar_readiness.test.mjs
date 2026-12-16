@@ -106,3 +106,18 @@ test('el corte indica hora local como Salud y permite actualizar solo a petició
   assert.match(card, /disabled=\{funnel.isFetching\}/);
   assert.match(card, /onClick=\{\(\) => void funnel.refetch\(\)\}/);
 });
+
+test('disponibilidad separa contacto de GPS y cuenta descansos sin otra consulta', () => {
+  const sql = readFileSync('supabase/migrations/20261216214345_tuktuk_gps_shift_recovery.sql','utf8');
+  for (const key of ['gps_no_contact','gps_unconfirmed','gps_rests_today','gps_watch_active']) {
+    assert.ok(sql.includes("'" + key + "'"));
+    assert.ok(card.includes('d.' + key));
+  }
+  assert.match(card, /Disponibilidad sin confirmar/);
+  assert.match(card, /d\.gps_unconfirmed - d\.gps_no_contact/);
+  assert.match(card, /readiness\.isError \? undefined/);
+  assert.equal(card.match(/admin_get_marketplace_radar_readiness/g)?.length, 1);
+  assert.match(sql, /require_project_permission\(target_project_id,'marketplace.view'\)/);
+  assert.match(sql, /for update of a skip locked/i);
+  assert.doesNotMatch(sql, /update public\.(jobs|marketplace_driver_locations|job_assignments)\b/i);
+});
