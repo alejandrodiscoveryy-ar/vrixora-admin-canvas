@@ -11,7 +11,7 @@ Deno.env.set("FIREBASE_SERVICE_ACCOUNT_JSON", JSON.stringify({ project_id: "synt
   client_email: "synthetic@example.invalid", private_key: "-----BEGIN PRIVATE KEY-----\n" + encoded + "\n-----END PRIVATE KEY-----" }));
 Deno.env.set("TUKTUK_PUSH_DISPATCH_SECRET", "synthetic-dispatch-secret");
 const kinds = ["daily_exchange_rate", "exchange_rate_update", "app_announcement", "app_update", "new_subscription", "marketplace_job_available"];
-const allowedKinds = [...kinds, "marketplace_job_cancelled", "admin_marketplace_cancellation", "admin_marketplace_new_job", "admin_marketplace_new_driver", "admin_marketplace_pending_job", "admin_marketplace_pickup", "admin_system_health"];
+const allowedKinds = [...kinds, "marketplace_job_cancelled", "marketplace_gps_recovery", "admin_marketplace_cancellation", "admin_marketplace_new_job", "admin_marketplace_new_driver", "admin_marketplace_pending_job", "admin_marketplace_pickup", "admin_system_health"];
 const originalFetch = globalThis.fetch;
 function setup(events = kinds, healthEligible = true) {
   const db = new FakeAdmin(), messages: Record<string, any>[] = [], order: string[] = [];
@@ -31,6 +31,11 @@ function setup(events = kinds, healthEligible = true) {
   let claimed = false;
   db.onRpc = (name, args) => {
     order.push(name);
+    if (name === "tuktuk_gps_reminder_current_v1") {
+      equal(args.target_notification_id, 1);
+      equal(args.target_project_id, db.tables.notification_outbox[0].project_id);
+      return { data: healthEligible, error: null };
+    }
     if (name === "system_health_push_recipient_v1") return { data: healthEligible, error: null };
     if (name === "claim_push_notification_batch") {
       equal(args.allowed_kinds, allowedKinds);
@@ -253,4 +258,40 @@ Deno.test("dispatcher: exhausted device lookup failures become terminal rather t
       equal(db.tables.notification_outbox[0].claim_id,null);
     } finally { globalThis.fetch=originalFetch; }
   }
+});
+
+Deno.test("GPS: only a current interruption can reach a driver and never rings as a job", async () => {
+  for (const eligible of [true, false]) {
+    const { db, messages } = setup(["marketplace_gps_recovery"], eligible);
+    db.tables.notification_outbox[0].data = { target_audience: "admin" };
+    db.tables.push_device_tokens.push({ ...db.tables.push_device_tokens[1],
+      id: "web", token: "synthetic-web", platform: "web" });
+    try {
+      equal((await run(db)).status, 200);
+      equal(messages.length, eligible ? 2 : 0);
+      if (eligible) {
+        const android = messages.find(m => m.token === "synthetic-client");
+        const web = messages.find(m => m.token === "synthetic-web");
+        equal(android?.android.notification.channel_id, "tuktuk_general");
+        equal(android?.android.ttl, "300s");
+        equal(android?.data.kind, "marketplace_gps_recovery");
+        equal(web?.webpush.headers.TTL, "300");
+        equal(web?.webpush.notification, undefined);
+      } else {
+        equal(db.tables.notification_outbox[0].delivery_status, "skipped");
+      }
+    } finally { globalThis.fetch = originalFetch; }
+  }
+});
+
+Deno.test("GPS: transient availability error defers delivery without sending", async () => {
+  const { db, messages } = setup(["marketplace_gps_recovery"]);
+  const original = db.onRpc;
+  db.onRpc = (name, args) => name === "tuktuk_gps_reminder_current_v1"
+    ? { data: null, error: { code: "timeout" } } : original(name, args);
+  try {
+    equal((await run(db)).status, 200);
+    equal(messages.length, 0);
+    equal(db.tables.notification_outbox[0].delivery_status, "pending");
+  } finally { globalThis.fetch = originalFetch; }
 });

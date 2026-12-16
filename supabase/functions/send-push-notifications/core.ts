@@ -102,6 +102,7 @@ export function buildFcmMessage(
   jobChannelVersion: number = 1,
 ): Record<string, unknown> {
   const message: Record<string, unknown> = { token, data };
+  const gpsRecovery = notificationKind === "marketplace_gps_recovery";
   if (platform === "web") {
     const adminAlert = ADMIN_WEB_PUSH_KINDS.has(notificationKind);
     // Never change Conductor or Cliente push envelopes. Only Admin uses a
@@ -118,11 +119,14 @@ export function buildFcmMessage(
       fcm_options: {
         link: notificationKind === "admin_system_health" ? "https://admin.vrixora.com/admin/proyectos/dfb41cea-a812-46f2-b511-7a60bd3d78af/salud" : "https://admin.vrixora.com/admin/proyectos/dfb41cea-a812-46f2-b511-7a60bd3d78af/trabajos",
       },
+    } : gpsRecovery ? {
+      headers: { Urgency: "high", TTL: "300" },
     } : { headers: { Urgency: "high" } };
   } else {
     message.notification = { title, body };
     message.android = {
       priority: "high",
+      ...(gpsRecovery ? { ttl: "300s", collapse_key: "tuktuk_gps_recovery" } : {}),
       notification: {
         channel_id: notificationKind === "marketplace_job_available"
           ? (jobChannelVersion === 2 ? "tuktuk_nuevas_carreras_v2" : "tuktuk_nuevas_carreras_v1")
