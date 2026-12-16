@@ -929,7 +929,7 @@ export default function MarketplaceCustomerCareWorkspace({
                     <button type="button" onClick={() => onOpenJob(published.job_id)} className="inline-flex gap-1 text-xs font-semibold text-emerald-200 underline-offset-2 hover:underline">Ver detalle de carrera <ArrowRight className="h-3.5 w-3.5" /></button>
                     <a href={`/admin/proyectos/${encodeURIComponent(projectId)}/trabajos?vista=trabajos`} className="inline-flex gap-1 text-xs font-semibold text-emerald-200 underline-offset-2 hover:underline">Abrir Operaciones</a>
                   </div>
-                  <p className="text-xs text-muted-foreground">Para atender otro cliente, pulsa Nueva solicitud.</p>
+                  <p className="text-xs text-muted-foreground">Comprueba la asignación en el detalle antes de confirmar un conductor al cliente. Para atender otro cliente, pulsa Nueva solicitud.</p>
                 </div>
               ) : (
                 <>

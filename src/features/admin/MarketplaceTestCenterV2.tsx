@@ -852,7 +852,7 @@ export default function MarketplaceTestCenterV2({
                     </label>
                     {cycleMode && (
                       <p className="text-[11px] text-cyan-200">
-                        Cada conductor recibe su propia carrera. Si está ocupado, debe finalizar la anterior para aceptarla.
+                        Cada conductor recibe su propia carrera. Si no se acepta en 15 minutos, vence. Si está ocupado, debe finalizar la anterior para aceptarla.
                       </p>
                     )}
                     <details className="rounded-lg border border-border/40 bg-background/30 admin-graphite-inset">

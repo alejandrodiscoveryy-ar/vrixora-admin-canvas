@@ -1789,6 +1789,13 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     if ((topupStatus === "confirmed" || topupStatus === "reconciled") && reversed) return false;
     return true;
   });
+  // Señal de antigüedad limitada a las filas visibles. No cambia estados ni importes.
+  const reviewCutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const agedTopups = filteredTopupRows.filter((item) =>
+    item.status === "requested" && !creditNotesByTopup.has(item.topupId) &&
+    Date.parse(item.requestedAt) < reviewCutoff);
+  const agedTopupIds = new Set(agedTopups.map((item) => item.topupId));
+  const missingReference = agedTopups.filter((item) => !item.reference?.trim()).length;
   // Reuse the permission-checked directory portraits, only for the visible finance list.
   const financeMediaIds = Array.from(new Set(
     (tab === "billeteras" ? filteredWalletRows : tab === "recargas" ? filteredTopupRows : [])
@@ -2768,6 +2775,12 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                   </div>
                 </div>
               </div>
+              {!topups.isError && agedTopups.length > 0 ? (
+                <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+                  <strong>Pendientes de más de 24 h en esta lista · {agedTopups.length}</strong>
+                  {" · "}{missingReference} sin referencia registrada. Verifica el movimiento bancario antes de confirmar o rechazar.
+                </p>
+              ) : null}
               {topups.isError ? <RecordLoadError onRetry={() => void topups.refetch()} /> : null}
               {topups.isLoading ? <LoadingState /> : !filteredTopupRows.length ? (
                 !topups.isError ? <EmptyMarketplaceState appearance="premium" title={topupSearch || topupStatus ? "No hay recargas con estos filtros" : "No hay recargas"} description={topupSearch ? "La búsqueda se aplica a los registros cargados. Puedes cargar más." : "Cuando se registre una recarga aparecerá aquí."} icon={Banknote} /> : null
@@ -2796,6 +2809,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                       <div className="marketplace-topup-main">
                         <div className="marketplace-topup-summary">
                           <RecordIdentity icon={Banknote} name={item.driverDisplayName} portrait={<DriverDirectoryPortrait name={item.driverDisplayName} url={financeMedia.data?.[item.userId]?.avatarUrl ?? null} googleUrl={financeMedia.data?.[item.userId]?.googleAvatarUrl ?? null}/>}>
+                            {agedTopupIds.has(item.topupId) ? <p className="font-semibold text-foreground">Revisar · Más de 24 h{!item.reference?.trim() ? " · Sin referencia" : ""}</p> : null}
                             <p className="break-words">Solicitada: <time dateTime={item.requestedAt}>{formatDate(item.requestedAt)}</time></p>
                             <p className="break-words">{paymentMethodLabel(item.method)}</p>
                           </RecordIdentity>

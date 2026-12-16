@@ -38,16 +38,62 @@ test('El radar cuenta GPS y perfil sin exigir prueba ni deposito', () => {
   assert.match(migration, /RADAR_ELIGIBILITY_SOURCE_CHANGED/);
 });
 
-test('el embudo consulta solo carreras reales y se abre a demanda sin exponer GPS', () => {
+const funnel = readFileSync('supabase/migrations/20261216210824_tuktuk_radar_funnel_by_category.sql','utf8');
+const dispatch = readFileSync('supabase/migrations/20261216210656_tuktuk_fresh_gps_and_bounded_parallel_drills.sql','utf8');
+const health = readFileSync('supabase/migrations/20261216210707_tuktuk_health_retry_and_log_coverage.sql','utf8');
+const monitor = readFileSync('src/features/admin/SystemHealthSection.tsx','utf8');
+const care = readFileSync('src/features/admin/MarketplaceCustomerCareWorkspace.tsx','utf8');
+
+test('un resumen bajo demanda, sin consultas por carrera ni datos personales', () => {
   assert.match(card, /enabled: diagnosisOpen && funnelOpen/);
-  assert.match(card, /admin_list_marketplace_jobs/);
-  assert.match(card, /admin_get_marketplace_job_radar_analysis/);
-  assert.match(card, /job\.is_test !== true/);
-  assert.match(card, /job\.status === "cancelled_by_customer"/);
-  assert.match(card, /!job\.driver_user_id/);
-  assert.match(card, /total_offers_enqueued/);
+  assert.match(card, /admin_get_marketplace_radar_funnel_v1/);
+  assert.doesNotMatch(card, /admin_list_marketplace_jobs|admin_get_marketplace_job_radar_analysis/);
+  assert.match(funnel, /require_project_permission\(target_project_id,'marketplace.view'\)/);
+  assert.match(funnel, /p.slug='tuktuk-control'/);
+  assert.match(funnel, /stable security invoker set search_path = ''/);
+  assert.match(funnel, /revoke all on function public.admin_get_marketplace_radar_funnel_v1\(uuid\) from public, anon, authenticated/);
+  assert.match(funnel, /not j.is_test and j.test_deleted_at is null/);
+  assert.match(funnel, /marketplace_admin_test_customers/);
+  assert.match(funnel, /marketplace_admin_care_jobs/);
+  assert.match(funnel, /marketplace_admin_whatsapp_quotes/);
+  assert.match(funnel, /status='cancelled_by_customer' and not assigned and total_offers_enqueued=0/);
+  assert.match(funnel, /total_offers_enqueued is null/);
+  assert.match(funnel, /count\(distinct o.user_id\) filter \(where o.read_at is not null\)/);
+  assert.match(funnel, /count\(distinct a.driver_user_id\) from accepted/);
+  assert.doesNotMatch(funnel, /latitude|longitude|display_name|whatsapp_phone/);
   assert.match(card, /Sin ofertas/);
   assert.match(card, /Ofertas sin asignación/);
-  assert.match(card, /Muestra limitada a las últimas 200 carreras/);
   assert.match(card, /notificación «enviada» no equivale a recepción confirmada/);
+  assert.match(card, /Alcance por modalidad/);
+  assert.match(card, /r.fresh <= r.working/);
+});
+
+test('la expansión final admite cobertura sin fingir cercanía y las pruebas no desplazan pedidos', () => {
+  assert.match(dispatch, /l.received_at >= now\(\) - interval '300 seconds'/);
+  assert.match(dispatch, /coalesce\(v_driver_gps_fresh,false\) or v_job.is_test/);
+  assert.match(dispatch, /or not coalesce\(v_settings.allow_outside_max_radius,false\)/);
+  assert.match(dispatch, /test_parallel_cycle/);
+  assert.match(dispatch, /r.driver_user_id<>j.test_driver_user_id/);
+  assert.match(dispatch, /e.action='admin_republish'/);
+  assert.match(dispatch, /j.is_test, coalesce\(j.published_at, j.created_at\)/);
+  assert.match(dispatch, /expires_at=now\(\)\+interval '15 minutes'/);
+});
+
+test('salud reintenta fallos transitorios sin reemplazar una ventana válida', () => {
+  assert.match(health, /status not between 500 and 599/);
+  assert.match(health, /sampled_at > now\(\)-interval '9 minutes'/);
+  assert.match(health, /excluded.status=200/);
+  assert.match(health, /log_coverage_7d/);
+  assert.match(monitor, /intervalos sin datos/);
+  assert.match(monitor, /data.valid \+ data.missing === data.expected/);
+});
+
+test('la revisión de recargas es informativa y la asignación se comprueba aparte', () => {
+  assert.match(section, /item.status === "requested" && !creditNotesByTopup.has/);
+  assert.match(section, /Date.parse\(item.requestedAt\) < reviewCutoff/);
+  assert.match(section, /Verifica el movimiento bancario/);
+  assert.match(care, /admin_publish_marketplace_whatsapp_accepted_job/);
+  assert.match(care, /admin_publish_marketplace_care_job/);
+  assert.match(care, /Registrar aceptación del cliente/);
+  assert.match(care, /Comprueba la asignación en el detalle/);
 });
