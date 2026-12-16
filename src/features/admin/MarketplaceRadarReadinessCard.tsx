@@ -77,13 +77,16 @@ async function getRadarFunnel(projectId: string): Promise<RadarFunnel> {
 }
 
 function CategoryReachList({ funnel }: { funnel: RadarFunnel }) {
-  const time = new Date(funnel.checkedAt).toLocaleTimeString("es-CU", {
-    hour: "2-digit", minute: "2-digit", timeZone: "America/Havana",
+  // Igual que Salud, se muestra el instante del servidor en la zona del dispositivo.
+  const captured = new Date(funnel.checkedAt);
+  const time = captured.toLocaleTimeString("es", {
+    hour: "2-digit", minute: "2-digit", hour12: false,
   });
+  const day = captured.toLocaleDateString("es", { day: "2-digit", month: "2-digit" });
   return (
     <div className="space-y-2">
       <h4 className="font-semibold text-white">Alcance por modalidad</h4>
-      <p>GPS de los últimos 5 minutos al consultar a las {time} de La Habana. Los demás datos cubren 14 días y excluyen pruebas y pedidos de operador.</p>
+      <p>Consulta del <time dateTime={funnel.checkedAt}>{day} a las {time}</time> (hora local). El GPS cubre los 5 minutos anteriores a la consulta. Los demás datos cubren 14 días y excluyen pruebas y pedidos de operador.</p>
       {funnel.categories.length === 0 ? <p>Sin actividad registrada.</p> : (
         <ul className="space-y-1.5">
           {funnel.categories.map((item) => (
@@ -309,6 +312,14 @@ export default function MarketplaceRadarReadinessCard({ projectId }: { projectId
                         <p>El cliente canceló {funnel.data.cancelled} solicitudes. Los grupos de ofertas solo cuentan las canceladas por el cliente sin conductor asignado, según los avisos puestos en cola.</p>
                         {funnel.data.unrecorded > 0 ? <p className="text-amber-200">{funnel.data.unrecorded} sin registro del radar. Se excluyen de ambos grupos.</p> : null}
                         <CategoryReachList funnel={funnel.data} />
+                        <button
+                          type="button"
+                          disabled={funnel.isFetching}
+                          onClick={() => void funnel.refetch()}
+                          className="min-h-11 rounded-lg border border-white/15 px-3 text-xs font-semibold text-cyan-100 disabled:opacity-60 sm:min-h-8"
+                        >
+                          {funnel.isFetching ? "Actualizando…" : "Actualizar desglose"}
+                        </button>
                         <p>Para identificar la causa, abre la carrera en «Trabajos» y consulta «Radar y cobertura» y sus destinatarios. Una notificación «enviada» no equivale a recepción confirmada.</p>
                       </>
                     ) : null}
