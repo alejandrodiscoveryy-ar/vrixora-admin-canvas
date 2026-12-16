@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: cash_refunds
@@ -31,4 +31,4 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Test cash refund ledger on disposable PostgreSQL
         run: |
-          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d cash_refunds -v ON_ERROR_STOP=1 -f supabase/verification/refund_history_projection_fixture.sql
+          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d cash_refunds -v ON_ERROR_STOP=1 -f supabase/verification/refund_history_projection_fixture.sql
