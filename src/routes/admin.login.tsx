@@ -58,7 +58,7 @@ function LoginPage() {
     <div className="min-h-screen flex items-center justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center gap-4 mb-10">
-          <div className="rounded-2xl p-2 bg-black brand-glow">
+          <div className="rounded-2xl p-2">
             <VrixoraLogo variant="mark" size={72} className="rounded-xl" />
           </div>
           <div className="text-center">
