@@ -9,8 +9,14 @@ export function VrixoraLogo({ variant = "mark", className, size, alt = "Vrixora"
   const src =
     variant === "lockup"
       ? "/brand/vrixora-lockup.jpg"
-      : "/brand/vrixora-mark.jpg";
-  const style = size ? { height: size, width: variant === "mark" ? size : "auto" } : undefined;
+      : "/brand/vrixora-mark-transparent.png";
+  const style = size
+    ? {
+        height: size,
+        width: variant === "mark" ? size : "auto",
+        objectFit: "contain" as const,
+      }
+    : undefined;
   return (
     <img
       src={src}
