@@ -61,6 +61,21 @@ begin
   insert into app_private.marketplace_scheduled_commercial_links(
     assignment_id,project_id,job_id,driver_id,vehicle_id,route_proof_id,idempotency_key
   ) values(a.id,a.project_id,jid,actor,p_vehicle_id,r.id,p_key);
+  -- Keep the canonical Admin cancellation permission boundary. Provenance
+  -- comes only from this locked operator-created reservation, never the driver.
+  insert into public.marketplace_admin_care_jobs(
+    project_id,customer_id,job_id,actor_user_id,idempotency_key,payload_hash
+  ) values(
+    a.project_id,a.customer_id,jid,a.actor_user_id,a.id,
+    pg_catalog.encode(extensions.digest(pg_catalog.convert_to(
+      pg_catalog.jsonb_build_object(
+        'kind','private_scheduled_assignment_v1','assignment_id',a.id,
+        'project_id',a.project_id,'customer_id',a.customer_id,
+        'recorded_by',a.actor_user_id,'route_proof_id',r.id,
+        'pickup_at',a.pickup_at,'price_cup',a.price_cup
+      )::text,'UTF8'
+    ),'sha256'),'hex')
+  );
   perform app_private.capture_marketplace_scheduled_wallet_snapshot(jid);
   -- Real rate/credit/discount decisions still belong to the shared acceptance
   -- core. This administrative booking carries no invented partner attribution.
