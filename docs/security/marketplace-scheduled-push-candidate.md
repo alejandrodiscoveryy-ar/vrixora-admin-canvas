@@ -1,0 +1,6 @@
+# Scheduled private assignment notifications (staging candidate)
+Neither this SQL nor the worker patch is applied automatically. Keep production disabled. Apply the compatible worker before any staging-only opt-in. No new cron is needed; the existing outbox worker processes due messages. Run `node supabase/verification/marketplace_scheduled_push_isolated.mjs` with the same disposable @electric-sql/pglite dependency as the existing reservations fixture.
+
+Only the nominated driver's opted-in Conductor devices receive push. Driver work/GPS state is not an eligibility input for reminder delivery. Existing outbox lease and assignment state are rechecked immediately before returning any tokens. A transport request already handed to FCM cannot be recalled; notification taps must refetch the row by ID and respect the current state. Provider retry is not an exactly-once guarantee.
+
+The canonical cancellation sync in marketplace-scheduled-real-job-views-candidate.sql maps linked job cancellation/expiry to cancelled private reservations; this invalidates pending or processing reminders through the assignment trigger. Before enabling, deploy both candidates together and verify canonical cancellation and physical-device behavior. Keep automatic fleet fallback off.
