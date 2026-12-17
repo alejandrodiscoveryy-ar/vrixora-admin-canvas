@@ -26,8 +26,7 @@ const reassign=(id,driver,pickup,key)=>val('select public.admin_reassign_marketp
 try {
   await db.exec(readFileSync('supabase/verification/marketplace_scheduled_assignments_isolated.sql','utf8'));
   await db.exec(readFileSync('supabase/migrations/20261217183619_marketplace_private_scheduled_assignments.sql','utf8'));
-  await db.exec(`create role service_role;
-  drop table public.notification_outbox;
+  await db.exec(`create table public.wallets(id uuid,balance numeric);
   create table public.notification_outbox(
     id bigint generated always as identity primary key, project_id uuid, user_id uuid, kind text, notification_date date,
     dedupe_key text,title text,body text,data jsonb,next_attempt_at timestamptz, delivery_status text default 'pending',
