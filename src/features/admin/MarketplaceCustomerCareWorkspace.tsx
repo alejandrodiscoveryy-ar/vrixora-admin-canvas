@@ -150,7 +150,7 @@ export default function MarketplaceCustomerCareWorkspace({
   const [requestKey, setRequestKey] = useState<string>(() => crypto.randomUUID());
   const [scheduledModeSelected, setScheduledModeSelected] = useState(false);
   const mayConfigureScheduling = import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS === "true"
-    && !authLoading && !!schedulingActorId && canManageMarketplace && canViewCustomers;
+    && canManageMarketplace && canViewCustomers && !authLoading && !!schedulingActorId;
   const schedulingReadiness = useQuery({
     queryKey: ["care-scheduled-assignments-ready", projectId, schedulingActorId],
     queryFn: () => readScheduledAssignmentReadiness({
