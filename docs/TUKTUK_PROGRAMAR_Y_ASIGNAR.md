@@ -1,0 +1,52 @@
+# Programar y asignar en Atención al cliente
+
+Borrador funcional de reservas privadas, no habilitado para viajes reales.
+La publicación habitual no cambia. No se prueban ni asignan viajes de clientes reales.
+
+## Flujo operativo
+
+1. Identificar al cliente. Usar el mapa de la ruta y crear un registro por tramo.
+2. Seleccionar la modalidad, la fecha/hora de Cuba, el chofer y el precio acordado en CUP.
+3. Guardar como pendiente de ese chofer. Desde Conductor → Trabajos → Programados
+   puede confirmar o rechazar. La confirmación de esta fase solo refleja la reserva.
+4. Si rechaza o vence, el modo inicial es manual: reasignar a otro chofer, conservando
+   el historial y el precio. No difundir como consecuencia de rechazar o vencer.
+
+## Condiciones imprescindibles para activar el servicio real
+
+- Convertir la confirmación en un trabajo real en la misma transacción, usando el
+  propietario/cliente de Atención al cliente y preservando el precio pactado,
+  vehículo, origen, destino y `service_requests.scheduled_for`. No se puede cambiar
+  la tarifa con el RPC habitual de pasajeros: deriva el importe de la cotización.
+  Validar la ruta en el servidor y mantener validación de precio/permissions.
+- Usar el mismo motor de aceptación y liquidación de `accept_job`, incluido el
+  cálculo efectivo de comisión (Impulsa/descuentos, prueba, crédito, saldo y
+  cancelación). No copiar porcentajes ni ajustar billeteras desde el formulario.
+  Hoy `accept_job` marca no disponible el vehículo inmediatamente aun cuando
+  `scheduled_for` es futuro. Debe desactivarse esa ocupación anticipada exclusivamente
+  para esta modalidad y tomar la exclusividad operacional al comenzar el trayecto,
+  sin permitir carreras solapadas o manipular la disponibilidad de viajes normales.
+- Enrutar el trabajo como privado antes de la asignación: ningún actor distinto
+  al elegido puede leerlo o aceptarlo; el radar y las colas de avisos excluyen
+  trabajos privados. No utilizar la marca de prueba para saltar cargos o permisos.
+- Verificar el evento/estado auténtico de aceptación para el seguimiento privado
+  de la clienta y el canal de contacto autorizado. No enviar un WhatsApp simulado
+  ni prometer que el cliente ya fue avisado solo porque la reserva está confirmada.
+- Añadir dos estrategias independientes después de verificar la conversión:
+  decisión manual (reasignar o abrir a flota con confirmación explícita) y
+  fallback automático opcional por reserva, apagado de inicio. La apertura a flota
+  conserva la hora, el precio y el registro; libera la exclusividad del conductor
+  anterior una sola vez a través del flujo normal. Nunca publicar inmediatamente
+  una recogida futura como si fuera «ahora» ni cambiar el importe al abrirla.
+- Pruebas de extremo a extremo en entorno aislado: conductor equivocado y duplicados,
+  dos tramos, rechazo/vencimiento, apertura manual y autoapagada, comisiones
+  con y sin descuento, falta de saldo, no ocupar al chofer antes de salir,
+  seguimiento privado del cliente, cancelación y liquidación. WebApp primero;
+  no crear una carrera real ni subir APK como parte de la validación.
+
+## Vista previa aislada
+
+El borrador permanece protegido por barreras de interfaz y base de datos.
+No activar en producción hasta completar la lista anterior. La aplicación
+Conductor se puede compilar para pruebas aisladas con
+`--dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true`; no modifica Android en producción.

@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowRight, CheckCircle2, Clock3, Headphones, History, MapPin,
+  ArrowRight, CalendarClock, CheckCircle2, Clock3, Headphones, History, MapPin,
   MessageCircle, Navigation, Phone, Plus, Route, Send, ShieldCheck, UserRound, Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -13,6 +13,7 @@ import { getSupabaseClient } from "@/lib/supabase";
 import AdminWhatsAppOpenChooser from "@/features/admin/AdminWhatsAppOpenChooser";
 import { driverWhatsAppLinks } from "@/lib/driver-whatsapp";
 import { getMarketplaceOperationalMap } from "@/lib/marketplace-map";
+import MarketplaceScheduledAssignmentPanel from "@/features/admin/MarketplaceScheduledAssignmentPanel";
 import MarketplaceLiteContactCard from "@/features/admin/MarketplaceLiteContactCard";
 import MarketplaceTestRouteMap, { type TestPoint } from "@/features/admin/MarketplaceTestRouteMap";
 import { interpretManualWhatsAppMessage } from "@/lib/marketplace-whatsapp-manual.mjs";
@@ -142,7 +143,19 @@ export default function MarketplaceCustomerCareWorkspace({
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [published, setPublished] = useState<Published | null>(null);
-  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const [requestKey, setRequestKey] = useState<string>(() => crypto.randomUUID());
+  const [scheduledModeSelected, setScheduledModeSelected] = useState(false);
+  const mayConfigureScheduling = import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS === "true"
+    && canManageMarketplace && canViewCustomers;
+  const schedulingReadiness = useQuery({
+    queryKey: ["care-scheduled-assignments-ready", projectId],
+    queryFn: () => rpc<boolean>("admin_marketplace_scheduled_assignments_ready", { p_project_id: projectId }),
+    enabled: mayConfigureScheduling,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const maySchedule = mayConfigureScheduling && schedulingReadiness.data === true && !schedulingReadiness.isError;
+  const scheduledMode = maySchedule && scheduledModeSelected;
   const [careTab, setCareTab] = useState<"requests" | "lite-settings">("requests");
   const [whatsappMode, setWhatsappMode] = useState(false);
   const [whatsappRawMessage, setWhatsappRawMessage] = useState("");
@@ -247,6 +260,14 @@ export default function MarketplaceCustomerCareWorkspace({
     pointVersion.current.origin += 1; pointVersion.current.destination += 1;
     invalidateRequest();
   };
+  const prepareNextSegment = () => {
+    setNotes(""); setOrigin(""); setDestination("");
+    setOriginPoint(null); setDestinationPoint(null); setPicking("origin");
+    setSuggestions({ origin: [], destination: [] });
+    pointVersion.current.origin += 1; pointVersion.current.destination += 1;
+    invalidateRequest();
+    document.getElementById("care-origin")?.focus();
+  };
   useEffect(() => {
     const terms: Array<{ kind: Stop; text: string; point: TestPoint | null }> = [
       { kind: "origin", text: origin, point: originPoint },
@@ -293,7 +314,7 @@ export default function MarketplaceCustomerCareWorkspace({
   const routeKey = `${originPoint?.lat ?? ""},${originPoint?.lon ?? ""}|${destinationPoint?.lat ?? ""},${destinationPoint?.lon ?? ""}|${service}|${vehicle}`;
   useEffect(() => {
     setQuote(null); setQuoteError(null);
-    if (!originPoint || !destinationPoint) { setQuoteLoading(false); return; }
+    if (scheduledMode || !originPoint || !destinationPoint) { setQuoteLoading(false); return; }
     let cancelled = false;
     setQuoteLoading(true);
     const timer = window.setTimeout(() => {
@@ -315,7 +336,7 @@ export default function MarketplaceCustomerCareWorkspace({
         if (![km, seconds, price].every(Number.isFinite) || km <= 0 || seconds <= 0 || price <= 0) {
           throw new Error("La ruta o tarifa no está disponible para esa modalidad.");
         }
-        const points = Array.isArray(root?.route_points) ? root.route_points : [];
+        const points: unknown[] = Array.isArray(root?.route_points) ? root.route_points : [];
         setQuote({ key: routeKey, distanceKm: km, durationSeconds: seconds, recommendedPrice: price,
           routePoints: points.map(parsePoint).filter((p: TestPoint | null): p is TestPoint => p !== null).map(({ lat, lon }) => ({ lat, lon })),
         });
@@ -323,7 +344,7 @@ export default function MarketplaceCustomerCareWorkspace({
         .finally(() => { if (!cancelled) setQuoteLoading(false); });
     }, 400);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [originPoint, destinationPoint, service, vehicle, routeKey, cargoWeight, quoteRefresh]);
+  }, [originPoint, destinationPoint, service, vehicle, routeKey, cargoWeight, quoteRefresh, scheduledMode]);
   const validQuote = quote?.key === routeKey ? quote : null;
   const weight = Number(cargoWeight);
   const validCargo = service !== "cargo" || (Number.isFinite(weight) && weight > 0 && weight <= 10000);
@@ -332,7 +353,7 @@ export default function MarketplaceCustomerCareWorkspace({
     queryFn: () => rpc<WhatsAppQuote[]>("admin_list_marketplace_whatsapp_quotes", {
       target_project_id: projectId,
     }),
-    enabled: whatsappMode && canManageMarketplace && canViewCustomers,
+    enabled: !scheduledMode && whatsappMode && canManageMarketplace && canViewCustomers,
     staleTime: 15_000,
   });
   const quoteMatchesCurrent = !!(whatsappQuote && customer && validQuote
@@ -352,10 +373,10 @@ export default function MarketplaceCustomerCareWorkspace({
     && Number(whatsappQuote.destination_point.lon) === destinationPoint.lon
     && new Date(whatsappQuote.quote_expires_at).getTime() > Date.now());
   const acceptedWhatsAppQuote = quoteMatchesCurrent && whatsappQuote?.status === "accepted";
-  const canPrepareWhatsAppQuote = whatsappMode && canManageMarketplace && !!customer
+  const canPrepareWhatsAppQuote = !scheduledMode && whatsappMode && canManageMarketplace && !!customer
     && !!originPoint && !!destinationPoint && !!validQuote && !quoteLoading && validCargo
     && !whatsappQuote && !published;
-  const canPublish = canManageMarketplace && !!customer && !!originPoint && !!destinationPoint &&
+  const canPublish = !scheduledMode && canManageMarketplace && !!customer && !!originPoint && !!destinationPoint &&
     !!validQuote && !quoteLoading && validCargo && !published &&
     (!whatsappMode || acceptedWhatsAppQuote);
   const quoteWhatsAppText = whatsappQuote
@@ -640,7 +661,19 @@ export default function MarketplaceCustomerCareWorkspace({
             </div>
           </div>
           {careTab === "requests" ? (
-            <Button size="sm" variant="outline" onClick={reset} className="min-h-11 gap-2 sm:min-h-8"><Plus className="h-4 w-4" /> Nueva solicitud</Button>
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
+              {maySchedule ? (
+                <Button type="button" size="sm" variant={scheduledMode ? "default" : "outline"}
+                  aria-pressed={scheduledMode} onClick={() => {
+                    if (scheduledMode) setScheduledModeSelected(false);
+                    else setScheduledModeSelected(true);
+                  }} className="min-h-11 gap-2 sm:min-h-8">
+                  <CalendarClock aria-hidden="true" className="size-4" />
+                  {scheduledMode ? "Volver a solicitud habitual" : "Programar y asignar"}
+                </Button>
+              ) : null}
+              {!scheduledMode ? <Button size="sm" variant="outline" onClick={reset} className="min-h-11 gap-2 sm:min-h-8"><Plus className="h-4 w-4" /> Nueva solicitud</Button> : null}
+            </div>
           ) : null}
         </div>
       </header>
@@ -666,7 +699,7 @@ export default function MarketplaceCustomerCareWorkspace({
       <div id="care-requests-panel" role="tabpanel" aria-labelledby="care-requests-tab" tabIndex={0}
         className={careTab === "requests" ? "grid min-w-0 grid-cols-1 items-start gap-3 sm:gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "hidden"}>
         <div className="min-w-0 space-y-3 sm:space-y-4">
-          <section className="relative isolate overflow-hidden rounded-[22px] border border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.11] via-background to-background p-4 shadow-[0_16px_45px_-33px_rgba(16,185,129,0.55)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel" aria-label="Recepción asistida desde WhatsApp">
+          {!scheduledMode ? <section className="relative isolate overflow-hidden rounded-[22px] border border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.11] via-background to-background p-4 shadow-[0_16px_45px_-33px_rgba(16,185,129,0.55)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel" aria-label="Recepción asistida desde WhatsApp">
             <MessageCircle aria-hidden="true" className="pointer-events-none absolute -right-3 bottom-0 h-24 w-24 text-emerald-300/[0.06] sm:h-32 sm:w-32" />
             <div className="relative z-10">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -736,12 +769,12 @@ export default function MarketplaceCustomerCareWorkspace({
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Elige «Iniciar desde WhatsApp» para importar una petición recibida o continúa con una solicitud manual.</p>
             )}
             </div>
-          </section>
+          </section> : null}
           <section className="relative isolate overflow-hidden rounded-[22px] border border-violet-400/25 bg-gradient-to-br from-violet-500/[0.11] via-background to-background p-4 shadow-[0_16px_45px_-33px_rgba(167,139,250,0.5)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel" aria-label="Identificación del cliente">
             <UserRound aria-hidden="true" className="pointer-events-none absolute -right-2 bottom-3 h-24 w-24 text-violet-300/[0.055] sm:h-32 sm:w-32" />
             <div className="relative z-10 space-y-3">
               <div className="mb-3 flex items-center gap-3"><span className="rounded-xl border border-violet-400/30 bg-violet-400/10 p-2 text-violet-200"><UserRound className="h-5 w-5" /></span>
-                <div><p className="text-xs font-bold uppercase tracking-wide text-violet-300">02 · Identificar cliente</p><h3 className="text-lg font-semibold tracking-tight text-foreground">Buscar cliente por teléfono</h3></div>
+                <div><p className="text-xs font-bold uppercase tracking-wide text-violet-300">{scheduledMode ? "01 · Identificar cliente" : "02 · Identificar cliente"}</p><h3 className="text-lg font-semibold tracking-tight text-foreground">Buscar cliente por teléfono</h3></div>
               </div>
               <div className="space-y-1.5"><Label htmlFor="care-client-phone">Teléfono del cliente</Label>
                 <Input id="care-client-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="+535XXXXXXX" value={clientPhone} maxLength={22} className="h-11 border-violet-300/20 bg-background/80 text-sm shadow-inner placeholder:text-muted-foreground/75 focus-visible:ring-violet-400/40 admin-graphite-control" onChange={(e) => onPhone(e.target.value)} />
@@ -763,23 +796,25 @@ export default function MarketplaceCustomerCareWorkspace({
               ) : validPhone(normalizedPhone) && lookup.isSuccess && lookup.data?.found === false ? (
                 <div className="space-y-2 rounded-xl border border-violet-400/20 bg-background/65 p-3 admin-graphite-inset">
                   <p className="text-sm font-semibold">Teléfono sin ficha registrada</p>
+                  {scheduledMode ? <p className="text-xs text-muted-foreground">Para programar, identifica una ficha existente. Esta opción no registra clientes.</p> : <>
                   <Label htmlFor="care-new-name">Nombre del cliente</Label>
                   <Input id="care-new-name" maxLength={100} placeholder="Nombre y apellido" value={clientName} className="h-11 border-violet-300/20 bg-background/80 text-sm shadow-inner focus-visible:ring-violet-400/40 admin-graphite-control" onChange={(e) => { setClientName(e.target.value); invalidateRequest(); }} />
                   <Button type="button" size="sm" disabled={!canRegister || register.isPending} onClick={() => register.mutate()}>
                     {register.isPending ? "Registrando…" : "Registrar en Clientes"}
                   </Button>
                   {!canRegisterCustomers ? <p className="text-xs text-muted-foreground">Tu rol requiere permiso de gestión de Clientes para registrar.</p> : null}
+                  </>}
                 </div>
               ) : <p className="text-sm leading-relaxed text-muted-foreground">Introduce un teléfono válido para recuperar la ficha 360 sin duplicados.</p>}
             </div>
           </section>
           <section className="relative isolate overflow-hidden rounded-[22px] border border-teal-400/25 bg-gradient-to-br from-teal-500/[0.10] via-background to-background p-4 shadow-[0_16px_45px_-33px_rgba(45,212,191,0.5)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel" aria-label="Formulario de solicitud manual">
             <Route aria-hidden="true" className="pointer-events-none absolute -right-2 top-8 h-24 w-24 -rotate-12 text-teal-300/[0.055] sm:h-36 sm:w-36" />
-            <div className="relative z-10 mb-4 flex items-center gap-2"><Route className="h-4 w-4 text-teal-300" /><h3 className="text-lg font-semibold tracking-tight text-foreground">03 · Ruta y vehículo</h3></div>
+            <div className="relative z-10 mb-4 flex items-center gap-2"><Route className="h-4 w-4 text-teal-300" /><h3 className="text-lg font-semibold tracking-tight text-foreground">{scheduledMode ? "02 · Ruta y vehículo" : "03 · Ruta y vehículo"}</h3></div>
             <div className="relative z-10 space-y-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5"><Label htmlFor="care-service">Servicio</Label>
-                  <select id="care-service" value={service} onChange={(e) => { setService(e.target.value as ServiceCode); invalidateRequest(); }} className="flex h-11 w-full rounded-xl border border-teal-300/20 bg-background/80 px-3 text-sm font-medium text-foreground shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/40 admin-graphite-control admin-graphite-control">
+                  <select id="care-service" disabled={scheduledMode} value={scheduledMode ? "passenger" : service} onChange={(e) => { setService(e.target.value as ServiceCode); invalidateRequest(); }} className="flex h-11 w-full rounded-xl border border-teal-300/20 bg-background/80 px-3 text-sm font-medium text-foreground shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/40 admin-graphite-control admin-graphite-control">
                     {SERVICES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                   </select>
                 </div>
@@ -789,12 +824,12 @@ export default function MarketplaceCustomerCareWorkspace({
                   </select>
                 </div>
               </div>
-              {service === "cargo" ? <div className="space-y-1.5"><Label htmlFor="care-weight">Peso de la carga (kg)</Label>
+              {!scheduledMode && service === "cargo" ? <div className="space-y-1.5"><Label htmlFor="care-weight">Peso de la carga (kg)</Label>
                 <Input id="care-weight" type="number" min="0.1" max="10000" step="0.1" value={cargoWeight} className="h-11 border-teal-300/20 bg-background/80 text-sm shadow-inner admin-graphite-control" onChange={(e) => { setCargoWeight(e.target.value); invalidateRequest(); }} />
               </div> : null}
               {stopField("origin", origin)}
               {stopField("destination", destination)}
-              {!whatsappMode ? (
+              {!scheduledMode && !whatsappMode ? (
               <div className="space-y-1.5"><Label htmlFor="care-contact">Contacto preferido</Label>
                 <select id="care-contact" value={preferredContact} onChange={(e) => { setPreferredContact(e.target.value); invalidateRequest(); }} className="flex h-11 w-full rounded-xl border border-teal-300/20 bg-background/80 px-3 text-sm font-medium text-foreground shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/40 admin-graphite-control admin-graphite-control">
                   <option value="phone">Llamada</option><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option>
@@ -813,7 +848,7 @@ export default function MarketplaceCustomerCareWorkspace({
               <span className="rounded-full border border-cyan-400/20 bg-cyan-400/[0.075] px-3 py-1 text-[11px] text-cyan-100">Origen → destino</span>
             </div>
             <MarketplaceTestRouteMap projectId={projectId} origin={originPoint} destination={destinationPoint}
-              route={validQuote?.routePoints ?? []} picking={picking} heightClassName="h-[285px] w-full sm:h-[350px] lg:h-[440px]"
+              route={scheduledMode ? [] : validQuote?.routePoints ?? []} picking={picking} heightClassName="h-[285px] w-full sm:h-[350px] lg:h-[440px]"
               ariaLabel="Mapa interactivo de solicitud para cliente" onPick={(kind, lat, lon) => { void pickFromMap(kind, lat, lon); }} />
             <div className="mt-3 flex flex-wrap gap-2">
               <Button type="button" size="sm" variant={picking === "origin" ? "default" : "outline"} onClick={() => setPicking("origin")} className="gap-1"><MapPin className="h-4 w-4" /> Origen</Button>
@@ -831,7 +866,16 @@ export default function MarketplaceCustomerCareWorkspace({
             </details>
 
           </section>
-          <section className="relative isolate overflow-hidden rounded-[22px] border border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.09] via-background to-background p-4 shadow-[0_18px_46px_-33px_rgba(16,185,129,0.42)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel">
+          {maySchedule ? (
+            <MarketplaceScheduledAssignmentPanel
+              active={scheduledMode && careTab === "requests"}
+              projectId={projectId} customer={customer}
+              origin={originPoint ? { ...originPoint, text: origin } : null}
+              destination={destinationPoint ? { ...destinationPoint, text: destination } : null}
+              vehicleCode={vehicle} vehicleLabel={VEHICLES.find((item) => item.value === vehicle)?.label ?? vehicle}
+              notes={notes} onNextSegment={prepareNextSegment} />
+          ) : null}
+          {!scheduledMode ? <section className="relative isolate overflow-hidden rounded-[22px] border border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.09] via-background to-background p-4 shadow-[0_18px_46px_-33px_rgba(16,185,129,0.42)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel">
             <ShieldCheck aria-hidden="true" className="pointer-events-none absolute -right-2 top-3 h-24 w-24 text-emerald-300/[0.05] sm:h-32 sm:w-32" />
             <div className="relative z-10 mb-3 flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-300" /><h3 className="text-lg font-semibold tracking-tight text-foreground">Cotización del recorrido</h3></div>
             <div className="grid gap-2 sm:grid-cols-3">
@@ -941,8 +985,8 @@ export default function MarketplaceCustomerCareWorkspace({
               )}
 
             </div>
-          </section>
-          <div className="flex items-center gap-2 px-1 text-xs text-emerald-200/80"><CheckCircle2 className="h-3.5 w-3.5" /> Las carreras se vinculan a Clientes y al despacho real.</div>
+          </section> : null}
+          {!scheduledMode ? <div className="flex items-center gap-2 px-1 text-xs text-emerald-200/80"><CheckCircle2 className="h-3.5 w-3.5" /> Las carreras se vinculan a Clientes y al despacho real.</div> : null}
         </aside>
       </div>
       {canManageContact ? (
