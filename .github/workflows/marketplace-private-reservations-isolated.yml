@@ -10,8 +10,8 @@ on:
       - 'tests/admin_marketplace_scheduled_route_proof.test.mjs'
       - 'supabase/migrations/*_marketplace_private_scheduled_assignments.sql'
       - 'supabase/migrations/*_marketplace_private_scheduled_assignment_bridge.sql'
-      - 'supabase/verification/marketplace_scheduled_assignments_isolated.*'
-      - 'docs/security/marketplace-scheduled-route-proof-candidate.sql'
+      - 'supabase/verification/marketplace_scheduled_*_isolated.*'
+      - 'docs/security/marketplace-scheduled-*-candidate.sql'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - '.github/workflows/marketplace-private-reservations-isolated.yml'
 permissions:
@@ -31,9 +31,10 @@ jobs:
           fixture="$(mktemp -d)"
           mkdir -p "$fixture/supabase/migrations" "$fixture/supabase/verification" "$fixture/docs/security"
           cp supabase/migrations/*_marketplace_private_scheduled_assignments.sql "$fixture/supabase/migrations/"
-          cp supabase/verification/marketplace_scheduled_assignments_isolated.* "$fixture/supabase/verification/"
-          cp docs/security/marketplace-scheduled-route-proof-candidate.sql "$fixture/docs/security/"
+          cp supabase/verification/marketplace_scheduled_*_isolated.* "$fixture/supabase/verification/"
+          cp docs/security/marketplace-scheduled-{route-proof,customer-confirmation,commercial-bridge}-candidate.sql "$fixture/docs/security/"
           cd "$fixture"
           printf '%s\n' '{"private":true,"dependencies":{"@electric-sql/pglite":"0.3.15"}}' > package.json
           npm install --ignore-scripts --no-audit --no-fund
           node supabase/verification/marketplace_scheduled_assignments_isolated.mjs
+          node supabase/verification/marketplace_scheduled_commercial_bridge_isolated.mjs

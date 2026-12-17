@@ -27,6 +27,7 @@ try {
   await db.exec(readFileSync('supabase/verification/marketplace_scheduled_assignments_isolated.sql','utf8'));
   await db.exec(readFileSync('supabase/migrations/20261217183619_marketplace_private_scheduled_assignments.sql','utf8'));
   await db.exec(readFileSync('docs/security/marketplace-scheduled-route-proof-candidate.sql','utf8'));
+  await db.exec(readFileSync('docs/security/marketplace-scheduled-customer-confirmation-candidate.sql','utf8'));
   date=new Date(await val('select clock_timestamp()'));
   await query("insert into public.projects values ($1,'tuktuk-control'),($2,'other')",[project,otherProject]);
   for(const [i,id] of [admin,support,driver1,driver2,driver3,ineligible].entries()) await query("insert into public.profiles values ($1,$2,'internal-fixture-phone')",[id,`Synthetic ${i}`]);
@@ -95,6 +96,19 @@ try {
   await as(admin);
   check((await points()).verified_route_id,proof);
   check((await adminList()).find(x=>x.id===first.id).price_cup,3500);
+  const confirmCustomer = (price=3500,pickup=times(1),channel='whatsapp',id=first.id) => val(
+    'select public.admin_record_marketplace_scheduled_customer_confirmation($1,$2,$3,$4,$5)',
+    [project,id,price,pickup,channel],
+  );
+  await rejects(()=>confirmCustomer(3501),/SCHEDULED_CONSENT_MISMATCH/);
+  await rejects(()=>confirmCustomer(3500,times(1.25)),/SCHEDULED_CONSENT_MISMATCH/);
+  await rejects(()=>confirmCustomer(3500,times(1),'unverified'),/SCHEDULED_CONSENT_MISMATCH/);
+  await as(driver1);
+  await rejects(confirmCustomer,/PERMISSION_DENIED/);
+  await as(admin);
+  const consent=await confirmCustomer();
+  check(consent.channel,'whatsapp');
+  check(await confirmCustomer(),consent);
   const list=await adminList();
   check(list.map(x=>x.id),[first.id,adjacent.id]);
   check(list[0].price_cup,3500);
@@ -121,6 +135,8 @@ try {
   check(state.find(x=>x.id===first.id).reassigned_to_id,replacement.id);
   check(state.find(x=>x.id===replacement.id).reassigned_from_id,first.id);
   check(state.find(x=>x.id===replacement.id).price_cup,3500);
+  await db.exec('reset role');
+  check(await val('select count(*)::int from app_private.marketplace_scheduled_customer_confirmations where reservation_id=$1',[replacement.id]),0);
   await as(driver1);
   check((await driverList()).some(x=>x.id===replacement.id),false);
   await as(driver2);

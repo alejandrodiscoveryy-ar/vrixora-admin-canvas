@@ -50,3 +50,28 @@ El borrador permanece protegido por barreras de interfaz y base de datos.
 No activar en producción hasta completar la lista anterior. La aplicación
 Conductor se puede compilar para pruebas aisladas con
 `--dart-define=TUKTUK_PRIVATE_RESERVATIONS_ENABLED=true`; no modifica Android en producción.
+
+
+## Segunda revisión aislada: los bloqueos del paso comercial
+
+- El candidato de ruta toma las coordenadas guardadas, verifica la geometría con
+  el proveedor vigente y conserva la tarifa manual. Su comprobante no autoriza
+  publicar ni cobrar.
+- La confirmación del cliente registra solo canal, operador y fecha/hora
+  verificadas para ese precio y tramo, sin guardar el texto de los mensajes ni
+  contactar a nadie. Una reasignación nueva no hereda confirmación por defecto.
+- El núcleo financiero candidato reutiliza las ramas canónicas de deuda,
+  crédito, prueba y cálculo con Impulsa. Aun así **no es la migración final**:
+  hoy `wallet_transition_snapshot` e `impulsa_snapshot_on_publish` solo
+  congelan sus datos al pasar por `published`. Un enlace privado no puede
+  atravesar esa publicación aunque esté dentro de una transacción: los
+  disparadores de ofertas, radar y notificaciones pueden encolar avisos.
+  Antes de invocar el núcleo, el adaptador debe reutilizar esas mismas reglas
+  en una preparación privada, contra un vínculo persistido y un comprobante
+  de ruta unido al consentimiento. No activar la transición financiera
+  con valores por defecto ni suponer que un importe nulo es comisión cero.
+- El guard de salida probado bloquea arrancar antes de la hora o con el vehículo
+  ocupado. Sigue pendiente conectar transaccionalmente la creación del trabajo
+  real, las instantáneas financieras, la aceptación y la comunicación real.
+  El acceso de Admin a «Ver carrera» se muestra solo si existe un trabajo
+  real enlazado; abrirlo no equivale a haber avisado a la clienta.
