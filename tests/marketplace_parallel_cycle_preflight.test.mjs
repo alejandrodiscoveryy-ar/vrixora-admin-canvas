@@ -67,7 +67,7 @@ test('El selector inicial muestra solo tres opciones principales', () => {
 });
 
 test("Five-minute offer migration is limited to the four admin test publishers", () => {
-  const sql = readFileSync("supabase/migrations/20261217160921_marketplace_test_offer_five_minutes.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261217160953_marketplace_test_offer_five_minutes.sql", "utf8");
   const targets = [...sql.matchAll(/'public\.(admin_create_marketplace_[a-z0-9_]+)\(/g)].map((match) => match[1]);
   assert.deepEqual(targets, [
     "admin_create_marketplace_test_job",
