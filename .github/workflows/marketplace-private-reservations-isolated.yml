@@ -39,7 +39,7 @@ jobs:
           fixture="$(mktemp -d)"
           mkdir -p "$fixture/supabase/migrations" "$fixture/supabase/verification" "$fixture/docs/security"
           cp supabase/migrations/*_marketplace_private_scheduled_assignments.sql "$fixture/supabase/migrations/"
-          cp supabase/migrations/{20261114215438_marketplace_wallet_credit_engine_staged,20260914170000_tuktuk_marketplace_work_trial,20260914180000_tuktuk_marketplace_privacy_rls_rpc}.sql "$fixture/supabase/migrations/"
+          cp supabase/migrations/{20261114215438_marketplace_wallet_credit_engine_staged,20260914170000_tuktuk_marketplace_work_trial,20260914180000_tuktuk_marketplace_privacy_rls_rpc,20261115153944_marketplace_cancellation_policy_v1}.sql "$fixture/supabase/migrations/"
           cp supabase/verification/marketplace_scheduled_*_isolated.* "$fixture/supabase/verification/"
           cp docs/security/marketplace-scheduled-*-candidate.sql "$fixture/docs/security/"
           cp docs/security/{mi-tuktuk-impulsa-finance-{core,adapter},tuktuk-wallet-{transition-policy,credit-core,credit-adapter}}-candidate.sql "$fixture/docs/security/"
@@ -53,3 +53,4 @@ jobs:
           node supabase/verification/marketplace_scheduled_push_isolated.mjs
           node supabase/verification/marketplace_scheduled_pilot_isolated.mjs
           node supabase/verification/marketplace_scheduled_availability_isolated.mjs
+          node supabase/verification/marketplace_scheduled_recovery_guard_isolated.mjs

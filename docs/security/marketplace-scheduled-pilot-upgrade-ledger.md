@@ -12,8 +12,10 @@ No opt-in rows, real trips, charges, messages, or router edits are part of this 
 | 6 | docs/security/marketplace-scheduled-finance-core-candidate.sql | Scheduled-only private finance entry, linked departure trigger; no replacement of ordinary public.accept_job |
 | 7 | docs/security/marketplace-scheduled-real-job-adapter-candidate.sql | Creates one canonical private job only at approved driver's acceptance |
 | 8 | docs/security/marketplace-scheduled-real-job-views-candidate.sql | Replaces only newly introduced private reservation RPCs plus linked cancellation sync |
-| 9 | docs/security/marketplace-scheduled-push-candidate.sql | Disabled per-project outbox opt-in, selected driver only |
-| 10 | docs/security/marketplace-scheduled-pilot-candidate.sql | Disabled unless explicit Admin and driver membership exist; SQL readiness and guard |
+| 9 | docs/security/marketplace-scheduled-availability-candidate.sql | Preserves selected driver's availability on cancellation before departure |
+| 10 | docs/security/marketplace-scheduled-recovery-guard-candidate.sql | Rejects linked jobs in ordinary recovery before any fleet publication; requires step 4 |
+| 11 | docs/security/marketplace-scheduled-push-candidate.sql | Disabled per-project outbox opt-in, selected driver only |
+| 12 | docs/security/marketplace-scheduled-pilot-candidate.sql | Disabled unless explicit Admin and driver membership exist; SQL readiness and guard |
 
 Preflight: compare live fingerprints of canonical money/settings/ledger/refund, explicit transition writers, outbox columns/claim contracts and all triggers for jobs/service_requests with source. Preserve existing ordinary public.accept_job; both added jobs status triggers must ignore rows without private links. Record migration versions/checksums, previous flags, approved exact project/admin/driver IDs, timestamp and reviewer. Stage complete sequence with pins. Prove ordinary publish/accept/cancel/settle remain normal, and scheduled cancel before departure reverses reserve or credit exactly once while not disrupting an unrelated active job. Exercise Android with a selected pilot-only test account and follow existing release procedure; do not send a real notification simply to validate gate state. No fallback to fleet.
 
