@@ -14,6 +14,7 @@ on:
       - 'docs/security/marketplace-scheduled-*-candidate.sql'
       - 'supabase/functions/send-push-notifications/index.ts'
       - 'tests/marketplace_scheduled_push_worker.test.mjs'
+      - 'tests/marketplace_scheduled_push_http.test.mjs'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - '.github/workflows/marketplace-private-reservations-isolated.yml'
 permissions:
@@ -24,6 +25,11 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Smoke test actual scheduled push worker over loopback HTTP
+        run: node --test tests/marketplace_scheduled_push_http.test.mjs
       - name: Verify Admin contract and existing care flow
         run: node --test tests/marketplace_scheduled_push_worker.test.mjs tests/admin_marketplace_scheduled_assignment.test.mjs tests/admin_marketplace_scheduled_route_proof.test.mjs tests/admin_customer_care_phase2.test.mjs tests/admin_whatsapp_care_workflow.test.mjs tests/smart_pricing_havana_time.test.mjs
       - name: Test private reservations against local disposable Postgres only
