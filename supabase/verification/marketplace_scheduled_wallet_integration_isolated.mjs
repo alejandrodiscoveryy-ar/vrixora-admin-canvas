@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 const db=new PGlite();
@@ -42,6 +44,32 @@ try {
    console.log('applied',++section,path);
  }
  console.log('scheduled candidate passed using the canonical synthetic wallet fixture');
+ if(process.env.MARKETPLACE_SYNTHETIC_CANCEL_DEFINITIONS) {
+ const cancellationDefinitions=pathToFileURL(resolve(process.env.MARKETPLACE_SYNTHETIC_CANCEL_DEFINITIONS)+"/");
+ const source="";
+ const extract=(file,marker)=>{
+   const s=read(source+file), start=s.indexOf(marker), b=s.indexOf("$$",start), e=s.indexOf("$$;",b+2);
+   if(start<0||b<0||e<0) throw Error("missing "+marker);
+   return s.slice(start,e+3);
+ };
+ await db.exec(`alter table public.jobs add column if not exists incident_from_status text;
+ alter table app_private.marketplace_scheduled_assignments add column cancelled_at timestamptz;
+ create function app_private.resolve_marketplace_customer_session(uuid,text) returns uuid language sql stable as $$
+ select case when $2='synthetic-session' then current_setting('test.customer_id')::uuid end $$;`);
+ for(const [file,marker] of [
+ ["supabase/migrations/20260914150000_tuktuk_marketplace_jobs_state_machine.sql","create or replace function app_private.marketplace_job_transition_allowed("],
+ ["supabase/migrations/20260914170000_tuktuk_marketplace_work_trial.sql","create or replace function public.cancel_my_marketplace_job("],
+ ["supabase/migrations/20260914180000_tuktuk_marketplace_privacy_rls_rpc.sql","create or replace function public.cancel_marketplace_customer_job("],
+ ]) if(marker.includes("transition_allowed")) await db.exec(extract(file,marker));
+ for(const role of ["driver","customer","admin"]) await db.exec(read(new URL(role+'-cancel-baseline.sql', cancellationDefinitions)));
+ const views=read(source+"docs/security/marketplace-scheduled-real-job-views-candidate.sql");
+ await db.exec(views.slice(views.indexOf("create function app_private.marketplace_guard_scheduled_linked_cancellation()"),views.lastIndexOf("commit;")));
+ await db.exec(read('docs/security/marketplace-scheduled-availability-candidate.sql'));
+ await db.exec(read('docs/security/marketplace-scheduled-cancellation-safety-candidate.sql'));
+ await db.exec(read('supabase/verification/marketplace_scheduled_financial_cancellation_isolated.sql'));
+ console.log("Actual canonical cancellation fixture passed for driver/customer/Admin");
+
+ }
 }catch(e){
  console.error('Fixture section',section,e.code,e.message,e.where??'');
  process.exitCode=1;

@@ -51,6 +51,10 @@ begin
     and (select count(*) from public.commission_reservations where job_id=jid)=1,'no duplicate trip or charge');
   perform pg_temp.check_true((select is_available from public.driver_vehicle_assignments where vehicle_id='synthetic-full-bridge'),
     'driver stays available ahead of the trip');
+  perform pg_temp.check_true((select count(*)=1 from public.marketplace_admin_care_jobs x
+    where x.project_id=pid and x.job_id=jid and x.customer_id=c and x.idempotency_key=rid
+      and x.actor_user_id='90000000-0000-0000-0000-000000000001'::uuid
+      and x.payload_hash ~ '^[0-9a-f]{64}$'),'trusted Care provenance is atomic and unique after acceptance replay');
   raise notice '9 private real-job integration scenarios passed with canonical wallet';
 end
 $$;
