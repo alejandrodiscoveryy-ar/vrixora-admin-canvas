@@ -28,7 +28,16 @@ type DeviceToken = { id: string; token: string; platform: "android" | "ios" | "w
 type PushContent = Pick<OutboxRow, "id" | "kind" | "notification_date" | "title" | "body" | "data">;
 
 const PROJECT_ID = "dfb41cea-a812-46f2-b511-7a60bd3d78af";
+// Separate from the per-project database policy: no scheduled rows are
+// claimed or counted until this worker is explicitly opted in.
+const SCHEDULED_ASSIGNMENT_PUSH_ENABLED =
+  Deno.env.get("TUKTUK_SCHEDULED_ASSIGNMENT_PUSH_ENABLED") === "true";
+const SCHEDULED_ASSIGNMENT_KINDS = [
+  "marketplace_scheduled_assignment_offer",
+  "marketplace_scheduled_assignment_reminder",
+];
 const ALLOWED_KINDS = [
+  ...(SCHEDULED_ASSIGNMENT_PUSH_ENABLED ? SCHEDULED_ASSIGNMENT_KINDS : []),
   "daily_exchange_rate",
   "exchange_rate_update",
   "app_announcement",
@@ -255,6 +264,24 @@ export default {
             await finishRow(admin, row, "skipped", "Marketplace reminder recipient no longer eligible");
             return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
           }
+        }
+      }
+      if (SCHEDULED_ASSIGNMENT_KINDS.includes(row.kind)) {
+        if (!SCHEDULED_ASSIGNMENT_PUSH_ENABLED) {
+          return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
+        }
+        const { data: current, error: currentError } = await admin.rpc(
+          "marketplace_scheduled_push_current", {
+            p_project_id: row.project_id, p_notification_id: row.id, p_claim_id: row.claim_id,
+          },
+        );
+        if (currentError) {
+          await releaseForRetry(admin, row, "Could not verify private scheduled reservation");
+          return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
+        }
+        if (current !== true) {
+          await finishRow(admin, row, "skipped", "Private scheduled reservation no longer applicable");
+          return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
         }
       }
       const gpsRecovery = row.kind === "marketplace_gps_recovery";

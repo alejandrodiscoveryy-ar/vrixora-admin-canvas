@@ -12,7 +12,8 @@ on:
       - 'supabase/migrations/*_marketplace_private_scheduled_assignment_bridge.sql'
       - 'supabase/verification/marketplace_scheduled_*_isolated.*'
       - 'docs/security/marketplace-scheduled-*-candidate.sql'
-      - 'docs/security/marketplace-scheduled-push-worker.patch'
+      - 'supabase/functions/send-push-notifications/index.ts'
+      - 'tests/marketplace_scheduled_push_worker.test.mjs'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - '.github/workflows/marketplace-private-reservations-isolated.yml'
 permissions:
@@ -24,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Verify Admin contract and existing care flow
-        run: node --test tests/admin_marketplace_scheduled_assignment.test.mjs tests/admin_marketplace_scheduled_route_proof.test.mjs tests/admin_customer_care_phase2.test.mjs tests/admin_whatsapp_care_workflow.test.mjs tests/smart_pricing_havana_time.test.mjs
+        run: node --test tests/marketplace_scheduled_push_worker.test.mjs tests/admin_marketplace_scheduled_assignment.test.mjs tests/admin_marketplace_scheduled_route_proof.test.mjs tests/admin_customer_care_phase2.test.mjs tests/admin_whatsapp_care_workflow.test.mjs tests/smart_pricing_havana_time.test.mjs
       - name: Test private reservations against local disposable Postgres only
         shell: bash
         run: |
