@@ -23,6 +23,7 @@ type Reservation = {
   status: Status;
   customer_display_name: string;
   driver_display_name: string;
+  market_job_id?: string | null;
   driver_id: string;
   vehicle_code: string;
   reassigned_from_id?: string | null;
@@ -109,6 +110,7 @@ export default function MarketplaceScheduledAssignmentPanel({
   vehicleLabel,
   notes,
   onNextSegment,
+  onOpenJob,
 }: {
   active: boolean;
   projectId: string;
@@ -119,6 +121,7 @@ export default function MarketplaceScheduledAssignmentPanel({
   vehicleLabel: string;
   notes: string;
   onNextSegment: () => void;
+  onOpenJob: (jobId: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [pickup, setPickup] = useState("");
@@ -543,6 +546,28 @@ export default function MarketplaceScheduledAssignmentPanel({
                 <p className="break-words text-xs text-muted-foreground">
                   {item.customer_display_name} · {item.driver_display_name}
                 </p>
+                {item.status === "accepted" && item.market_job_id ? (
+                  <div className="space-y-1">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-11 sm:min-h-8"
+                      onClick={() => {
+                        if (item.market_job_id) onOpenJob(item.market_job_id);
+                      }}
+                    >
+                      Ver carrera
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      Desde la carrera puedes usar el flujo habitual de contacto con el cliente.
+                    </p>
+                  </div>
+                ) : item.status === "accepted" ? (
+                  <p className="text-xs text-muted-foreground">
+                    El conductor confirmó la reserva. Todavía no hay una carrera vinculada.
+                  </p>
+                ) : null}
                 {item.status === "rejected" ? (
                   <p className="text-xs text-muted-foreground">No se envió a la flota.</p>
                 ) : null}

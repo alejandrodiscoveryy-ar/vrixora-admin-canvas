@@ -873,7 +873,7 @@ export default function MarketplaceCustomerCareWorkspace({
               origin={originPoint ? { ...originPoint, text: origin } : null}
               destination={destinationPoint ? { ...destinationPoint, text: destination } : null}
               vehicleCode={vehicle} vehicleLabel={VEHICLES.find((item) => item.value === vehicle)?.label ?? vehicle}
-              notes={notes} onNextSegment={prepareNextSegment} />
+              notes={notes} onNextSegment={prepareNextSegment} onOpenJob={onOpenJob} />
           ) : null}
           {!scheduledMode ? <section className="relative isolate overflow-hidden rounded-[22px] border border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.09] via-background to-background p-4 shadow-[0_18px_46px_-33px_rgba(16,185,129,0.42)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel">
             <ShieldCheck aria-hidden="true" className="pointer-events-none absolute -right-2 top-3 h-24 w-24 text-emerald-300/[0.05] sm:h-32 sm:w-32" />

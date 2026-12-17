@@ -26,6 +26,7 @@ const reassign=(id,driver,pickup,key)=>val('select public.admin_reassign_marketp
 try {
   await db.exec(readFileSync('supabase/verification/marketplace_scheduled_assignments_isolated.sql','utf8'));
   await db.exec(readFileSync('supabase/migrations/20261217183619_marketplace_private_scheduled_assignments.sql','utf8'));
+  await db.exec(readFileSync('docs/security/marketplace-scheduled-route-proof-candidate.sql','utf8'));
   date=new Date(await val('select clock_timestamp()'));
   await query("insert into public.projects values ($1,'tuktuk-control'),($2,'other')",[project,otherProject]);
   for(const [i,id] of [admin,support,driver1,driver2,driver3,ineligible].entries()) await query("insert into public.profiles values ($1,$2,'internal-fixture-phone')",[id,`Synthetic ${i}`]);
@@ -78,6 +79,22 @@ try {
   const adjacent=await create({cust:customer2,key:uid(103),pickup:times(1.5)});
   check(adjacent.status,'pending');
   await rejects(()=>reassign(first.id,driver2,times(1),uid(104)),/NOT_REASSIGNABLE/);
+  const points = () => val('select public.admin_marketplace_scheduled_route_points($1,$2)',[project,first.id]);
+  const writeProof = (lat=23.11, distance=5900) => val(
+    'select public.service_record_marketplace_scheduled_route($1,$2,$3,$4,-82.36,23.12,-82.37,$5,1200)',[project,first.id,admin,lat,distance],
+  );
+  check((await points()).verified_route_id,null);
+  await rejects(writeProof,/permission denied/);
+  await as(driver1);
+  await rejects(points,/PERMISSION_DENIED/);
+  await as(null,'service_role');
+  await rejects(()=>writeProof(23.105),/SCHEDULED_ROUTE_CHANGED/);
+  await rejects(()=>writeProof(23.11,0),/SCHEDULED_ROUTE_PROVIDER_INVALID/);
+  const proof = await writeProof();
+  check(await writeProof(),proof);
+  await as(admin);
+  check((await points()).verified_route_id,proof);
+  check((await adminList()).find(x=>x.id===first.id).price_cup,3500);
   const list=await adminList();
   check(list.map(x=>x.id),[first.id,adjacent.id]);
   check(list[0].price_cup,3500);

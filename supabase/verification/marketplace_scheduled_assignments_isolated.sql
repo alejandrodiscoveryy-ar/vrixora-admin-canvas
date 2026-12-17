@@ -3,6 +3,7 @@
 -- columns and foreign keys used by the scheduled assignment migration.
 create role anon;
 create role authenticated;
+create role service_role;
 create schema auth;
 create schema app_private;
 grant usage on schema auth,app_private to authenticated;

@@ -78,3 +78,11 @@ test("rejection and expiry permit only manual reassignment to a different eligib
   assert.match(panel, /window.confirm/);
   assert.doesNotMatch(panel, /automatically|auto_dispatch|publish.*radar/i);
 });
+
+test("accepted reservation opens the established job detail only when linked to a real job", () => {
+  assert.match(view, /onNextSegment=\{prepareNextSegment\}\s+onOpenJob=\{onOpenJob\}/);
+  assert.match(panel, /item.status === "accepted" && item.market_job_id \?/);
+  assert.match(panel, /onOpenJob\(item.market_job_id\)/);
+  assert.match(panel, /Todavía no hay una carrera vinculada/);
+  assert.doesNotMatch(panel, /whatsapp.com|wa.me\/|functions.invoke/);
+});

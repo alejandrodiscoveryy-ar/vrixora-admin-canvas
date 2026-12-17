@@ -7,9 +7,12 @@ on:
       - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
       - 'src/lib/marketplace-scheduled-assignment.ts'
       - 'tests/admin_marketplace_scheduled_assignment.test.mjs'
+      - 'tests/admin_marketplace_scheduled_route_proof.test.mjs'
       - 'supabase/migrations/*_marketplace_private_scheduled_assignments.sql'
       - 'supabase/migrations/*_marketplace_private_scheduled_assignment_bridge.sql'
       - 'supabase/verification/marketplace_scheduled_assignments_isolated.*'
+      - 'docs/security/marketplace-scheduled-route-proof-candidate.sql'
+      - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - '.github/workflows/marketplace-private-reservations-isolated.yml'
 permissions:
   contents: read
@@ -20,15 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Verify Admin contract and existing care flow
-        run: node --test tests/admin_marketplace_scheduled_assignment.test.mjs tests/admin_customer_care_phase2.test.mjs tests/admin_whatsapp_care_workflow.test.mjs tests/smart_pricing_havana_time.test.mjs
+        run: node --test tests/admin_marketplace_scheduled_assignment.test.mjs tests/admin_marketplace_scheduled_route_proof.test.mjs tests/admin_customer_care_phase2.test.mjs tests/admin_whatsapp_care_workflow.test.mjs tests/smart_pricing_havana_time.test.mjs
       - name: Test private reservations against local disposable Postgres only
         shell: bash
         run: |
           set -euo pipefail
           fixture="$(mktemp -d)"
-          mkdir -p "$fixture/supabase/migrations" "$fixture/supabase/verification"
+          mkdir -p "$fixture/supabase/migrations" "$fixture/supabase/verification" "$fixture/docs/security"
           cp supabase/migrations/*_marketplace_private_scheduled_assignments.sql "$fixture/supabase/migrations/"
           cp supabase/verification/marketplace_scheduled_assignments_isolated.* "$fixture/supabase/verification/"
+          cp docs/security/marketplace-scheduled-route-proof-candidate.sql "$fixture/docs/security/"
           cd "$fixture"
           printf '%s\n' '{"private":true,"dependencies":{"@electric-sql/pglite":"0.3.15"}}' > package.json
           npm install --ignore-scripts --no-audit --no-fund
