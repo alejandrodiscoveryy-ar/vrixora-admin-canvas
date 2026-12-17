@@ -79,4 +79,42 @@ end
 $fn$;
 revoke all on function public.driver_respond_marketplace_scheduled_assignment(uuid,boolean) from public,anon,authenticated;
 grant execute on function public.driver_respond_marketplace_scheduled_assignment(uuid,boolean) to authenticated;
+-- Do not silently cancel the preview row while a canonical job and its
+-- wallet reservation are still active. A real job uses ordinary cancellation.
+create function app_private.marketplace_guard_scheduled_linked_cancellation()
+returns trigger language plpgsql security definer set search_path='' as $fn$
+begin
+  if old.status='accepted' and new.status='cancelled' and exists(
+    select 1 from app_private.marketplace_scheduled_commercial_links l
+    join public.jobs j on j.project_id=l.project_id and j.id=l.job_id
+    where l.project_id=old.project_id and l.assignment_id=old.id
+      and j.status not in ('cancelled_by_driver','cancelled_by_customer','expired')
+  ) then
+    raise exception 'SCHEDULED_USE_LINKED_JOB_CANCELLATION' using errcode='42501';
+  end if;
+  return new;
+end
+$fn$;
+revoke all on function app_private.marketplace_guard_scheduled_linked_cancellation() from public,anon,authenticated,service_role;
+create trigger marketplace_guard_scheduled_linked_cancellation before update of status
+  on app_private.marketplace_scheduled_assignments for each row
+  execute function app_private.marketplace_guard_scheduled_linked_cancellation();
+
+create function app_private.marketplace_sync_scheduled_job_cancellation()
+returns trigger language plpgsql security definer set search_path='' as $fn$
+begin
+  if new.status is distinct from old.status and new.status in
+     ('cancelled_by_driver','cancelled_by_customer','expired') then
+    update app_private.marketplace_scheduled_assignments a
+      set status='cancelled',cancelled_at=clock_timestamp()
+      from app_private.marketplace_scheduled_commercial_links l
+      where l.job_id=new.id and l.project_id=new.project_id
+        and a.project_id=l.project_id and a.id=l.assignment_id and a.status='accepted';
+  end if;
+  return new;
+end
+$fn$;
+revoke all on function app_private.marketplace_sync_scheduled_job_cancellation() from public,anon,authenticated,service_role;
+create trigger marketplace_sync_scheduled_job_cancellation after update of status
+  on public.jobs for each row execute function app_private.marketplace_sync_scheduled_job_cancellation();
 commit;

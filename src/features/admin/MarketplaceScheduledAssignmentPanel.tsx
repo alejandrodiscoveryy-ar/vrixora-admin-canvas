@@ -804,6 +804,7 @@ export default function MarketplaceScheduledAssignmentPanel({
                   </div>
                 ) : null}
                 {(item.status === "pending" || item.status === "accepted") &&
+                !item.market_job_id &&
                 Date.parse(item.pickup_at) > Date.now() ? (
                   <Button
                     type="button"

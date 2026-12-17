@@ -76,5 +76,9 @@ try {
  await assert.rejects(call(other),/REPLAY_MISMATCH/);
  await d.exec('reset role');
  assert.equal((await q('select count(*)::int n from public.jobs')).rows[0].n,1);
- console.log('16 synthetic bridge checks passed (canonical adapter mocked)');
+ await assert.rejects(q("update app_private.marketplace_scheduled_assignments set status='cancelled' where id=$1",[a]),
+   /SCHEDULED_USE_LINKED_JOB_CANCELLATION/);
+ await q("update public.jobs set status='cancelled_by_driver' where id=$1",[realj]);
+ assert.equal((await q('select status from app_private.marketplace_scheduled_assignments')).rows[0].status,'cancelled');
+ console.log('18 synthetic bridge checks passed (canonical adapter mocked)');
 } finally {await d.close();}
