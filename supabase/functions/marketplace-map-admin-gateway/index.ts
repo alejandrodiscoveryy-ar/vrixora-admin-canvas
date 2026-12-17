@@ -506,6 +506,7 @@ Deno.serve(async (request: Request) => {
         "driver_document_signed_url",
         "test_lab_create_v3",
         "care_route_verify_v1",
+        "care_scheduled_route_verify_v1",
       ].includes(operation)
     ) {
       throw new Error("MAP_ADMIN_OPERATION_INVALID");
@@ -867,6 +868,60 @@ Deno.serve(async (request: Request) => {
       return reply({ ...payload, data: payload });
     }
 
+
+    if (operation === "care_scheduled_route_verify_v1") {
+      const reservationId = String(body?.reservation_id ?? "");
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reservationId))
+        throw new Error("SCHEDULED_ASSIGNMENT_ID_INVALID");
+
+      const { data: actor, error: authError } = await userClient.auth.getUser();
+      if (authError || !actor?.user?.id) throw new Error("CARE_AUTH_REQUIRED");
+
+      // Read the immutable saved geometry through the caller's permissions.
+      // Do not accept caller-provided points, distance, duration, or fare.
+      const { data: points, error: routeError } = await userClient.rpc(
+        "admin_marketplace_scheduled_route_points",
+        { p_project_id: projectId, p_reservation_id: reservationId },
+      );
+      if (routeError || !points) throw routeError ?? new Error("SCHEDULED_ROUTE_NOT_FOUND");
+      if (points.verified_route_id)
+        return reply({ data: { verified_route_id: points.verified_route_id } });
+
+      const origin = points.origin_lng + "," + points.origin_lat;
+      const destination = points.destination_lng + "," + points.destination_lat;
+      const credential = await resolveOperationalRoutingCredential(serviceClient, projectId);
+      if (!credential) throw new Error("MAPBOX_ROUTING_CREDENTIAL_MISSING");
+
+      const params = new URLSearchParams({
+        overview: "false", steps: "false", access_token: credential,
+      });
+      const upstream = await fetch(
+        `https://api.mapbox.com/directions/v5/mapbox/driving/${origin};${destination}?${params}`,
+        { signal: AbortSignal.timeout(10000) },
+      );
+      if (!upstream.ok) throw new Error("SCHEDULED_ROUTE_PROVIDER_UNAVAILABLE");
+      const source = (await upstream.json())?.routes?.[0];
+      const meters = Math.round(Number(source?.distance));
+      const seconds = Math.round(Number(source?.duration));
+      if (!Number.isSafeInteger(meters) || meters < 1 || meters > 500000 ||
+          !Number.isSafeInteger(seconds) || seconds < 1 || seconds > 86400)
+        throw new Error("SCHEDULED_ROUTE_PROVIDER_INVALID");
+
+      // Service-only receipt, for later atomic acceptance. No quote call.
+      const { data: proof, error: proofError } = await serviceClient.rpc(
+        "service_record_marketplace_scheduled_route",
+        {
+          p_project_id: projectId, p_reservation_id: reservationId,
+          p_actor: actor.user.id, p_origin_lat: points.origin_lat,
+          p_origin_lng: points.origin_lng, p_destination_lat: points.destination_lat,
+          p_destination_lng: points.destination_lng, p_distance_m: meters,
+          p_duration_seconds: seconds,
+        },
+      );
+      if (proofError || typeof proof !== "string")
+        throw proofError ?? new Error("SCHEDULED_ROUTE_PROOF_STORE_FAILED");
+      return reply({ data: { verified_route_id: proof } });
+    }
 
     if (operation === "care_route_verify_v1") {
       const { data: authData, error: authError } =

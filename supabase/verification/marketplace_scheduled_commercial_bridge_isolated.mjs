@@ -1,0 +1,84 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import {strict as assert} from 'node:assert';
+const d=new PGlite(), fd='.';
+const ids=Array.from({length:10},(_,i)=>'00000000-0000-0000-0000-'+String(i+1).padStart(12,'0'));
+const [p,driver,other,admin,c,a,proof,ik,realj,req]=ids;
+const q=(sql,args=[])=>d.query(sql,args);
+const call=(key=ik)=>q('select public.driver_confirm_marketplace_scheduled_commercial($1,\'veh\',$2) result',[a,key]).then(r=>r.rows[0].result);
+const who=x=>q("select set_config('request.jwt.claim.sub',$1,false)",[x]);
+try {
+ await d.exec(readFileSync(fd+'/supabase/verification/marketplace_scheduled_assignments_isolated.sql','utf8'));
+ await d.exec(`alter table public.jobs add column project_id uuid, add column service_request_id uuid,
+ add column status text, add column is_test boolean, add column assigned_driver_user_id uuid,
+ add column assigned_vehicle_id text, add column final_price numeric, add column currency text,
+ add unique(project_id,id);
+ create table public.service_requests(id uuid, project_id uuid,customer_id uuid,scheduled_for timestamptz);
+ create table public.job_assignments(project_id uuid,job_id uuid,driver_user_id uuid,vehicle_id text,acceptance_idempotency_key uuid);`);
+ await d.exec(readFileSync(fd+'/supabase/migrations/20261217183619_marketplace_private_scheduled_assignments.sql','utf8'));
+ for (const name of ['route-proof','customer-confirmation','commercial-bridge','real-job-views']) {
+   await d.exec(readFileSync('docs/security/marketplace-scheduled-'+name+'-candidate.sql','utf8'));
+ }
+ await q("insert into public.projects values ($1,'tuktuk-control')",[p]);
+ await q("insert into public.profiles values ($1,'driver','private'),($2,'other','private'),($3,'admin','private')",[driver,other,admin]);
+ await q("insert into public.customers values ($1,$2,'customer','private')",[p,c]);
+ await q("insert into public.driver_profiles values ($1,$2,'active',now(),null)",[p,driver]);
+ await q("insert into public.vehicle_categories values ($1,'tricycle',true)",[p]);
+ await q("insert into public.vehicles values ($1,'veh','tricycle','active',null)",[p]);
+ await q("insert into public.driver_vehicle_assignments values ($1,$2,'veh',true,true,false)",[p,driver]);
+ await q("insert into public.vehicle_services values ($1,'veh','passenger',true)",[p]);
+ await q("insert into app_private.marketplace_scheduled_assignments(id,project_id,customer_id,driver_id,actor_user_id,idempotency_key,vehicle_code,origin_text,origin_lat,origin_lng,destination_text,destination_lat,destination_lng,pickup_at,duration_minutes,price_cup) values ($1,$2,$3,$4,$5,$1,'tricycle','origin',23.1,-82.3,'destination',23.2,-82.4,now()+interval '1 day',30,3500)",[a,p,c,driver,admin]);
+ await d.exec('set role authenticated'); await who(other);
+ await assert.rejects(call(),/SCHEDULED_ASSIGNMENT_NOT_FOUND/);
+ await who(driver); await assert.rejects(call(),/SCHEDULED_COMMERCIAL_DISABLED/);
+ await d.exec('reset role');
+ await q('insert into app_private.marketplace_scheduled_assignment_policy values ($1,true)',[p]);
+ await q('insert into app_private.marketplace_scheduled_commercial_policy values ($1,true)',[p]);
+ await d.exec('set role authenticated'); await assert.rejects(call(),/SCHEDULED_COMMERCIAL_DISABLED/);
+ await assert.rejects(q('select public.driver_respond_marketplace_scheduled_assignment($1,true)',[a]),
+   /SCHEDULED_USE_COMMERCIAL_ACCEPTANCE/);
+ await d.exec('reset role');
+ // Stub only: proves orchestration/rollback, NOT canonical accounting or production privacy.
+ const adapter=(price,bind=true)=>d.exec(`create or replace function app_private.marketplace_scheduled_canonical_accept_v1(x uuid,y text,z uuid,k uuid) returns uuid language plpgsql as $$ begin
+ insert into public.service_requests select '${req}',project_id,customer_id,pickup_at from app_private.marketplace_scheduled_assignments where id=x;
+ insert into public.jobs select '${realj}',project_id,'${req}','accepted',false,driver_id,y,${price},'CUP' from app_private.marketplace_scheduled_assignments where id=x;
+ insert into public.job_assignments select project_id,'${realj}',driver_id,y,k from app_private.marketplace_scheduled_assignments where id=x;
+ ${bind ? `insert into app_private.marketplace_scheduled_commercial_links(assignment_id,project_id,job_id,driver_id,vehicle_id,route_proof_id,idempotency_key)
+ select id,project_id,'${realj}',driver_id,y,z,k from app_private.marketplace_scheduled_assignments where id=x;` : ''}
+ return '${realj}'; end $$;`);
+ await adapter(3500);
+ await d.exec('set role authenticated'); await assert.rejects(call(),/ROUTE_PROOF_REQUIRED/);
+ await d.exec('reset role');
+ await q(`insert into app_private.marketplace_scheduled_route_proofs
+ (reservation_id,project_id,id,actor_user_id,origin_lat,origin_lng,destination_lat,destination_lng,distance_m,duration_seconds)
+ select id,project_id,$1,actor_user_id,origin_lat,origin_lng,destination_lat,destination_lng,5900,1200 from app_private.marketplace_scheduled_assignments`,[proof]);
+ await d.exec('set role authenticated'); await assert.rejects(call(),/CUSTOMER_CONFIRMATION_REQUIRED/);
+ await d.exec('reset role');
+ await q(`insert into app_private.marketplace_scheduled_customer_confirmations
+ (project_id,reservation_id,price_cup,pickup_at,channel,recorded_by)
+ select project_id,id,price_cup,pickup_at,'phone',actor_user_id from app_private.marketplace_scheduled_assignments`);
+ await adapter(3500,false);
+ await d.exec('set role authenticated'); await assert.rejects(call(),/LINK_POSTCONDITION/);
+ await d.exec('reset role');
+ await adapter(3499);
+ await d.exec('set role authenticated'); await assert.rejects(call(),/ADAPTER_POSTCONDITION/);
+ await d.exec('reset role');
+ assert.equal((await q('select count(*)::int n from public.jobs')).rows[0].n,0);
+ assert.equal((await q('select status from app_private.marketplace_scheduled_assignments')).rows[0].status,'pending');
+ await adapter(3500);
+ await d.exec('set role authenticated');
+ const before=(await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items;
+ assert.deepEqual([before[0].commercial_mode,before[0].commercial_ready,before[0].market_job_id],[true,true,null]);
+ assert.deepEqual(await call(),{job_id:realj,status:'accepted',repeated:false});
+ const after=(await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items;
+ assert.deepEqual([after[0].commercial_mode,after[0].commercial_ready,after[0].market_job_id],[true,false,realj]);
+ assert.deepEqual(await call(),{job_id:realj,status:'accepted',repeated:true});
+ await assert.rejects(call(other),/REPLAY_MISMATCH/);
+ await d.exec('reset role');
+ assert.equal((await q('select count(*)::int n from public.jobs')).rows[0].n,1);
+ await assert.rejects(q("update app_private.marketplace_scheduled_assignments set status='cancelled' where id=$1",[a]),
+   /SCHEDULED_USE_LINKED_JOB_CANCELLATION/);
+ await q("update public.jobs set status='cancelled_by_driver' where id=$1",[realj]);
+ assert.equal((await q('select status from app_private.marketplace_scheduled_assignments')).rows[0].status,'cancelled');
+ console.log('18 synthetic bridge checks passed (canonical adapter mocked)');
+} finally {await d.close();}
