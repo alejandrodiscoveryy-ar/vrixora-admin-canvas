@@ -37,14 +37,14 @@ begin
   if target_schedule_id is not null then
     select exists(
       select 1 from app_private.marketplace_scheduled_commercial_links l
-      join app_private.marketplace_scheduled_assignments a on a.id=l.assignment_id
+      join app_private.marketplace_scheduled_assignments reservation on reservation.id=l.assignment_id
       join app_private.marketplace_scheduled_commercial_policy p on p.project_id=l.project_id and p.enabled
       join public.service_requests r on r.project_id=j.project_id and r.id=j.service_request_id
       where l.assignment_id=target_schedule_id and l.project_id=pid and l.job_id=j.id
-        and a.project_id=pid and a.driver_id=actor and l.driver_id=actor and l.vehicle_id=target_vehicle_id
+        and reservation.project_id=pid and reservation.driver_id=actor and l.driver_id=actor and l.vehicle_id=target_vehicle_id
         and l.idempotency_key=target_idempotency_key
-        and r.customer_id=a.customer_id and r.scheduled_for=a.pickup_at and a.status in ('pending','accepted')
-        and j.final_price=a.price_cup and j.service_code='passenger' and not j.is_test
+        and r.customer_id=reservation.customer_id and r.scheduled_for=reservation.pickup_at and reservation.status in ('pending','accepted')
+        and j.final_price=reservation.price_cup and j.service_code='passenger' and not j.is_test
     ) into is_private_scheduled;
     if not is_private_scheduled then raise exception 'SCHEDULED_CANONICAL_LINK_REQUIRED' using errcode='42501'; end if;
   elsif exists(select 1 from app_private.marketplace_scheduled_commercial_links l
@@ -108,7 +108,13 @@ begin
   end if;
 
   IF NOT j.is_test AND app_private.wallet_debt(pid,actor)>0 THEN RAISE EXCEPTION 'MARKETPLACE_DEBT_PENDING' USING ERRCODE='22023'; END IF;
-  commission_charge_enabled:=app_private.wallet_job_charge_enabled(pid,j.id,commission_charge_enabled);
+  if is_private_scheduled then
+    commission_charge_enabled:=app_private.marketplace_scheduled_job_charge_enabled(
+      pid,j.id,commission_charge_enabled
+    );
+  else
+    commission_charge_enabled:=app_private.wallet_job_charge_enabled(pid,j.id,commission_charge_enabled);
+  end if;
   force_test_commission:=j.is_test and j.test_force_wallet_commission and app_private.marketplace_test_job_targets_driver(pid,j.id,actor);
   trial_active:=app_private.has_active_marketplace_work_trial(actor) and not force_test_commission and not (j.is_test and not j.test_force_wallet_commission);
 

@@ -24,6 +24,9 @@ type Reservation = {
   customer_display_name: string;
   driver_display_name: string;
   market_job_id?: string | null;
+  commercial_mode?: boolean;
+  route_verified?: boolean;
+  customer_confirmed?: boolean;
   driver_id: string;
   vehicle_code: string;
   reassigned_from_id?: string | null;
@@ -132,6 +135,8 @@ export default function MarketplaceScheduledAssignmentPanel({
   const [reassignPickup, setReassignPickup] = useState("");
   const [reassignDriverId, setReassignDriverId] = useState("");
   const [reassignedIds, setReassignedIds] = useState<string[]>([]);
+  const [confirmationId, setConfirmationId] = useState<string | null>(null);
+  const [confirmationChannel, setConfirmationChannel] = useState("phone");
   const [saved, setSaved] = useState<{ fingerprint: string; id: string } | null>(null);
   const request = useRef(new Map<string, string>());
   const listKey = ["care-scheduled-assignments", projectId] as const;
@@ -230,6 +235,45 @@ export default function MarketplaceScheduledAssignmentPanel({
     },
     onError: (error) => toast.error(errorLabel(error)),
   });
+  const verifyRoute = useMutation({
+    mutationFn: async (reservationId: string) => {
+      const { data, error } = await getSupabaseClient().functions.invoke(
+        "marketplace-map-admin-gateway",
+        {
+          body: {
+            operation: "care_scheduled_route_verify_v1",
+            project_id: projectId,
+            reservation_id: reservationId,
+          },
+        },
+      );
+      if (error || !data?.data?.verified_route_id)
+        throw error ?? new Error("SCHEDULED_ROUTE_PROOF_STORE_FAILED");
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      toast.success("Ruta verificada. El precio acordado no cambió.");
+    },
+    onError: () =>
+      toast.error("No se pudo verificar la ruta. Revisa el mapa y vuelve a intentarlo."),
+  });
+  const recordCustomer = useMutation({
+    mutationFn: (reservation: Reservation) =>
+      rpc("admin_record_marketplace_scheduled_customer_confirmation", {
+        p_project_id: projectId,
+        p_reservation_id: reservation.id,
+        p_price_cup: reservation.price_cup,
+        p_pickup_at: reservation.pickup_at,
+        p_channel: confirmationChannel,
+      }),
+    onSuccess: () => {
+      setConfirmationId(null);
+      void queryClient.invalidateQueries({ queryKey: listKey });
+      toast.success("Confirmación registrada. No se envió ningún mensaje.");
+    },
+    onError: () => toast.error("No se pudo registrar la confirmación. Actualiza la reserva."),
+  });
+
   const cancel = useMutation({
     mutationFn: (id: string) =>
       rpc<{ id: string; status: Status }>("admin_cancel_marketplace_scheduled_assignment", {
@@ -546,6 +590,82 @@ export default function MarketplaceScheduledAssignmentPanel({
                 <p className="break-words text-xs text-muted-foreground">
                   {item.customer_display_name} · {item.driver_display_name}
                 </p>
+                {item.status === "pending" && item.commercial_mode ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                      {item.route_verified ? (
+                        <span>Ruta verificada</span>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={verifyRoute.isPending}
+                          onClick={() => verifyRoute.mutate(item.id)}
+                        >
+                          Verificar ruta
+                        </Button>
+                      )}
+                      {item.customer_confirmed ? (
+                        <span>Cliente confirmó precio y hora</span>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={recordCustomer.isPending}
+                          onClick={() => {
+                            setConfirmationChannel("phone");
+                            setConfirmationId(item.id);
+                          }}
+                        >
+                          Registrar confirmación del cliente
+                        </Button>
+                      )}
+                    </div>
+                    {confirmationId === item.id && !item.customer_confirmed ? (
+                      <div className="space-y-2 rounded-md border border-border/60 p-2">
+                        <p>
+                          Registra esto solo si el cliente ya aceptó {cup(item.price_cup)}
+                          {" y la recogida de "}
+                          {cubaPickup(item.pickup_at)}.
+                        </p>
+                        <Label htmlFor={`care-confirmation-channel-${item.id}`}>
+                          Canal de confirmación
+                        </Label>
+                        <select
+                          id={`care-confirmation-channel-${item.id}`}
+                          value={confirmationChannel}
+                          onChange={(event) => setConfirmationChannel(event.target.value)}
+                        >
+                          <option value="phone">Llamada</option>
+                          <option value="whatsapp">WhatsApp</option>
+                          <option value="sms">SMS</option>
+                          <option value="in_person">En persona</option>
+                        </select>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={recordCustomer.isPending}
+                            onClick={() => recordCustomer.mutate(item)}
+                          >
+                            Sí, el cliente aceptó
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={recordCustomer.isPending}
+                            onClick={() => setConfirmationId(null)}
+                          >
+                            Volver
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
                 {item.status === "accepted" && item.market_job_id ? (
                   <div className="space-y-1">
                     <Button

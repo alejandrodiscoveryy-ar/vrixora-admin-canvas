@@ -70,8 +70,15 @@ Conductor se puede compilar para pruebas aisladas con
   en una preparación privada, contra un vínculo persistido y un comprobante
   de ruta unido al consentimiento. No activar la transición financiera
   con valores por defecto ni suponer que un importe nulo es comisión cero.
+- Los candidatos separados de instantánea y adaptador probaron en PostgreSQL
+  desechable la creación transaccional de un trabajo real privado, con fecha y
+  tarifa intactas y el motor canónico de reservas de comisión: sin prueba de
+  ruta o consentimiento no crea trabajo, el reintento no duplica cargos y no
+  ocupa al conductor antes de la salida. En esta prueba se usa el mismo código
+  de monedero de los fixtures y **ningún dato ni contacto real**.
 - El guard de salida probado bloquea arrancar antes de la hora o con el vehículo
-  ocupado. Sigue pendiente conectar transaccionalmente la creación del trabajo
-  real, las instantáneas financieras, la aceptación y la comunicación real.
-  El acceso de Admin a «Ver carrera» se muestra solo si existe un trabajo
-  real enlazado; abrirlo no equivale a haber avisado a la clienta.
+  ocupado. Todavía se exige la prueba contra el esquema completo, incluidas
+  cancelación sin soltar un vehículo ocupado por otra carrera, liquidación,
+  historial y comunicación real. El acceso de Admin a «Ver carrera» se muestra
+  solo si existe un trabajo real enlazado; abrirlo no equivale a haber avisado a
+  la clienta. Falta validar el piloto por la WebApp con el servidor aislado.

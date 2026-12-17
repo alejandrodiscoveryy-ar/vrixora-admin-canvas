@@ -16,7 +16,7 @@ try {
  create table public.service_requests(id uuid, project_id uuid,customer_id uuid,scheduled_for timestamptz);
  create table public.job_assignments(project_id uuid,job_id uuid,driver_user_id uuid,vehicle_id text,acceptance_idempotency_key uuid);`);
  await d.exec(readFileSync(fd+'/supabase/migrations/20261217183619_marketplace_private_scheduled_assignments.sql','utf8'));
- for (const name of ['route-proof','customer-confirmation','commercial-bridge']) {
+ for (const name of ['route-proof','customer-confirmation','commercial-bridge','real-job-views']) {
    await d.exec(readFileSync('docs/security/marketplace-scheduled-'+name+'-candidate.sql','utf8'));
  }
  await q("insert into public.projects values ($1,'tuktuk-control')",[p]);
@@ -35,6 +35,8 @@ try {
  await q('insert into app_private.marketplace_scheduled_assignment_policy values ($1,true)',[p]);
  await q('insert into app_private.marketplace_scheduled_commercial_policy values ($1,true)',[p]);
  await d.exec('set role authenticated'); await assert.rejects(call(),/SCHEDULED_COMMERCIAL_DISABLED/);
+ await assert.rejects(q('select public.driver_respond_marketplace_scheduled_assignment($1,true)',[a]),
+   /SCHEDULED_USE_COMMERCIAL_ACCEPTANCE/);
  await d.exec('reset role');
  // Stub only: proves orchestration/rollback, NOT canonical accounting or production privacy.
  const adapter=(price,bind=true)=>d.exec(`create or replace function app_private.marketplace_scheduled_canonical_accept_v1(x uuid,y text,z uuid,k uuid) returns uuid language plpgsql as $$ begin
@@ -65,10 +67,14 @@ try {
  assert.equal((await q('select status from app_private.marketplace_scheduled_assignments')).rows[0].status,'pending');
  await adapter(3500);
  await d.exec('set role authenticated');
+ const before=(await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items;
+ assert.deepEqual([before[0].commercial_mode,before[0].commercial_ready,before[0].market_job_id],[true,true,null]);
  assert.deepEqual(await call(),{job_id:realj,status:'accepted',repeated:false});
+ const after=(await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items;
+ assert.deepEqual([after[0].commercial_mode,after[0].commercial_ready,after[0].market_job_id],[true,false,realj]);
  assert.deepEqual(await call(),{job_id:realj,status:'accepted',repeated:true});
  await assert.rejects(call(other),/REPLAY_MISMATCH/);
  await d.exec('reset role');
  assert.equal((await q('select count(*)::int n from public.jobs')).rows[0].n,1);
- console.log('13 synthetic bridge checks passed (canonical adapter mocked)');
+ console.log('16 synthetic bridge checks passed (canonical adapter mocked)');
 } finally {await d.close();}

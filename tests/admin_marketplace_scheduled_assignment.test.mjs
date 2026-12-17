@@ -64,7 +64,7 @@ test("live quote and real-radar publish are isolated from permission-gated booki
   assert.match(panel, /"admin_create_marketplace_scheduled_assignment"/);
   assert.doesNotMatch(
     panel,
-    /admin_publish_|route_quote|admin_register_marketplace|functions.invoke/,
+    /admin_publish_|route_quote|admin_register_marketplace/,
   );
 });
 
@@ -84,5 +84,8 @@ test("accepted reservation opens the established job detail only when linked to 
   assert.match(panel, /item.status === "accepted" && item.market_job_id \?/);
   assert.match(panel, /onOpenJob\(item.market_job_id\)/);
   assert.match(panel, /Todavía no hay una carrera vinculada/);
-  assert.doesNotMatch(panel, /whatsapp.com|wa.me\/|functions.invoke/);
+  assert.doesNotMatch(panel, /whatsapp.com|wa.me\//);
+  assert.equal([...panel.matchAll(/functions\.invoke/g)].length, 1);
+  assert.match(panel, /operation: "care_scheduled_route_verify_v1"/);
+  assert.match(panel, /admin_record_marketplace_scheduled_customer_confirmation/);
 });

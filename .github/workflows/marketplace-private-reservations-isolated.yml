@@ -32,9 +32,12 @@ jobs:
           mkdir -p "$fixture/supabase/migrations" "$fixture/supabase/verification" "$fixture/docs/security"
           cp supabase/migrations/*_marketplace_private_scheduled_assignments.sql "$fixture/supabase/migrations/"
           cp supabase/verification/marketplace_scheduled_*_isolated.* "$fixture/supabase/verification/"
-          cp docs/security/marketplace-scheduled-{route-proof,customer-confirmation,commercial-bridge}-candidate.sql "$fixture/docs/security/"
+          cp docs/security/marketplace-scheduled-*-candidate.sql "$fixture/docs/security/"
+          cp docs/security/{mi-tuktuk-impulsa-finance-{core,adapter},tuktuk-wallet-{transition-policy,credit-core,credit-adapter}}-candidate.sql "$fixture/docs/security/"
+          cp supabase/verification/{impulsa_finance_reservation_baseline,wallet_credit_engine_fixture,marketplace_scheduled_real_job_isolated}.sql "$fixture/supabase/verification/"
           cd "$fixture"
           printf '%s\n' '{"private":true,"dependencies":{"@electric-sql/pglite":"0.3.15"}}' > package.json
           npm install --ignore-scripts --no-audit --no-fund
           node supabase/verification/marketplace_scheduled_assignments_isolated.mjs
           node supabase/verification/marketplace_scheduled_commercial_bridge_isolated.mjs
+          node supabase/verification/marketplace_scheduled_wallet_integration_isolated.mjs
