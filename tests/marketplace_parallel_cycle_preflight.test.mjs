@@ -41,7 +41,7 @@ test('Cada conductor recibe su job independiente y puede cerrar mediante el fluj
   assert.match(sql,/expires_at=now\(\)\+interval '3 hours'/);
   const bounded = readFileSync('supabase/migrations/20261216210656_tuktuk_fresh_gps_and_bounded_parallel_drills.sql', 'utf8');
   assert.match(bounded,/expires_at=now\(\)\+interval '15 minutes'/);
-  assert.match(ui,/Si no se acepta en 15 minutos, vence/);
+  assert.match(ui,/Si no se acepta en 5 minutos, la oferta vence/);
   assert.doesNotMatch(sql,/CREATE OR REPLACE FUNCTION public\.accept_job/);
   assert.doesNotMatch(sql,/CREATE OR REPLACE FUNCTION public\.advance_my_marketplace_job/);
   assert.doesNotMatch(sql,/CREATE OR REPLACE FUNCTION app_private\.finish_marketplace_job_core/);
@@ -64,4 +64,18 @@ test('El selector inicial muestra solo tres opciones principales', () => {
   }
   assert.match(ui, /legacyRecipientMode \? "advanced" : recipientMode/);
   assert.match(ui, /broadcastMode \? "Destinatarios" : "Conductores del grupo"/);
+});
+
+test("Five-minute offer migration is limited to the four admin test publishers", () => {
+  const sql = readFileSync("supabase/migrations/20261217160921_marketplace_test_offer_five_minutes.sql", "utf8");
+  const targets = [...sql.matchAll(/'public\.(admin_create_marketplace_[a-z0-9_]+)\(/g)].map((match) => match[1]);
+  assert.deepEqual(targets, [
+    "admin_create_marketplace_test_job",
+    "admin_create_marketplace_test_job_v3",
+    "admin_create_marketplace_test_broadcast_v1",
+    "admin_create_marketplace_parallel_test_v1",
+  ]);
+  assert.match(sql, /interval ''5 minutes''/);
+  assert.match(sql, /changed\.proacl IS DISTINCT FROM existing\.proacl/);
+  assert.doesNotMatch(sql, /(?:UPDATE|DELETE FROM)\s+public\.jobs/i);
 });

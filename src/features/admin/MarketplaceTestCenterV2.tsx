@@ -832,7 +832,7 @@ export default function MarketplaceTestCenterV2({
               <h4 className="text-sm font-semibold text-foreground">Crear carrera de prueba</h4>
               <p className="mt-1 text-xs text-muted-foreground">
                 Marca el origen y después el destino en el mapa; la ruta y la tarifa se calculan
-                solas.
+                solas. Si no se acepta en 5 minutos, la oferta vence. Si se acepta a tiempo, puede completarse normalmente.
               </p>
               <div className="tt-lab-v5-controls min-w-0">
                 <div className="tt-lab-v4-fields mt-3 grid gap-2.5 sm:grid-cols-2">
@@ -852,7 +852,7 @@ export default function MarketplaceTestCenterV2({
                     </label>
                     {cycleMode && (
                       <p className="text-[11px] text-cyan-200">
-                        Cada conductor recibe su propia carrera. Si no se acepta en 15 minutos, vence. Si está ocupado, debe finalizar la anterior para aceptarla.
+                        Cada conductor recibe su propia carrera. Si está ocupado, debe finalizar la anterior para aceptarla.
                       </p>
                     )}
                     <details className="rounded-lg border border-border/40 bg-background/30 admin-graphite-inset">
