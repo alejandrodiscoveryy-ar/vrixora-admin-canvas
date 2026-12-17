@@ -258,12 +258,8 @@ begin
 end;
 $function$;
 revoke all on function app_private.accept_marketplace_job_core_v_schedule(uuid,text,uuid,uuid) from public,anon,authenticated;
-create or replace function public.accept_job(target_job_id uuid,target_vehicle_id text,target_idempotency_key uuid)
-returns public.jobs language sql security definer set search_path='' as $$
-  select app_private.accept_marketplace_job_core_v_schedule(target_job_id,target_vehicle_id,target_idempotency_key,null)
-$$;
-revoke all on function public.accept_job(uuid,text,uuid) from public,anon;
-grant execute on function public.accept_job(uuid,text,uuid) to authenticated;
+-- Ordinary public.accept_job remains byte-for-byte unchanged. The canonical
+-- scheduled adapter calls the private core above, not the public RPC.
 
 -- Covers each actual accepted -> en_route writer, not merely one UI RPC.
 create function app_private.claim_scheduled_marketplace_vehicle_on_departure()

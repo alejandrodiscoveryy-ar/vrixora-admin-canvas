@@ -50,3 +50,4 @@ jobs:
           node supabase/verification/marketplace_scheduled_commercial_bridge_isolated.mjs
           node supabase/verification/marketplace_scheduled_wallet_integration_isolated.mjs
           node supabase/verification/marketplace_scheduled_push_isolated.mjs
+          node supabase/verification/marketplace_scheduled_pilot_isolated.mjs
