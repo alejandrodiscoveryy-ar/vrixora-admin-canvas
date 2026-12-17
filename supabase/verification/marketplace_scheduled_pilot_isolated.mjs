@@ -59,6 +59,9 @@ try {
  await who(admin); assert.equal(await adminReady(),false);
  await d.exec('reset role');
  await q("insert into app_private.marketplace_scheduled_pilot_accounts values($1,$2,'admin',true),($1,$3,'driver',true)",[p,admin,driver]);
+ // Same project permissions and active driver status do not grant pilot access.
+ await q("insert into app_private.fixture_permissions values ($1,$2,'marketplace.manage'),($1,$2,'customers.view')",[p,other]);
+ await q("insert into public.driver_profiles values ($1,$2,'active',now(),null)",[p,other]);
  await d.exec('set role authenticated'); assert.equal(await adminReady(),true);
  await who(other); assert.equal(await ready(),false); assert.equal(await adminReady(),false);
  await who(driver); assert.equal(await ready(),true);

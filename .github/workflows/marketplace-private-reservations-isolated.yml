@@ -6,6 +6,9 @@ on:
       - 'src/features/admin/MarketplaceScheduledAssignmentPanel.tsx'
       - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
       - 'src/lib/marketplace-scheduled-assignment.ts'
+      - 'src/lib/marketplace-scheduled-readiness.mjs'
+      - 'src/lib/marketplace-scheduled-readiness.d.mts'
+      - 'tests/marketplace_scheduled_readiness.test.mjs'
       - 'tests/admin_marketplace_scheduled_assignment.test.mjs'
       - 'tests/admin_marketplace_scheduled_route_proof.test.mjs'
       - 'supabase/migrations/*_marketplace_private_scheduled_assignments.sql'
@@ -28,6 +31,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Reject stale scheduled access after account changes
+        run: node --test tests/marketplace_scheduled_readiness.test.mjs
       - name: Smoke test actual scheduled push worker over loopback HTTP
         run: node --test tests/marketplace_scheduled_push_http.test.mjs
       - name: Verify Admin contract and existing care flow
