@@ -12,6 +12,7 @@ on:
       - 'supabase/migrations/*_marketplace_private_scheduled_assignment_bridge.sql'
       - 'supabase/verification/marketplace_scheduled_*_isolated.*'
       - 'docs/security/marketplace-scheduled-*-candidate.sql'
+      - 'docs/security/marketplace-scheduled-push-worker.patch'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - '.github/workflows/marketplace-private-reservations-isolated.yml'
 permissions:
@@ -41,3 +42,4 @@ jobs:
           node supabase/verification/marketplace_scheduled_assignments_isolated.mjs
           node supabase/verification/marketplace_scheduled_commercial_bridge_isolated.mjs
           node supabase/verification/marketplace_scheduled_wallet_integration_isolated.mjs
+          node supabase/verification/marketplace_scheduled_push_isolated.mjs
