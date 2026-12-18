@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getSupabaseClient } from "@/lib/supabase";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { readScheduledAssignmentReadiness } from "@/lib/marketplace-scheduled-readiness.mjs";
 import AdminWhatsAppOpenChooser from "@/features/admin/AdminWhatsAppOpenChooser";
 import { driverWhatsAppLinks } from "@/lib/driver-whatsapp";
 import { getMarketplaceOperationalMap } from "@/lib/marketplace-map";
@@ -125,6 +127,8 @@ export default function MarketplaceCustomerCareWorkspace({
   onOpenJob: (jobId: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const { user, loading: authLoading } = useSupabaseAuth();
+  const schedulingActorId = user?.id ?? null;
   const [clientPhone, setClientPhone] = useState("");
   const [clientName, setClientName] = useState("");
   const [registered, setRegistered] = useState<Customer | null>(null);
@@ -146,16 +150,26 @@ export default function MarketplaceCustomerCareWorkspace({
   const [requestKey, setRequestKey] = useState<string>(() => crypto.randomUUID());
   const [scheduledModeSelected, setScheduledModeSelected] = useState(false);
   const mayConfigureScheduling = import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS === "true"
-    && canManageMarketplace && canViewCustomers;
+    && canManageMarketplace && canViewCustomers && !authLoading && !!schedulingActorId;
   const schedulingReadiness = useQuery({
-    queryKey: ["care-scheduled-assignments-ready", projectId],
-    queryFn: () => rpc<boolean>("admin_marketplace_scheduled_assignments_ready", { p_project_id: projectId }),
+    queryKey: ["care-scheduled-assignments-ready", projectId, schedulingActorId],
+    queryFn: () => readScheduledAssignmentReadiness({
+      actorId: schedulingActorId,
+      getSession: () => getSupabaseClient().auth.getSession(),
+      checkReady: () => rpc<boolean>("admin_marketplace_scheduled_assignments_ready", { p_project_id: projectId }),
+    }),
     enabled: mayConfigureScheduling,
+    placeholderData: undefined,
     retry: false,
-    staleTime: 30_000,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
   });
   const maySchedule = mayConfigureScheduling && schedulingReadiness.data === true && !schedulingReadiness.isError;
   const scheduledMode = maySchedule && scheduledModeSelected;
+  useEffect(() => {
+    setScheduledModeSelected(false);
+  }, [projectId, schedulingActorId]);
   const [careTab, setCareTab] = useState<"requests" | "lite-settings">("requests");
   const [whatsappMode, setWhatsappMode] = useState(false);
   const [whatsappRawMessage, setWhatsappRawMessage] = useState("");
