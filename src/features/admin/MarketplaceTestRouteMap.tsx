@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { getMarketplaceOperationalMapConfig } from "@/lib/marketplace-map";
+import { marketplaceRoutePaint } from "@/lib/marketplace-route-style";
 
 export interface TestPoint {
   lat: number;
@@ -159,7 +160,8 @@ export default function MarketplaceTestRouteMap({
           id: layerId,
           type: "line",
           source: sourceId,
-          paint: { "line-color": "#67e8f9", "line-width": 5, "line-opacity": 0.9 },
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: marketplaceRoutePaint("trip", true),
         });
       const coords = route
         .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon))

@@ -386,8 +386,9 @@ async function operationalStaticMap(
       for (const result of results) {
         if (!result) continue;
 
-        const routeColor = result.segment === "pickup" ? "f97316" : "22d3ee";
-        const routeOverlay = `path-4+${routeColor}-0.85(${encodeURIComponent(result.polyline)})`;
+        // Static fallback uses the same travel/approach colors as the vector map.
+        const routeColor = result.segment === "pickup" ? "28C7FF" : "FFD54A";
+        const routeOverlay = `path-3+${routeColor}-0.95(${encodeURIComponent(result.polyline)})`;
         const candidate = [...routeOverlays, routeOverlay, ...pointOverlays].join(",");
 
         if (candidate.length > 6500) break;

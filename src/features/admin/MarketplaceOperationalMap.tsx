@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { createPortal } from "react-dom";
 import mapboxgl, { type CircleLayerSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
+import { marketplaceRoutePaint } from "@/lib/marketplace-route-style";
 
 if (typeof window !== "undefined") {
   mapboxgl.prewarm();
@@ -679,9 +680,7 @@ function addOperationalLayers(map: mapboxgl.Map) {
         "line-join": "round",
       },
       paint: {
-        "line-color": "#22d3ee",
-        "line-width": 4,
-        "line-opacity": 0.88,
+        ...marketplaceRoutePaint("pickup", false),
         "line-dasharray": [2.2, 1.7],
       },
     });
@@ -698,9 +697,7 @@ function addOperationalLayers(map: mapboxgl.Map) {
         "line-join": "round",
       },
       paint: {
-        "line-color": "#67e8f9",
-        "line-width": 6,
-        "line-opacity": 1,
+        ...marketplaceRoutePaint("pickup", true),
         "line-dasharray": [2.2, 1.6],
       },
     });
@@ -716,11 +713,7 @@ function addOperationalLayers(map: mapboxgl.Map) {
         "line-cap": "round",
         "line-join": "round",
       },
-      paint: {
-        "line-color": "#facc15",
-        "line-width": 5,
-        "line-opacity": 0.88,
-      },
+      paint: marketplaceRoutePaint("trip", false),
     });
   }
 
@@ -734,11 +727,7 @@ function addOperationalLayers(map: mapboxgl.Map) {
         "line-cap": "round",
         "line-join": "round",
       },
-      paint: {
-        "line-color": "#fde047",
-        "line-width": 7,
-        "line-opacity": 1,
-      },
+      paint: marketplaceRoutePaint("trip", true),
     });
   }
 
