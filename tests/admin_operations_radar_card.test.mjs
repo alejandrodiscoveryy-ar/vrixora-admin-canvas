@@ -94,7 +94,7 @@ test('no se pierden controles, rutas ni información de la operación', () => {
   assert.match(s, /text\(job\.destinationText\)/);
   assert.match(s, /job\.customerWhatsappPhone/);
   assert.match(s, /job\.driverDisplayName/);
-  assert.match(s, /formatDate\(job\.scheduledFor\)/);
+  assert.match(s, /formatScheduledCuba\(job\.scheduledFor\)/);
   assert.match(s, /job\.commissionAmountSnapshot != null/);
   assert.match(s, /Abrir detalle/);
   assert.match(s, /Cancelar por solicitud del cliente/);
@@ -216,7 +216,7 @@ test('operaciones: programacion y acciones pasan bajo cliente y conductor; radar
   assert.match(operations, /sm:flex-row sm:items-center sm:justify-between/);
   assert.match(operations, /grid w-full min-w-0 gap-2 sm:w-\[220px\] sm:shrink-0/);
   assert.match(operations, /onClick=\{\(\) => setJobId\(job\.jobId\)\}/);
-  assert.match(operations, /formatDate\(job\.scheduledFor\)/);
+  assert.match(operations, /formatScheduledCuba\(job\.scheduledFor\)/);
   assert.match(operations, /adminFinishMutation\.isPending/);
   assert.match(operations, /deleteTestJob\.isPending/);
 });

@@ -63,6 +63,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MetricCard } from "@/components/admin/MetricCard";
 import { premiumSurface, premiumControlSurface, premiumHeaderSurface, premiumColumnHeaderSurface } from "@/components/admin/density";
 import { cn } from "@/lib/utils";
+import { effectiveHavanaTimeZone } from "@/lib/havana-official-time";
 
 import MarketplaceDriver360Record from "@/features/admin/MarketplaceDriver360Record";
 import DriverVerifiedBadge from "@/features/admin/DriverVerifiedBadge";
@@ -275,6 +276,16 @@ const formatDate = (value: unknown) => {
   }).format(parsed);
 };
 
+
+// Las reservas se acuerdan en hora civil de Cuba, no en la del navegador.
+const formatScheduledCuba = (value: unknown) => {
+  if (!value) return "—";
+  const parsed = new Date(String(value));
+  if (Number.isNaN(parsed.getTime())) return "—";
+  return new Intl.DateTimeFormat("es-CU", {
+    timeZone: effectiveHavanaTimeZone(parsed), dateStyle: "medium", timeStyle: "short",
+  }).format(parsed) + " · Cuba";
+};
 
 // Mensaje administrativo listo para revisar y enviar manualmente por WhatsApp.
 function topupWhatsAppMessage(
@@ -2197,7 +2208,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                                     <div className="flex items-center justify-between gap-3">
                                       <span>Programado</span>
                                       <span className="text-right font-medium text-foreground">
-                                        {formatDate(job.scheduledFor)}
+                                        {formatScheduledCuba(job.scheduledFor)}
                                       </span>
                                     </div>
                                     {job.commissionAmountSnapshot != null ? (
@@ -4486,8 +4497,13 @@ function JobDetail({ detail, projectId, jobId, initialTab = "overview", canShare
   const driverCode = typeof assignment?.driver_user_id === "string" ? assignment.driver_user_id : null;
   const vehicleCode = typeof assignment?.vehicle_id === "string" ? assignment.vehicle_id : null;
   const customerPhone = typeof customer?.whatsapp_phone === "string" ? customer.whatsapp_phone.trim() : "";
-  const displayPrice = Number(financial?.amount ?? job.final_price);
-  const currency = text(financial?.currency ?? job.currency);
+  // financial.amount is the reserved commission, not the customer fare.
+  const displayPrice = Number(job.final_price);
+  const currency = text(job.currency);
+  const commissionAmount = financial?.amount == null ? null : Number(financial.amount);
+  const readableCommission = commissionAmount !== null && Number.isFinite(commissionAmount) && commissionAmount >= 0
+    ? formatOperationPrice(commissionAmount, text(financial?.currency ?? job.currency))
+    : null;
   const readablePrice = Number.isFinite(displayPrice) && displayPrice > 0
     ? formatOperationPrice(displayPrice, currency)
     : "No disponible";
@@ -4619,7 +4635,7 @@ function JobDetail({ detail, projectId, jobId, initialTab = "overview", canShare
                 {sectionTitle("04 / Programación", "Datos de servicio", "Agenda y condiciones básicas de la carrera.")}
                 <div className="flex items-start gap-3 rounded-xl border border-border/50 bg-black/20 p-3.5 admin-graphite-inset">
                   <CalendarDays className="mt-1 h-5 w-5 shrink-0 text-violet-300" />
-                  <div><p className="text-xs text-text-secondary">Hora programada</p><p className="mt-1 text-sm font-semibold text-foreground">{formatDate(serviceRequest.scheduled_for)}</p></div>
+                  <div><p className="text-xs text-text-secondary">Hora programada</p><p className="mt-1 text-sm font-semibold text-foreground">{formatScheduledCuba(serviceRequest.scheduled_for)}</p></div>
                 </div>
               </section>
               <section className={cn("marketplace-360-panel relative min-w-0 rounded-[var(--radius-card)] border p-3 sm:p-4", premiumSurface)}>
@@ -4651,6 +4667,7 @@ function JobDetail({ detail, projectId, jobId, initialTab = "overview", canShare
                 <WalletCards className="mb-3 h-6 w-6 text-cyan-200" />
                 <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200/75">Estado de comisión / reserva</p>
                 <p className="mt-2 text-xl font-bold text-foreground">{financial ? label(text(financial.reservation_status)) : "Sin información financiera"}</p>
+                {readableCommission !== null ? <p className="mt-2 text-sm text-foreground">Comisión: {readableCommission}</p> : null}
                 <p className="mt-3 text-xs text-text-secondary">No equivale a un cargo liquidado si todavía no consta en el sistema.</p>
               </div>
             </div>

@@ -23,3 +23,14 @@ test('preserva eventos, cancelacion y origen de radar',()=>{
  assert.match(file,/incidentResolution/);
  assert.match(file,/formatOperationPrice/);
 });
+
+test('valor de carrera y comisión se muestran por separado; programación en Cuba',()=>{
+ const job=file.slice(file.indexOf("function JobDetail("));
+ assert.match(job,/displayPrice = Number\(job\.final_price\)/);
+ assert.doesNotMatch(job,/displayPrice = Number\(financial/);
+ assert.match(job,/commissionAmount = financial\?\.amount/);
+ assert.match(job,/Comisión: \{readableCommission\}/);
+ assert.match(job,/formatScheduledCuba\(serviceRequest\.scheduled_for\)/);
+ assert.match(file,/formatScheduledCuba\(job\.scheduledFor\)/);
+ assert.match(file,/timeZone: effectiveHavanaTimeZone\(parsed\)/);
+});
