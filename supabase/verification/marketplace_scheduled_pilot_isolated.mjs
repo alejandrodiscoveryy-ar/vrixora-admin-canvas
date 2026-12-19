@@ -74,6 +74,12 @@ try {
  await d.exec('set role authenticated'); await who(other); assert.equal(await ready(),false);
  await d.exec('reset role');
  await q('insert into app_private.marketplace_scheduled_driver_scope values ($1,true)',[p]);
+ await q("insert into public.projects values ($1,'other-project')",[other]);
+ await q('insert into app_private.marketplace_scheduled_assignment_policy values ($1,true)',[other]);
+ await q('insert into app_private.marketplace_scheduled_commercial_policy values ($1,true)',[other]);
+ await q('insert into app_private.marketplace_scheduled_driver_scope values ($1,true)',[other]);
+ await q("insert into public.driver_profiles values ($1,$2,'active',now(),null)",[other,driver]);
+ assert.equal((await q('select app_private.marketplace_scheduled_pilot_driver_live($1,$2) allowed',[other,driver])).rows[0].allowed,false);
  await d.exec('set role authenticated'); await who(other);
  assert.equal(await ready(),true);
  assert.equal(await adminReady(),false);
