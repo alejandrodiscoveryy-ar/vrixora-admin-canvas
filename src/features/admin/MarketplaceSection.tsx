@@ -1,3 +1,4 @@
+import MarketplaceBalanceTransferPanel from "./MarketplaceBalanceTransferPanel";
 import MarketplaceCashRefundPanel, { RefundBalanceSummary, downloadReceipt } from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import MarketplaceRecoverServiceButton from "@/features/admin/MarketplaceRecoverServiceButton";
@@ -2697,6 +2698,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                   </div>
                   <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-text-secondary">
                     {tab === "billeteras" && <MarketplaceCashRefundPanel key={projectId} projectId={projectId} canManage={canManagePayments && canCorrectPayments} /> }
+                    {tab === "billeteras" && <MarketplaceBalanceTransferPanel key={`transfer:${projectId}`} projectId={projectId} canManage={canManagePayments && canManageMarketplace} wallets={wallets.isSuccess && !wallets.isError ? wallets.data : []} onTransferred={() => { void wallets.refetch(); }} />}
                     <span aria-live="polite">{wallets.isSuccess&&!wallets.isError ? filteredWalletRows.length+" de "+walletRows.length+" billeteras" : "Consultando inventario"} · Mayor saldo primero</span>
                     {walletSearch || walletFilter !== "has_available" ? <Button variant="ghost" size="sm" onClick={() => { setWalletSearch(""); setWalletFilter("has_available"); }}>Limpiar filtros</Button> : null}
                   </div>

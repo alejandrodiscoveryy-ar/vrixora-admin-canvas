@@ -70,6 +70,11 @@ try {
  console.log("Actual canonical cancellation fixture passed for driver/customer/Admin");
 
  }
+ if(process.env.MARKETPLACE_WALLET_TRANSFER_ISOLATED==='1') {
+   await db.exec(read('supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql'));
+   await db.exec(read('supabase/verification/marketplace_wallet_account_transfer_isolated.sql'));
+   console.log('verified paid wallet transfer passed in disposable PostgreSQL');
+ }
 }catch(e){
  console.error('Fixture section',section,e.code,e.message,e.where??'');
  process.exitCode=1;
