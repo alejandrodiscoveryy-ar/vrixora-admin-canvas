@@ -1,0 +1,35 @@
+name: TukTuk saldo verificado - concurrencia aislada
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/*_marketplace_verified_wallet_account_transfer.sql'
+      - 'supabase/verification/*wallet_account_transfer*'
+      - 'tests/admin_marketplace_balance_transfer.test.mjs'
+      - '.github/workflows/marketplace-wallet-transfer-concurrency.yml'
+permissions:
+  contents: read
+jobs:
+  wallet-transfer-concurrency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: node --test tests/admin_marketplace_balance_transfer.test.mjs
+      - name: Test concurrent verified transfers against disposable network-isolated PostgreSQL
+        env:
+          TUKTUK_DISPOSABLE_POSTGRES: wallet-transfer-ci-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f "$TUKTUK_DISPOSABLE_POSTGRES" >/dev/null 2>&1 || true' EXIT
+          docker run --detach --name "$TUKTUK_DISPOSABLE_POSTGRES" --network none \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=wallet_fixture postgres:17-alpine
+          for i in $(seq 1 40); do
+            if docker exec "$TUKTUK_DISPOSABLE_POSTGRES" pg_isready -h 127.0.0.1 -U postgres -d wallet_fixture >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$TUKTUK_DISPOSABLE_POSTGRES" pg_isready -h 127.0.0.1 -U postgres -d wallet_fixture
+          node supabase/verification/marketplace_wallet_account_transfer_concurrency.mjs
