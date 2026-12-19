@@ -64,6 +64,27 @@ try {
  await q("insert into public.driver_profiles values ($1,$2,'active',now(),null)",[p,other]);
  await d.exec('set role authenticated'); assert.equal(await adminReady(),true);
  await who(other); assert.equal(await ready(),false); assert.equal(await adminReady(),false);
+ await d.exec('reset role');
+ await d.exec(readFileSync('supabase/migrations/20261219220000_marketplace_scheduled_active_driver_scope.sql','utf8'));
+ await q("insert into public.driver_vehicle_assignments values ($1,$2,'veh',true,true,false)",[p,other]);
+ await d.exec('set role authenticated'); await who(other); assert.equal(await ready(),false);
+ await d.exec('reset role');
+ await q('insert into app_private.marketplace_scheduled_driver_scope values ($1,true)',[p]);
+ await d.exec('set role authenticated'); await who(other);
+ assert.equal(await ready(),true);
+ assert.equal(await adminReady(),false);
+ assert.deepEqual((await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items,[]);
+ await assert.rejects(call(),/SCHEDULED_ASSIGNMENT_NOT_FOUND/);
+ await d.exec('reset role');
+ await q('insert into app_private.marketplace_scheduled_push_policy values ($1,true)',[p]);
+ const pushKind='marketplace_scheduled_assignment_offer';
+ for(const [recipient,want] of [[driver,true],[other,false]]){
+   const n=(await q(`insert into public.notification_outbox(project_id,user_id,kind,dedupe_key,data,next_attempt_at,delivery_status,claim_id)
+     values($1,$2,$3,$3::text||':'||$4::text,jsonb_build_object('scheduled_assignment_id',$4::text),now(),'processing',$5)
+     returning id`,[p,recipient,pushKind,a,ik])).rows[0].id;
+   assert.equal((await q('select public.marketplace_scheduled_push_current($1,$2,$3) allowed',[p,n,ik])).rows[0].allowed,want);
+ }
+ await d.exec('set role authenticated');
  await who(driver); assert.equal(await ready(),true);
  await assert.rejects(call(),/ROUTE_PROOF_REQUIRED/);
  await d.exec('reset role');
