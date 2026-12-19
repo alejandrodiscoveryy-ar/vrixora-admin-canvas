@@ -27,7 +27,7 @@ try {
  await q("insert into public.vehicles values ($1,'veh','tricycle','active',null)",[p]);
  await q("insert into public.driver_vehicle_assignments values ($1,$2,'veh',true,true,false)",[p,driver]);
  await q("insert into public.vehicle_services values ($1,'veh','passenger',true)",[p]);
- await q("insert into app_private.marketplace_scheduled_assignments(id,project_id,customer_id,driver_id,actor_user_id,idempotency_key,vehicle_code,origin_text,origin_lat,origin_lng,destination_text,destination_lat,destination_lng,pickup_at,duration_minutes,price_cup) values ($1,$2,$3,$4,$5,$1,'tricycle','origin',23.1,-82.3,'destination',23.2,-82.4,now()+interval '1 day',30,3500)",[a,p,c,driver,admin]);
+ await q("insert into app_private.marketplace_scheduled_assignments(id,project_id,customer_id,driver_id,actor_user_id,idempotency_key,vehicle_code,origin_text,origin_lat,origin_lng,destination_text,destination_lat,destination_lng,pickup_at,duration_minutes,price_cup) values ($1,$2,$3,$4,$5,$1,'tricycle','origin',23.1,-82.3,'destination',23.2,-82.4,now()+interval '20 minutes',30,3500)",[a,p,c,driver,admin]);
  await d.exec('set role authenticated'); await who(other);
  await assert.rejects(call(),/SCHEDULED_ASSIGNMENT_NOT_FOUND/);
  await who(driver); await assert.rejects(call(),/SCHEDULED_COMMERCIAL_DISABLED/);
@@ -95,17 +95,29 @@ try {
    assert.equal((await q('select public.marketplace_scheduled_push_current($1,$2,$3) allowed',[p,n,ik])).rows[0].allowed,want);
  }
  await d.exec('set role authenticated');
+ await who(admin);
+ const drivers=(await q("select public.admin_list_marketplace_scheduled_drivers($1,'tricycle') items",[p])).rows[0].items;
+ assert.deepEqual(drivers.map(d=>d.id).sort(),[driver,other].sort());
+ const extra=(await q("select public.admin_create_marketplace_scheduled_assignment($1,$2,$3,'Synthetic A',23.1,-82.3,'Synthetic B',23.2,-82.4,'tricycle',now()+interval '3 days',30,3500,'',gen_random_uuid()) item",[p,c,other])).rows[0].item.id;
+ await who(other);
+ assert.deepEqual((await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items.map(x=>x.id),[extra]);
+ await who(driver);
+ const mine=(await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items;
+ assert.deepEqual(mine.map(x=>x.id),[a]);
+ await assert.rejects(q('select public.driver_respond_marketplace_scheduled_assignment($1,true)',[extra]),/SCHEDULED_ASSIGNMENT_NOT_FOUND/);
+ await who(other);
+ assert.equal((await q('select public.driver_respond_marketplace_scheduled_assignment($1,false) result',[extra])).rows[0].result.status,'rejected');
  await who(driver); assert.equal(await ready(),true);
  await assert.rejects(call(),/ROUTE_PROOF_REQUIRED/);
  await d.exec('reset role');
  await q(`insert into app_private.marketplace_scheduled_route_proofs
  (reservation_id,project_id,id,actor_user_id,origin_lat,origin_lng,destination_lat,destination_lng,distance_m,duration_seconds)
- select id,project_id,$1,actor_user_id,origin_lat,origin_lng,destination_lat,destination_lng,5900,1200 from app_private.marketplace_scheduled_assignments`,[proof]);
+ select id,project_id,$1,actor_user_id,origin_lat,origin_lng,destination_lat,destination_lng,5900,1200 from app_private.marketplace_scheduled_assignments where id=$2`,[proof,a]);
  await d.exec('set role authenticated'); await assert.rejects(call(),/CUSTOMER_CONFIRMATION_REQUIRED/);
  await d.exec('reset role');
  await q(`insert into app_private.marketplace_scheduled_customer_confirmations
  (project_id,reservation_id,price_cup,pickup_at,channel,recorded_by)
- select project_id,id,price_cup,pickup_at,'phone',actor_user_id from app_private.marketplace_scheduled_assignments`);
+ select project_id,id,price_cup,pickup_at,'phone',actor_user_id from app_private.marketplace_scheduled_assignments where id=$1`,[a]);
  await adapter(3500,false);
  await d.exec('set role authenticated'); await assert.rejects(call(),/LINK_POSTCONDITION/);
  await d.exec('reset role');
@@ -113,7 +125,7 @@ try {
  await d.exec('set role authenticated'); await assert.rejects(call(),/ADAPTER_POSTCONDITION/);
  await d.exec('reset role');
  assert.equal((await q('select count(*)::int n from public.jobs')).rows[0].n,0);
- assert.equal((await q('select status from app_private.marketplace_scheduled_assignments')).rows[0].status,'pending');
+ assert.equal((await q('select status from app_private.marketplace_scheduled_assignments where id=$1',[a])).rows[0].status,'pending');
  await adapter(3500);
  await d.exec('set role authenticated');
  const before=(await q('select public.driver_list_marketplace_scheduled_assignments() items')).rows[0].items;
@@ -124,12 +136,18 @@ try {
  assert.deepEqual(await call(),{job_id:realj,status:'accepted',repeated:true});
  await assert.rejects(call(other),/REPLAY_MISMATCH/);
  await d.exec('reset role');
+ const reminderKind='marketplace_scheduled_assignment_reminder';
+ const validReminder=(await q("update public.notification_outbox set delivery_status='processing',claim_id=$1 where kind=$2 and user_id=$3 and data->>'scheduled_assignment_id'=$4::text returning id",[ik,reminderKind,driver,a])).rows[0].id;
+ const wrongReminder=(await q(`insert into public.notification_outbox(project_id,user_id,kind,dedupe_key,data,next_attempt_at,delivery_status,claim_id)
+   values($1,$2,$3,$3::text||':'||$4::text,jsonb_build_object('scheduled_assignment_id',$4::text),now(),'processing',$5) returning id`,[p,other,reminderKind,a,ik])).rows[0].id;
+ for(const [notification,want] of [[validReminder,true],[wrongReminder,false]])
+   assert.equal((await q('select public.marketplace_scheduled_push_current($1,$2,$3) allowed',[p,notification,ik])).rows[0].allowed,want);
  assert.equal((await q('select count(*)::int n from public.jobs')).rows[0].n,1);
  await assert.rejects(q("update app_private.marketplace_scheduled_assignments set status='cancelled' where id=$1",[a]),
    /SCHEDULED_USE_LINKED_JOB_CANCELLATION/);
  await q("update app_private.marketplace_scheduled_assignment_policy set enabled=false where project_id=$1",[p]);
  await d.exec('set role authenticated'); assert.equal(await ready(),false); await d.exec('reset role');
  await q("update public.jobs set status='cancelled_by_driver' where id=$1",[realj]);
- assert.equal((await q('select status from app_private.marketplace_scheduled_assignments')).rows[0].status,'cancelled');
+ assert.equal((await q('select status from app_private.marketplace_scheduled_assignments where id=$1',[a])).rows[0].status,'cancelled');
  console.log('Pilot readiness, commercial bridge, kill switch and linked cancellation checks passed (canonical adapter mocked)');
 } finally {await d.close();}
