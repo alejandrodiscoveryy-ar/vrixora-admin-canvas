@@ -39,7 +39,7 @@ export default function MarketplaceBalanceTransferPanel({projectId, canManage, w
  });
  const [open,setOpen]=useState(false), [form,setForm]=useState<Form>(empty), [preview,setPreview]=useState<Preview|null>(null);
  const [stage,setStage]=useState<Stage|null>(null), [review,setReview]=useState(false), [sameOwner,setSameOwner]=useState(false);
- const [notice,setNotice]=useState(""), [folio,setFolio]=useState(""), [uncertain,setUncertain]=useState(false);
+ const [notice,setNotice]=useState(""), [folio,setFolio]=useState(""), [uncertain,setUncertain]=useState(false), [conflict,setConflict]=useState(false);
  const lock=useRef(false);
  const active=canManage && readiness.isSuccess && !readiness.isError && readiness.data===true;
  useEffect(()=>{ if(!active) setOpen(false); },[active]);
@@ -85,17 +85,18 @@ export default function MarketplaceBalanceTransferPanel({projectId, canManage, w
    const msg=(error as {message?:string})?.message||"";
    if(action==="lookup"){setPreview(null);setNotice("No se pudieron verificar estas cuentas. No se movió saldo.");}
    else if(action==="record")setNotice("No pude confirmar el registro. Comprueba la referencia antes de volver a registrarla.");
+   else if(sent && /^WALLET_TRANSFER_(VERIFICATION_CONSUMED|IDEMPOTENCY_CONFLICT)$/.test(msg)){setUncertain(false);setConflict(true);setNotice("Esta referencia ya está vinculada a otro resultado. Concilia por la referencia o el folio. No crees otra operación.");}
    else if(sent && /^WALLET_TRANSFER_(INSUFFICIENT_PAID_FUNDS|VERIFICATION_REQUIRED|DESTINATION_INACTIVE|INVALID_REQUEST|DISABLED|ACCOUNT_NOT_FOUND)$/.test(msg)){setUncertain(false);setReview(false);setNotice("El servidor rechazó el traslado. Comprueba el saldo y que otra persona haya registrado la verificación.");}
    else if(sent){setUncertain(true);setNotice("El resultado no está confirmado. Reintenta esta misma solicitud sin cambiar datos ni abrir otra.");}
    else setNotice("No se pudo conservar la referencia del intento. No se envió el traslado.");
   } finally { lock.current=false;setStage(null); }
  }
  if(!active) return null;
- return <Dialog open={open} onOpenChange={(next)=>{if(!next&&(stage||uncertain))return;setOpen(next);if(!next){setForm(empty);setPreview(null);setNotice("");setFolio("");setReview(false);setSameOwner(false);}}}>
+ return <Dialog open={open} onOpenChange={(next)=>{if(!next&&(stage||uncertain))return;setOpen(next);if(!next){setConflict(false);setForm(empty);setPreview(null);setNotice("");setFolio("");setReview(false);setSameOwner(false);}}}>
  <DialogTrigger asChild><Button type="button" size="sm" variant="outline">Trasladar saldo por cambio de cuenta</Button></DialogTrigger>
  <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
  <DialogHeader><DialogTitle>Trasladar saldo por cambio de cuenta</DialogTitle><DialogDescription>Solo entre cuentas verificadas de la misma persona. No incluye saldo promocional, crédito ni fondos reservados.</DialogDescription></DialogHeader>
- {folio?<p role="status" className="break-all">Traslado confirmado: {cup(amount)}. Folio común: <strong>{folio}</strong></p>:<>
+ {folio?<p role="status" className="break-all">Traslado confirmado: {cup(amount)}. Folio común: <strong>{folio}</strong></p>:conflict?null:<>
  <fieldset disabled={!!stage || uncertain || review} className="space-y-3">
  <div className="grid gap-3 sm:grid-cols-2">
  <Picker label="Cuenta anterior" wallets={wallets} query={form.sourceSearch} selected={form.source} excluded={form.destination} search={(sourceSearch)=>patch({sourceSearch})} choose={(source)=>patch({source})}/>
