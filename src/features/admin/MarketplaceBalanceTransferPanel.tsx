@@ -47,9 +47,9 @@ export default function MarketplaceBalanceTransferPanel({projectId, canManage, w
  const pairValid=!!form.source && !!form.destination && form.source!==form.destination;
  const ref=form.proof.trim().toUpperCase(), reason=form.reason.trim();
  const amount=Number(form.amount.replace(",","."));
- const validAmount=/^\d+(?:[.,]\d{1,2})?$/.test(form.amount) && Number.isFinite(amount) && amount>0 && !!preview && amount<=preview.transferable_paid_cup;
+ const validAmount=/^\d+(?:[.,]\d{1,2})?$/.test(form.amount) && Number.isFinite(amount) && amount>0 && amount<=1_000_000 && !!preview && amount<=preview.transferable_paid_cup;
  const proofValid=refPattern.test(ref);
- const validTransfer=preview?.destination_active && validAmount && proofValid && reason.length>=10 && reason.length<=300;
+ const validTransfer=preview?.destination_active && validAmount && proofValid && reason.length>=8 && reason.length<=300;
  const patch=(next:Partial<Form>)=>{
   setForm((f)=>({...f,...next})); setReview(false); setNotice("");
   if("source" in next || "destination" in next){setPreview(null);setSameOwner(false);}
@@ -85,7 +85,7 @@ export default function MarketplaceBalanceTransferPanel({projectId, canManage, w
    const msg=(error as {message?:string})?.message||"";
    if(action==="lookup"){setPreview(null);setNotice("No se pudieron verificar estas cuentas. No se movió saldo.");}
    else if(action==="record")setNotice("No pude confirmar el registro. Comprueba la referencia antes de volver a registrarla.");
-   else if(sent && /INSUFFICIENT|SAME_ACTOR|APPROVER|VERIFIER|VERIFICATION_NOT_FOUND|INVALID_AMOUNT/.test(msg)){setUncertain(false);setReview(false);setNotice("El servidor rechazó el traslado. Comprueba el saldo y que otra persona haya registrado la verificación.");}
+   else if(sent && /^WALLET_TRANSFER_(INSUFFICIENT_PAID_FUNDS|VERIFICATION_REQUIRED|DESTINATION_INACTIVE|INVALID_REQUEST|DISABLED|ACCOUNT_NOT_FOUND)$/.test(msg)){setUncertain(false);setReview(false);setNotice("El servidor rechazó el traslado. Comprueba el saldo y que otra persona haya registrado la verificación.");}
    else if(sent){setUncertain(true);setNotice("El resultado no está confirmado. Reintenta esta misma solicitud sin cambiar datos ni abrir otra.");}
    else setNotice("No se pudo conservar la referencia del intento. No se envió el traslado.");
   } finally { lock.current=false;setStage(null); }
