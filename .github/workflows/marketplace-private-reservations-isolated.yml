@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql'
+      - 'supabase/verification/marketplace_wallet_account_transfer_isolated.sql'
       - 'src/features/admin/MarketplaceScheduledAssignmentPanel.tsx'
       - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
       - 'src/lib/marketplace-scheduled-assignment.ts'
@@ -50,12 +52,14 @@ jobs:
           cp docs/security/marketplace-scheduled-*-candidate.sql "$fixture/docs/security/"
           cp docs/security/{mi-tuktuk-impulsa-finance-{core,adapter},tuktuk-wallet-{transition-policy,credit-core,credit-adapter}}-candidate.sql "$fixture/docs/security/"
           cp supabase/verification/{impulsa_finance_reservation_baseline,wallet_credit_engine_fixture,marketplace_scheduled_real_job_isolated}.sql "$fixture/supabase/verification/"
+          cp supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql "$fixture/supabase/migrations/"
+          cp supabase/verification/marketplace_wallet_account_transfer_isolated.sql "$fixture/supabase/verification/"
           cd "$fixture"
           printf '%s\n' '{"private":true,"dependencies":{"@electric-sql/pglite":"0.3.15"}}' > package.json
           npm install --ignore-scripts --no-audit --no-fund
           node supabase/verification/marketplace_scheduled_assignments_isolated.mjs
           node supabase/verification/marketplace_scheduled_commercial_bridge_isolated.mjs
-          node supabase/verification/marketplace_scheduled_wallet_integration_isolated.mjs
+          MARKETPLACE_WALLET_TRANSFER_ISOLATED=1 node supabase/verification/marketplace_scheduled_wallet_integration_isolated.mjs
           node supabase/verification/marketplace_scheduled_push_isolated.mjs
           node supabase/verification/marketplace_scheduled_pilot_isolated.mjs
           node supabase/verification/marketplace_scheduled_availability_isolated.mjs
