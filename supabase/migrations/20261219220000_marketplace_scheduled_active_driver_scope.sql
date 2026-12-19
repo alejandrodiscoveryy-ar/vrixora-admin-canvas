@@ -23,15 +23,17 @@ create or replace function app_private.marketplace_scheduled_pilot_driver_live(p
 returns boolean language sql stable security invoker set search_path='' as $fn$
  select app_private.marketplace_scheduled_pilot_live(p_project)
  and exists(select 1 from public.projects p where p.id=p_project and p.slug='tuktuk-control')
+ and exists(select 1 from public.driver_profiles d where d.project_id=p_project and d.user_id=p_actor
+   and d.status='active' and d.activated_at is not null and d.suspended_at is null)
  and (app_private.marketplace_scheduled_pilot_member(p_project,p_actor,'driver')
    or exists(select 1 from app_private.marketplace_scheduled_driver_scope s
-             where s.project_id=p_project and s.all_eligible))
+             where s.project_id=p_project and s.all_eligible)
  and exists(
    select 1 from public.driver_vehicle_assignments a
    join public.vehicles v on v.project_id=a.project_id and v.id=a.vehicle_id
    where a.project_id=p_project and a.driver_user_id=p_actor and a.is_active
      and app_private.marketplace_scheduled_driver_eligible(p_project,p_actor,v.category_code)
- )
+ ))
 $fn$;
 
 create or replace function public.driver_marketplace_scheduled_assignments_ready()

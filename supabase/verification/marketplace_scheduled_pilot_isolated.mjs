@@ -67,6 +67,10 @@ try {
  await d.exec('reset role');
  await d.exec(readFileSync('supabase/migrations/20261219220000_marketplace_scheduled_active_driver_scope.sql','utf8'));
  await q("insert into public.driver_vehicle_assignments values ($1,$2,'veh',true,true,false)",[p,other]);
+ await q("update public.driver_vehicle_assignments set is_active=false where project_id=$1 and driver_user_id=$2",[p,driver]);
+ await d.exec('set role authenticated'); await who(driver); assert.equal(await ready(),true);
+ await d.exec('reset role');
+ await q("update public.driver_vehicle_assignments set is_active=true where project_id=$1 and driver_user_id=$2",[p,driver]);
  await d.exec('set role authenticated'); await who(other); assert.equal(await ready(),false);
  await d.exec('reset role');
  await q('insert into app_private.marketplace_scheduled_driver_scope values ($1,true)',[p]);
