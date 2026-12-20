@@ -18,8 +18,9 @@ create index driver_notice_preview_age_idx on app_private.driver_notice_previews
 
 create function app_private.driver_notice_candidates(pid uuid, mode text, value text)
 returns table(user_id uuid, name text) language sql stable set search_path='' as $$
-  select d.user_id, coalesce(nullif(btrim(d.display_name),''),'Conductor')
+  select d.user_id, coalesce(nullif(btrim(pr.display_name),''),'Conductor')
   from public.driver_profiles d
+  join public.profiles pr on pr.id=d.user_id
   where d.project_id=pid and d.suspended_at is null and d.status <> 'suspended'
     and exists(select 1 from public.projects p where p.id=pid and p.slug='tuktuk-control')
     and case mode
@@ -47,8 +48,9 @@ begin
     raise exception 'DRIVER_NOTICE_PROJECT_UNAVAILABLE' using errcode='42501';
   end if;
   return jsonb_build_object(
-    'drivers', (select coalesce(jsonb_agg(jsonb_build_object('id',user_id,'name',coalesce(nullif(btrim(display_name),''),'Conductor')) order by display_name,user_id),'[]')
-      from public.driver_profiles where project_id=target_project_id and suspended_at is null and status<>'suspended'),
+    'drivers', (select coalesce(jsonb_agg(jsonb_build_object('id',d.user_id,'name',coalesce(nullif(btrim(pr.display_name),''),'Conductor')) order by pr.display_name,d.user_id),'[]')
+      from public.driver_profiles d join public.profiles pr on pr.id=d.user_id
+      where d.project_id=target_project_id and d.suspended_at is null and d.status<>'suspended'),
     'modalities', (select coalesce(jsonb_agg(jsonb_build_object('id',code,'name',name) order by sort_order,name,code),'[]')
       from public.vehicle_categories where project_id=target_project_id and active));
 end;

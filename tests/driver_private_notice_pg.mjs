@@ -5,7 +5,8 @@ const db=new PGlite(); await db.exec(`
 CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE SCHEMA app_private;
 CREATE TABLE projects(id uuid primary key,slug text);
-CREATE TABLE driver_profiles(project_id uuid,user_id uuid,display_name text,status text,suspended_at timestamptz);
+CREATE TABLE profiles(id uuid primary key,display_name text);
+CREATE TABLE driver_profiles(project_id uuid,user_id uuid,status text,suspended_at timestamptz);
 CREATE TABLE vehicles(project_id uuid,id text,category_code text);
 CREATE TABLE driver_vehicle_assignments(project_id uuid,vehicle_id text,driver_user_id uuid,is_active bool);
 CREATE TABLE vehicle_categories(project_id uuid,code text,name text,active bool,sort_order int);
@@ -21,7 +22,8 @@ await db.exec(readFileSync(new URL('../supabase/migrations/20261220193000_tuktuk
 const p='00000000-0000-0000-0000-000000000100', q='00000000-0000-0000-0000-000000000200';
 const a='00000000-0000-0000-0000-000000000001',b='00000000-0000-0000-0000-000000000002',s='00000000-0000-0000-0000-000000000003';
 await db.exec(`insert into projects values ('${p}','tuktuk-control'),('${q}','other');
-insert into driver_profiles values ('${p}','${a}','a','active',null),('${p}','${b}','b','incomplete',null),('${p}','${s}','s','suspended',now()),('${q}','${a}','x','active',null);
+insert into profiles values ('${a}','a'),('${b}','b'),('${s}','s');
+insert into driver_profiles values ('${p}','${a}','active',null),('${p}','${b}','incomplete',null),('${p}','${s}','suspended',now()),('${q}','${a}','active',null);
 insert into vehicles values ('${p}','old','moto'),('${p}','v','moto'),('${p}','v2','moto');
 insert into vehicle_categories values ('${p}','moto','Moto',true,0);
 insert into driver_vehicle_assignments values ('${p}','v','${a}',true),('${p}','v2','${a}',true),('${p}','old','${b}',false);`);
@@ -30,6 +32,8 @@ const send=async (pid,id)=>(await db.query('select admin_send_driver_notice($1,$
 await assert.rejects(preview(p,'category','verified'),/DENIED/);
 await db.query("select set_config('test.actor',$1,false)",[a]);
 await assert.rejects(preview(q,'individual',a),/PROJECT_UNAVAILABLE/);
+const options=(await db.query('select admin_driver_notice_options($1) v',[p])).rows[0].v;
+assert.deepEqual(options.drivers.map(x=>x.id),[a,b]);
 await assert.rejects(preview(p,'all','all'),/INVALID/);
 await assert.rejects(preview(p,'individual',s),/NO_RECIPIENTS/);
 assert.deepEqual((await preview(p,'category','unverified')).recipients.map(x=>x.id),[b]);
