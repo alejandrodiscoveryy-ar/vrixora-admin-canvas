@@ -4,14 +4,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const source = readFileSync(new URL("../supabase/functions/send-push-notifications/index.ts", import.meta.url), "utf8");
-const rules = source.slice(source.indexOf("const SCHEDULED_ASSIGNMENT_PUSH_ENABLED"), source.indexOf("const AUTH_HEADER"));
+const core = readFileSync(new URL("../supabase/functions/send-push-notifications/core.ts", import.meta.url), "utf8");
+const privateKindDeclaration = core.split("\n").find((line) => line.startsWith("export const DRIVER_PRIVATE_NOTICE_KIND = "));
+const rules = privateKindDeclaration.slice("export ".length) + "\n" + source.slice(source.indexOf("const DRIVER_PRIVATE_NOTICE_MODE"), source.indexOf("const AUTH_HEADER"));
 const validationStart = source.indexOf("      if (SCHEDULED_ASSIGNMENT_KINDS.includes(row.kind))");
 const guard = source.slice(validationStart, source.indexOf("      const gpsRecovery", validationStart));
 const row = {kind: "marketplace_scheduled_assignment_reminder", project_id: "project", claim_id: "lease", id: 42};
 
 test("only explicit edge opt-in adds private kinds to both claim and pending count", () => {
   for (const value of [undefined, "", "false", "TRUE", "0", "true"]) {
-    const kinds = runInNewContext(rules + "; ALLOWED_KINDS", {Deno: {env: {get: () => value}}});
+    const kinds = runInNewContext(rules + "; ALLOWED_KINDS", {Deno: {env: {get: (name) => name === "TUKTUK_SCHEDULED_ASSIGNMENT_PUSH_ENABLED" ? value : undefined}}});
     assert.equal(kinds.includes(row.kind), value === "true");
     assert.equal(kinds.includes("marketplace_scheduled_assignment_offer"), value === "true");
     assert.ok(kinds.includes("marketplace_job_available"));
@@ -30,7 +32,7 @@ test("worker guard blocks recipient lookup and fake FCM before permission", asyn
   ]) {
     const calls = [];
     const ctx = {
-      Deno: {env: {get: () => enabled ? "true" : undefined}},
+      Deno: {env: {get: (name) => enabled && name === "TUKTUK_SCHEDULED_ASSIGNMENT_PUSH_ENABLED" ? "true" : undefined}},
       row, admin: {rpc: async (name, args) => {
         calls.push("rpc");
         assert.equal(name, "marketplace_scheduled_push_current");

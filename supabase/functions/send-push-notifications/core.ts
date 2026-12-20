@@ -8,6 +8,20 @@ export const MAX_CONCURRENCY = 20;
 export const DEFAULT_TIME_BUDGET_MS = 45_000;
 export const MAX_TIME_BUDGET_MS = 50_000;
 export const MAX_ATTEMPTS = 5;
+export const DRIVER_PRIVATE_NOTICE_KIND = "tuktuk_driver_private_notice";
+
+export function driverPrivateNoticeAllowed(
+  mode: string | undefined, pilotProject: string | undefined, pilotUser: string | undefined,
+  project: string, user: string, releaseMode: unknown,
+): boolean {
+  if (mode === "rollout") return releaseMode === "rollout";
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  return mode === "pilot" && releaseMode === "pilot" &&
+    !!pilotProject && !!pilotUser && uuid.test(pilotProject) && uuid.test(pilotUser) &&
+    project === pilotProject && user === pilotUser;
+}
+export const TUKTUK_CONDUCTOR_ANDROID_PACKAGE = "com.alejandrocruz.tuktukcontrol";
+
 const ADMIN_WEB_PUSH_KINDS = new Set([
   "admin_marketplace_new_job", "admin_marketplace_new_driver", "admin_marketplace_pending_job", "admin_marketplace_pickup", "admin_marketplace_cancellation", "admin_system_health",
 ]);
@@ -101,6 +115,10 @@ export function buildFcmMessage(
   notificationKind: string,
   jobChannelVersion: number = 1,
 ): Record<string, unknown> {
+  const driverPrivate = notificationKind === DRIVER_PRIVATE_NOTICE_KIND;
+  if (driverPrivate && platform !== "android") {
+    throw new Error("Private driver notices require TukTuk Conductor Android");
+  }
   const message: Record<string, unknown> = { token, data };
   const gpsRecovery = notificationKind === "marketplace_gps_recovery";
   if (platform === "web") {
@@ -126,6 +144,7 @@ export function buildFcmMessage(
     message.notification = { title, body };
     message.android = {
       priority: "high",
+      ...(driverPrivate ? { restricted_package_name: TUKTUK_CONDUCTOR_ANDROID_PACKAGE } : {}),
       ...(gpsRecovery ? { ttl: "300s", collapse_key: "tuktuk_gps_recovery" } : {}),
       notification: {
         channel_id: notificationKind === "marketplace_job_available"

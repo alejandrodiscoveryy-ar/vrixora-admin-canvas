@@ -19,6 +19,7 @@ import { premiumColumnHeaderSurface, premiumControlSurface } from "@/components/
 import PremiumSettingsSnapshot, { type PremiumSettingsMetric } from "./PremiumSettingsSnapshot";
 
 import AppReleaseSettingsCard from "./AppReleaseSettingsCard";
+import DriverPrivateNoticeCard from "./DriverPrivateNoticeCard";
 import RuntimeConfigCard from "./RuntimeConfigCard";
 import { PageAlert } from "@/components/admin/PageAlert";
 import { Badge } from "@/components/ui/badge";
@@ -1214,6 +1215,7 @@ export default function ConfiguracionSection({ projectId }: { projectId: string 
       {visibleSection === "application" ? (
         <div className="space-y-3">
           <AppReleaseSettingsCard projectId={projectId} canManage={canManage} hasUnsavedProjectChanges={projectDirty} />
+          {isMarketplaceReferralProgram && canManage && <DriverPrivateNoticeCard key={projectId} projectId={projectId} />}
           {isMarketplaceReferralProgram && canManage && <RuntimeConfigCard key={projectId} projectId={projectId} />}
           <button type="button" aria-expanded={showExtraAppSettings}
             aria-controls="app-extra-settings"
