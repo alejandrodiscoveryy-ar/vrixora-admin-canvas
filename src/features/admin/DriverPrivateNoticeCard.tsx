@@ -43,7 +43,7 @@ export default function DriverPrivateNoticeCard({ projectId }: { projectId: stri
   const [queued, setQueued] = useState<number>();
   const query = useQuery({
     queryKey: ["driver-notice-options", projectId],
-    queryFn: () => rpc<{ drivers: Option[]; modalities: Option[] }>(
+    queryFn: () => rpc<{ drivers: Option[]; modalities: Option[]; releaseMode: 'off' | 'pilot' | 'rollout' }>(
       "admin_driver_notice_options", { target_project_id: projectId },
     ),
     retry: false,
@@ -94,8 +94,11 @@ export default function DriverPrivateNoticeCard({ projectId }: { projectId: stri
           </p>
           {query.isError && <Button type="button" variant="outline" onClick={() => void query.refetch()}>Reintentar</Button>}
         </div>
+      ) : query.data.releaseMode === "off" ? (
+        <p className="text-sm text-text-secondary">Los envíos están desactivados.</p>
       ) : (
         <div className="space-y-3">
+          {query.data.releaseMode === "pilot" && <p className="text-sm text-text-secondary">Prueba limitada a la cuenta autorizada.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="driver-notice-mode">Tipo de destinatario</Label>
@@ -106,8 +109,10 @@ export default function DriverPrivateNoticeCard({ projectId }: { projectId: stri
                   resetReview();
                 }}>
                 <option value="individual">Un conductor</option>
-                <option value="category">Categoría de verificación</option>
-                <option value="modality">Modalidad de vehículo</option>
+                {query.data.releaseMode === "rollout" && <>
+                  <option value="category">Categoría de verificación</option>
+                  <option value="modality">Modalidad de vehículo</option>
+                </>}
               </select>
             </div>
             <div className="space-y-1.5">

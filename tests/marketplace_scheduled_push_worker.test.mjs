@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 const source = readFileSync(new URL("../supabase/functions/send-push-notifications/index.ts", import.meta.url), "utf8");
 const core = readFileSync(new URL("../supabase/functions/send-push-notifications/core.ts", import.meta.url), "utf8");
 const privateKindDeclaration = core.split("\n").find((line) => line.startsWith("export const DRIVER_PRIVATE_NOTICE_KIND = "));
-const rules = privateKindDeclaration.slice("export ".length) + "\n" + source.slice(source.indexOf("const SCHEDULED_ASSIGNMENT_PUSH_ENABLED"), source.indexOf("const AUTH_HEADER"));
+const rules = privateKindDeclaration.slice("export ".length) + "\n" + source.slice(source.indexOf("const DRIVER_PRIVATE_NOTICE_MODE"), source.indexOf("const AUTH_HEADER"));
 const validationStart = source.indexOf("      if (SCHEDULED_ASSIGNMENT_KINDS.includes(row.kind))");
 const guard = source.slice(validationStart, source.indexOf("      const gpsRecovery", validationStart));
 const row = {kind: "marketplace_scheduled_assignment_reminder", project_id: "project", claim_id: "lease", id: 42};

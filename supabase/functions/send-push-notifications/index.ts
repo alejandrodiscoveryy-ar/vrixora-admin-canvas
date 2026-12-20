@@ -5,6 +5,7 @@ import {
   classifyFcmFailure,
   constantTimeSecretEquals,
   DRIVER_PRIVATE_NOTICE_KIND,
+  driverPrivateNoticeAllowed,
   mapWithConcurrency,
   MAX_ATTEMPTS,
   parseWorkerOptions,
@@ -31,6 +32,7 @@ type PushContent = Pick<OutboxRow, "id" | "kind" | "notification_date" | "title"
 const PROJECT_ID = "dfb41cea-a812-46f2-b511-7a60bd3d78af";
 // Separate from the per-project database policy: no scheduled rows are
 // claimed or counted until this worker is explicitly opted in.
+const DRIVER_PRIVATE_NOTICE_MODE = Deno.env.get("TUKTUK_DRIVER_PRIVATE_NOTICE_MODE");
 const SCHEDULED_ASSIGNMENT_PUSH_ENABLED =
   Deno.env.get("TUKTUK_SCHEDULED_ASSIGNMENT_PUSH_ENABLED") === "true";
 const SCHEDULED_ASSIGNMENT_KINDS = [
@@ -40,7 +42,7 @@ const SCHEDULED_ASSIGNMENT_KINDS = [
 const ALLOWED_KINDS = [
   ...(SCHEDULED_ASSIGNMENT_PUSH_ENABLED ? SCHEDULED_ASSIGNMENT_KINDS : []),
   // Old workers do not claim this kind; opt in only after package-bound validation.
-  ...(Deno.env.get("TUKTUK_DRIVER_PRIVATE_NOTICE_PUSH_ENABLED") === "true"
+  ...((DRIVER_PRIVATE_NOTICE_MODE === "pilot" || DRIVER_PRIVATE_NOTICE_MODE === "rollout")
     ? [DRIVER_PRIVATE_NOTICE_KIND] : []),
   "daily_exchange_rate",
   "exchange_rate_update",
@@ -314,6 +316,15 @@ export default {
           await finishRow(admin, row, "skipped", "Health alert recipient no longer authorized");
           return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
         }
+      }
+      if (row.kind === DRIVER_PRIVATE_NOTICE_KIND && !driverPrivateNoticeAllowed(
+        DRIVER_PRIVATE_NOTICE_MODE,
+        Deno.env.get("TUKTUK_DRIVER_PRIVATE_NOTICE_PILOT_PROJECT"),
+        Deno.env.get("TUKTUK_DRIVER_PRIVATE_NOTICE_PILOT_USER"),
+        row.project_id, row.user_id, row.data?.release_mode,
+      )) {
+        await finishRow(admin, row, "skipped", "Private driver notice outside release scope");
+        return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
       }
       const targetPlatform = row.kind === DRIVER_PRIVATE_NOTICE_KIND ? "android" : row.kind === "admin_system_health" ? "web" : typeof row.data?.target_platform === "string" ? row.data.target_platform : null;
       const requestedAudience = typeof row.data?.target_audience === "string" ? row.data.target_audience : null;
