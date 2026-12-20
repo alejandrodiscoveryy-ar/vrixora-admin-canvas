@@ -7,6 +7,7 @@ on:
       - 'src/features/admin/ConfiguracionSection.tsx'
       - 'supabase/migrations/20261220193000_tuktuk_private_driver_notices.sql'
       - 'tests/driver_private_notice*.mjs'
+      - 'supabase/functions/send-push-notifications/**'
       - '.github/workflows/tuktuk-driver-private-notices.yml'
 permissions:
   contents: read
@@ -16,7 +17,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-      - run: node --test tests/driver_private_notice.test.mjs
+      - run: node --test tests/driver_private_notice.test.mjs tests/driver_private_notice_routing.test.mjs
       - name: Probar migración en PostgreSQL aislado
         run: |
           npm install --prefix "${RUNNER_TEMP}/driver-notice-pg" --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.6.3

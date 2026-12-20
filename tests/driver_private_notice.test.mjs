@@ -19,7 +19,7 @@ test("uses actual verification and active assigned modalities, with no all-fleet
   assert.doesNotMatch(sql, /when 'all'/);
 });
 test("queues only an account-scoped announcement and makes retry idempotent", () => {
-  assert.match(sql, /target_project_id,recipient,'app_announcement'/);
+  assert.match(sql, /target_project_id,recipient,'tuktuk_driver_private_notice'/);
   assert.match(sql, /'target_audience','client'/);
   assert.match(sql, /if draft\.sent_at is not null then/);
   assert.doesNotMatch(sql, /marketplace_job_available|net\.http_post/);

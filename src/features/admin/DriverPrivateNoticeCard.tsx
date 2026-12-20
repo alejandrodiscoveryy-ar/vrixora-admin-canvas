@@ -85,7 +85,7 @@ export default function DriverPrivateNoticeCard({ projectId }: { projectId: stri
 
   return (
     <SectionCard title="Avisos privados para conductores"
-      description="Envía a una cuenta, una categoría de verificación o una modalidad. Revisa la lista antes de confirmar."
+      description="Envía a una cuenta, una categoría de verificación o una modalidad en Android. Revisa la lista antes de confirmar."
       appearance="premium" density="compact">
       {!query.data ? (
         <div className="space-y-2">

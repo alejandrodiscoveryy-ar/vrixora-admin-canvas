@@ -4,6 +4,7 @@ import {
   buildFcmMessage,
   classifyFcmFailure,
   constantTimeSecretEquals,
+  DRIVER_PRIVATE_NOTICE_KIND,
   mapWithConcurrency,
   MAX_ATTEMPTS,
   parseWorkerOptions,
@@ -38,6 +39,9 @@ const SCHEDULED_ASSIGNMENT_KINDS = [
 ];
 const ALLOWED_KINDS = [
   ...(SCHEDULED_ASSIGNMENT_PUSH_ENABLED ? SCHEDULED_ASSIGNMENT_KINDS : []),
+  // Old workers do not claim this kind; opt in only after package-bound validation.
+  ...(Deno.env.get("TUKTUK_DRIVER_PRIVATE_NOTICE_PUSH_ENABLED") === "true"
+    ? [DRIVER_PRIVATE_NOTICE_KIND] : []),
   "daily_exchange_rate",
   "exchange_rate_update",
   "app_announcement",
@@ -311,9 +315,9 @@ export default {
           return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
         }
       }
-      const targetPlatform = row.kind === "admin_system_health" ? "web" : typeof row.data?.target_platform === "string" ? row.data.target_platform : null;
+      const targetPlatform = row.kind === DRIVER_PRIVATE_NOTICE_KIND ? "android" : row.kind === "admin_system_health" ? "web" : typeof row.data?.target_platform === "string" ? row.data.target_platform : null;
       const requestedAudience = typeof row.data?.target_audience === "string" ? row.data.target_audience : null;
-      const targetAudience = gpsRecovery ? "client" : row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
+      const targetAudience = (gpsRecovery || row.kind === DRIVER_PRIVATE_NOTICE_KIND) ? "client" : row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
         ? requestedAudience
         : row.kind === "new_subscription"
           ? "admin"

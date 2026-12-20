@@ -45,7 +45,7 @@ const changed=await preview(p,'modality','moto');
 assert.deepEqual(changed.recipients.map(x=>x.id),[b]);
 assert.deepEqual(await send(p,changed.id),{queued_users:1,already_queued:false});
 assert.deepEqual(await send(p,changed.id),{queued_users:1,already_queued:true});
-assert.deepEqual((await db.query('select user_id,kind from notification_outbox')).rows,[{user_id:b,kind:'app_announcement'}]);
+assert.deepEqual((await db.query('select user_id,kind from notification_outbox')).rows,[{user_id:b,kind:'tuktuk_driver_private_notice'}]);
 assert.equal((await db.query('select count(*)::int n from audit_events')).rows[0].n,1);
 console.log('PostgreSQL runtime: project/actor isolation, no fleet, identity, dedupe, exact same-count audience drift, outbox/audit.');
 await db.close();

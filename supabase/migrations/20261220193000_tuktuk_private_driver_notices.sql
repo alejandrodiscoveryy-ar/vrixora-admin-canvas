@@ -105,8 +105,8 @@ begin
     from (select user_id from app_private.driver_notice_candidates(target_project_id,draft.target_mode,draft.target_value) order by user_id limit 1001) c
   )
   insert into public.notification_outbox(project_id,user_id,kind,notification_date,dedupe_key,title,body,data)
-  select target_project_id,recipient,'app_announcement',current_date,'driver-notice:'||draft.id,draft.title,draft.body,
-    jsonb_build_object('event_type','driver_private_notice','target_audience','client','announcement_id',draft.id)
+  select target_project_id,recipient,'tuktuk_driver_private_notice',current_date,'driver-notice:'||draft.id,draft.title,draft.body,
+    jsonb_build_object('event_type','driver_private_notice','target_audience','client','target_platform','android','announcement_id',draft.id)
   from audience cross join lateral unnest(audience.ids) as r(recipient) where audience.ids=draft.recipient_ids;
   get diagnostics queued=row_count;
   if queued<>cardinality(draft.recipient_ids) then
