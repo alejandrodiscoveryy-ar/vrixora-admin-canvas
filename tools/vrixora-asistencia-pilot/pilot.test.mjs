@@ -94,3 +94,23 @@ test('acceptance ends in inert readiness marker and cannot replay or publish',as
   assert.equal(typeof f.api.send,'undefined');
   assert.equal(typeof f.api.rpc,'undefined');
 });
+
+test('ask only for the missing stop and do not quote a nearby landmark before confirmation',async ()=>{
+  const f=fixture();
+  const intake=await f.api.intake({...message,raw:'Origen: Punto A\nServicio: triciclo'});
+  assert.equal(intake.origin,'Punto A');
+  assert.deepEqual(intake.missing,['destination']);
+  assert.equal(f.calls.length,0);
+  await f.api.lookupCustomer();
+
+  // Synthetic operator proposes a nearby landmark, not an exact address.
+  const destination={label:'Referencia cercana B (confirmada)',point:{lat:23.19,lon:-82.39}};
+  await assert.rejects(f.api.prepare({...route,destination,confirmed:false}),/CONFIRM_ROUTE_AND_CUSTOMER/);
+  assert.deepEqual(f.calls.map(x=>x[0]),['lookup']);
+
+  const q=await f.api.prepare({...route,destination,confirmed:true});
+  assert.equal(q.priceCup,357);
+  assert.deepEqual(f.calls.find(x=>x[0]==='verify')?.[1],{
+    origin:route.origin.point,destination:destination.point,service:'passenger',vehicle:'tricycle',cargoWeightKg:null});
+  assert.equal(f.calls.at(-1)[1].destination,destination.label);
+});
