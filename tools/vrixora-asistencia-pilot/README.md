@@ -16,3 +16,13 @@ node --test tools/vrixora-asistencia-pilot/pilot.test.mjs
 | Fin de la prueba | `readyForExistingPublish` es un resultado inerte para el operador autorizado; no confirma publicación ni genera cola. La acción original de Asistencia queda por separado y vuelve a verificar sus propios requisitos. Sin llamadas al radar, asignación ni alertas. |
 
 Antes de pasar a staging: puertos ligados al operador y proyecto de prueba, servicio de rutas/tarifas configurado en el servidor, chat de test, evidencia comprobable y permiso explícito para cada tipo de escritura. La prueba usa un flujo en memoria; en staging la única fuente de verdad sería la cotización persistida por Asistencia. No exponer RPC genéricas ni puertos de publicación.
+
+## Prueba directa de la entrada de Asistencia
+
+```powershell
+node --test tools/vrixora-asistencia-pilot/existing-intake.test.mjs
+```
+
+La prueba usa un sobre ficticio de WhatsApp comercial y ejecuta los cuerpos exactos de los dos callbacks de Admin (`extractWhatsAppMessage` y `recoverWhatsAppQuote`) en un arnés de estado, junto con el parser real. No monta React, no toca Admin en producción ni envía mensajes. El sobre y la deduplicación solo existen en la prueba. La recuperación exige selección manual de la cotización y comprobación de su identificador, clave y teléfono; no supone un enlace automático entre el ID del mensaje y la cotización.
+
+El paso manual comprobable, cuando se disponga de un entorno aislado, es abrir el chat autorizado en WhatsApp, copiar el mensaje a «Mensaje recibido» en Atención al cliente y usar «Detectar datos». Para retomar, seleccionar la cotización guardada correspondiente; no volver a pegar el mensaje inicial sobre una cotización en curso. Sin webhook, credenciales de WhatsApp Cloud ni publicación en este piloto.
