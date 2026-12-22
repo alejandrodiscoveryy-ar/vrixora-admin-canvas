@@ -2,6 +2,7 @@
 create schema auth;
 create role anon;
 create role authenticated;
+create role service_role;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.test_actor',true),'')::uuid $$;
 create table public.jobs(id uuid primary key,project_id uuid not null,service_request_id uuid not null);
 create table public.service_requests(id uuid primary key,project_id uuid not null,notes text,details jsonb);
@@ -49,3 +50,22 @@ select pg_temp.assert_true((select t->>'customer_notes' from public.list_my_mark
 select pg_temp.assert_true((select t->>'stop_count' from public.list_my_marketplace_available_jobs_with_details('v1') t) is null,'malformed optional details ignored');
 select pg_temp.assert_true(not has_function_privilege('anon','public.list_my_marketplace_available_jobs_with_details(text,integer,timestamptz,uuid)','execute'),'no anonymous execute');
 select pg_temp.assert_true(not has_function_privilege('anon','public.list_my_marketplace_jobs_with_details(text,integer,timestamptz,uuid)','execute'),'no anonymous assigned execute');
+
+
+-- Verify the new migration against the original fixture and scope.
+\ir ../migrations/20261222194439_marketplace_driver_route_waypoints.sql
+update public.service_requests set details = details || '{"stop_count":2,"route_waypoints":[{"lat":23.12,"lon":-82.35,"label":"Parque A"},{"lat":23.14,"lon":-82.38,"label":"Hospital B"}]}'::jsonb where id='00000000-0000-0000-0000-000000000002';
+select set_config('app.test_actor','00000000-0000-0000-0000-000000000006',false);
+do $$ declare x jsonb; begin
+ select t into strict x from public.list_my_marketplace_available_jobs_with_details('v1') t;
+ perform pg_temp.assert_true(not (x?'route_waypoints') and x->>'customer_notes' not like '%Parque A%','unassigned offer has count, not stop locations');
+ select t into strict x from public.list_my_marketplace_jobs_with_details('active') t;
+ perform pg_temp.assert_true(x->>'customer_notes' like '%Parada 1: Parque A%Parada 2: Hospital B%','assigned driver receives ordered stop notes');
+ perform pg_temp.assert_true(x#>>'{route_waypoints,1,label}'='Hospital B','assigned driver receives structured second stop');
+end $$;
+select set_config('app.test_actor','00000000-0000-0000-0000-000000000007',false);
+select pg_temp.assert_true((select count(*) from public.list_my_marketplace_jobs_with_details('active'))=0,'other driver cannot read itinerary');
+select pg_temp.assert_true(not has_function_privilege('anon','public.list_my_marketplace_jobs_with_details(text,integer,timestamptz,uuid)','execute'),'new migration preserves denial to anon');
+
+select pg_temp.assert_true(public.marketplace_route_waypoints_ready(),'new readiness marker exists');
+select pg_temp.assert_true(has_function_privilege('service_role','public.marketplace_route_waypoints_ready()','execute') and not has_function_privilege('anon','public.marketplace_route_waypoints_ready()','execute') and not has_function_privilege('authenticated','public.marketplace_route_waypoints_ready()','execute'),'readiness marker service only');

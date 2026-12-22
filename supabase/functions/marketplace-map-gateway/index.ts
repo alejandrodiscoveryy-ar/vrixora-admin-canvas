@@ -13,6 +13,35 @@ const reply = (data: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 type Point = { lat: number; lon: number };
+type RouteWaypoint = Point & { label: string };
+const MAX_WAYPOINTS = 20;
+
+// Stop labels are optional for legacy clients, but coordinates must always be
+// finite numeric values and the order must stay exactly as selected.
+export function routeWaypoints(value: unknown): RouteWaypoint[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_WAYPOINTS) {
+    throw Error("ROUTE_WAYPOINTS_INVALID");
+  }
+  return value.map((item) => {
+    if (!item || typeof item.lat !== "number" || typeof item.lon !== "number" ||
+        typeof item.label !== "string") throw Error("ROUTE_WAYPOINT_INVALID");
+    const label = item.label.trim();
+    if (!label || label.length > 240 || /[\r\n\u0000-\u001f]/.test(label)) {
+      throw Error("ROUTE_WAYPOINT_INVALID");
+    }
+    return { ...point(item), label };
+  });
+}
+function sameWaypoints(a: RouteWaypoint[], b: RouteWaypoint[]) {
+  return a.length === b.length && a.every((p, i) =>
+    p.lat === b[i].lat && p.lon === b[i].lon && p.label === b[i].label
+  );
+}
+function requireWaypointCount(count: unknown, stops: RouteWaypoint[]) {
+  if (count !== stops.length) throw Error("ROUTE_WAYPOINT_COUNT_MISMATCH");
+}
+
 const bytes = new TextEncoder();
 export function point(value: any): Point {
   const lat = Number(value?.lat), lon = Number(value?.lon);
@@ -52,9 +81,12 @@ async function provider(path: string, params: URLSearchParams, token: string) {
   if (!response.ok) throw Error(`MAPBOX_UPSTREAM_${response.status}`);
   return response.json();
 }
-async function directions(origin: Point, destination: Point, token: string) {
-  const path =
-    `directions/v5/mapbox/driving/${origin.lon},${origin.lat};${destination.lon},${destination.lat}`;
+export async function directions(
+  origin: Point, destination: Point, token: string, stops: RouteWaypoint[] = [],
+) {
+  const coordinates = [origin, ...stops, destination]
+    .map((p) => `${p.lon},${p.lat}`).join(";");
+  const path = `directions/v5/mapbox/driving/${coordinates}`;
   const result = await provider(
     path,
     new URLSearchParams({ geometries: "geojson", overview: "full" }),
@@ -81,18 +113,21 @@ export async function routeToken(
   destination: Point,
   route: any,
   secret: string,
+  stops: RouteWaypoint[] = [],
 ) {
   const now = Date.now();
   const payload = {
-    version: 1,
+    version: stops.length ? 2 : 1,
     origin,
     destination,
+    ...(stops.length ? { route_waypoints: stops } : {}),
     distance_km: route.distance_km,
     duration_seconds: route.duration_seconds,
     verified_at: now,
     expires_at: now + 900000,
   };
-  const value = btoa(JSON.stringify(payload));
+  // UTF-8 allows Spanish place labels. Version 1 stays byte-compatible.
+  const value = btoa(String.fromCharCode(...bytes.encode(JSON.stringify(payload))));
   return `${value}.${await sign(value, secret)}`;
 }
 export async function verifiedRoute(
@@ -100,8 +135,9 @@ export async function verifiedRoute(
   origin: Point,
   destination: Point,
   secret: string,
+  expectedStops: RouteWaypoint[] = [],
 ) {
-  if (typeof token !== "string" || token.length > 4096) {
+  if (typeof token !== "string" || token.length > 32768) {
     throw Error("ROUTE_TOKEN_INVALID");
   }
   const parts = token.split(".");
@@ -110,13 +146,15 @@ export async function verifiedRoute(
   ) throw Error("ROUTE_TOKEN_INVALID");
   let payload: any;
   try {
-    payload = JSON.parse(atob(parts[0]));
+    payload = JSON.parse(new TextDecoder().decode(
+      Uint8Array.from(atob(parts[0]), (character) => character.charCodeAt(0)),
+    ));
   } catch {
     throw Error("ROUTE_TOKEN_INVALID");
   }
   const from = point(payload.origin), to = point(payload.destination);
   if (
-    payload.version !== 1 || !Number.isSafeInteger(payload.verified_at) ||
+    ![1, 2].includes(payload.version) || !Number.isSafeInteger(payload.verified_at) ||
     payload.verified_at > Date.now() ||
     !Number.isSafeInteger(payload.expires_at) ||
     payload.expires_at <= Date.now() ||
@@ -131,7 +169,12 @@ export async function verifiedRoute(
     payload.distance_km > 5000 || !Number.isFinite(payload.duration_seconds) ||
     payload.duration_seconds <= 0
   ) throw Error("ROUTE_TOKEN_INVALID");
-  return payload;
+  const stops = routeWaypoints(payload.route_waypoints);
+  if ((payload.version === 2) !== (stops.length > 0) ||
+      !sameWaypoints(stops, expectedStops)) {
+    throw Error("ROUTE_TOKEN_WAYPOINTS_MISMATCH");
+  }
+  return { ...payload, route_waypoints: stops };
 }
 
 async function managedCredential(
@@ -414,7 +457,7 @@ export async function handleRequest(request: Request): Promise<Response> {
       });
 
       const { data: driverJobs, error: driverJobsError } = await userDb.rpc(
-        "list_my_marketplace_jobs",
+        "list_my_marketplace_jobs_with_details",
         {
           target_scope: "active",
           target_limit: 100,
@@ -472,10 +515,16 @@ export async function handleRequest(request: Request): Promise<Response> {
 
       const target = stage === "pickup" ? pickup : routeDestination;
 
+      // The already authorized, assigned-only job details supply the planned
+      // itinerary. Travel to pickup is always direct.
+      const stops = stage === "destination"
+        ? routeWaypoints(job.route_waypoints)
+        : [];
       const route = await directions(
         routeOrigin,
         target,
         mapbox,
+        stops,
       );
 
       return reply({
@@ -493,12 +542,21 @@ export async function handleRequest(request: Request): Promise<Response> {
     const serviceAllowed = (service: string) =>
       publishedRows.some((row: any) => row.service_code === service);
     const origin = point(body.origin), destination = point(body.destination);
+    const requireWaypointReadiness = async () => {
+      const { data, error } = await db.rpc("marketplace_route_waypoints_ready");
+      if (error || data !== true) throw Error("ROUTE_WAYPOINTS_UNAVAILABLE");
+    };
     if (operation === "route_quote" || operation === "price_quote") {
-      const route = operation === "route_quote"
-        ? await directions(origin, destination, mapbox)
-        : await verifiedRoute(body.route_token, origin, destination, secret);
-      const prices: Record<string, unknown> = {};
       const extras = body.pricing ?? {};
+      const stops = routeWaypoints(extras.route_waypoints);
+      if (extras.route_waypoints !== undefined) {
+        requireWaypointCount(extras.stop_count, stops);
+      }
+      if (operation === "route_quote" && stops.length) await requireWaypointReadiness();
+      const route = operation === "route_quote"
+        ? await directions(origin, destination, mapbox, stops)
+        : await verifiedRoute(body.route_token, origin, destination, secret, stops);
+      const prices: Record<string, unknown> = {};
       const vehicleCategory = String(extras.vehicle_category_code ?? "").trim();
       const passengerCategories = [
         "motorcycle",
@@ -575,22 +633,29 @@ export async function handleRequest(request: Request): Promise<Response> {
         data: {
           ...route,
           route_points: "route_points" in route ? route.route_points : [],
+          route_waypoints: stops,
           route_token: operation === "route_quote"
-            ? await routeToken(origin, destination, route, secret)
+            ? await routeToken(origin, destination, route, secret, stops)
             : body.route_token,
           prices,
         },
       });
+    }
+    if (!body.params || typeof body.params !== "object") {
+      throw Error("REQUEST_PARAMS_INVALID");
+    }
+    const stops = routeWaypoints(body.params.target_details?.route_waypoints);
+    if (body.params.target_details?.route_waypoints !== undefined) {
+      requireWaypointCount(body.params.target_details?.stop_count, stops);
     }
     const verified = await verifiedRoute(
       body.route_token,
       origin,
       destination,
       secret,
+      stops,
     );
-    if (!body.params || typeof body.params !== "object") {
-      throw Error("REQUEST_PARAMS_INVALID");
-    }
+    if (stops.length) await requireWaypointReadiness();
     const params: Record<string, any> = {
       ...body.params,
       target_details: {
@@ -602,6 +667,10 @@ export async function handleRequest(request: Request): Promise<Response> {
         route_duration_seconds: verified.duration_seconds,
         route_origin: origin,
         route_destination: destination,
+        ...(verified.version === 2 ? {
+          route_waypoints: verified.route_waypoints,
+          stop_count: verified.route_waypoints.length,
+        } : {}),
         route_verified_at: new Date(verified.verified_at).toISOString(),
       },
     };

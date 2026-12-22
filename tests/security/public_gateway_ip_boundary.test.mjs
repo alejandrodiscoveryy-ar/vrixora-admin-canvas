@@ -8,10 +8,11 @@ import { test } from 'node:test';
 
 // Run the actual handlers, including HMAC and limiter calls, without network,
 // credentials, database access, or an HTTP listener.
-async function harness({ fleetRows = [], sessionError = null, trackingSnapshot = null, trackingError = null, customerJobs = [] } = {}) {
-  const calls = { clients: 0, providers: 0, operations: 0, identities: [], fleetQueries: [], sessionChecks: 0, trackingChecks: 0, providerPaths: [] };
+async function harness({ fleetRows = [], sessionError = null, trackingSnapshot = null, trackingError = null, customerJobs = [], driverJobs = [], waypointsReady = true } = {}) {
+  const calls = { clients: 0, providers: 0, operations: 0, identities: [], fleetQueries: [], sessionChecks: 0, trackingChecks: 0, providerPaths: [], pricingCalls: [], requestCalls: [] };
   const buckets = new Map();
   const db = {
+    auth: { getUser: async () => ({data:{user:{id:'driver-fixture'}},error:null}) },
     from(table) {
       if (table === 'marketplace_driver_locations' || table === 'jobs') {
         calls.fleetQueries.push(table);
@@ -48,6 +49,19 @@ async function harness({ fleetRows = [], sessionError = null, trackingSnapshot =
         assert.deepEqual(Object.keys(params).sort(), ['target_job_id', 'target_session_id', 'target_session_token']);
         return { data: trackingSnapshot, error: trackingError };
       }
+      if (name === 'marketplace_route_waypoints_ready') return {data:waypointsReady,error:null};
+      if (name === 'list_my_marketplace_jobs_with_details') return {data:driverJobs,error:null};
+      if (name === 'list_marketplace_published_modalities') {
+        return { data: [{service_code: 'passenger', vehicle_category_code: 'motorcycle'}], error: null };
+      }
+      if (name === 'preview_marketplace_customer_quote_v3') {
+        calls.pricingCalls.push(JSON.parse(JSON.stringify(params)));
+        return { data: {recommended_price: 1500}, error: null };
+      }
+      if (name === 'create_marketplace_customer_request_v2') {
+        calls.requestCalls.push(JSON.parse(JSON.stringify(params)));
+        return { data: [{job_id:'fixture-only'}], error: null };
+      }
       calls.operations++;
       return { data: [], error: null };
     },
@@ -62,14 +76,15 @@ async function harness({ fleetRows = [], sessionError = null, trackingSnapshot =
   const modules = new Map();
   const globals = {
     Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder, Error, AbortSignal,
-    crypto: webcrypto,
+    crypto: webcrypto, btoa, atob,
     Deno: { env: { get: (key) => env[key] }, serve: (handler) => { customerHandler = handler; } },
     fetch: async (url) => {
       assert.equal(new URL(url).hostname, 'api.mapbox.com');
       calls.providers++;
       calls.providerPaths.push(new URL(url).pathname);
       if (new URL(url).pathname.startsWith('/directions/')) {
-        return Response.json({ routes: [{ distance: 1000, duration: 120,
+        return Response.json({ routes: [{ distance: new URL(url).pathname.includes(';') &&
+          new URL(url).pathname.split(';').length > 2 ? 6500 : 1000, duration: 120,
           geometry: { coordinates: [[-82.36,23.11],[-82.35,23.12]] } }] });
       }
       return Response.json({ features: [] });
@@ -337,4 +352,118 @@ test('tracking SQL guards ownership, phase, freshness and service-only privilege
   assert.match(sql,/REVOKE ALL ON FUNCTION public\.get_marketplace_customer_tracking_snapshot\(uuid,text,uuid\) FROM PUBLIC, anon, authenticated;/);
   assert.match(sql,/GRANT EXECUTE ON FUNCTION public\.get_marketplace_customer_tracking_snapshot\(uuid,text,uuid\) TO service_role;/);
   assert.doesNotMatch(sql,/GRANT\s+SELECT/i);
+});
+
+const pickup = {lat:23.11,lon:-82.36};
+const destination = {lat:23.12,lon:-82.35};
+const via = [
+  {lat:23.13,lon:-82.38,label:'Café y estación'},
+  {lat:23.14,lon:-82.39,label:'Hospital González Coro'},
+];
+const pricing = {service_code:'passenger',vehicle_category_code:'motorcycle',passenger_count:1,stop_count:2,route_waypoints:via};
+const mapRequest = body => new Request('https://isolated.invalid/gateway', {
+  method:'POST', headers:{'content-type':'application/json','cf-connecting-ip':'203.0.113.7'},
+  body: JSON.stringify({origin:pickup,destination,...body}),
+});
+test('waypoints: route uses ordered coords; provider distance and stop count reach official quote', async () => {
+  const { handlers, calls } = await harness();
+  const result = await handlers.map(mapRequest({operation:'route_quote',pricing}));
+  assert.equal(result.status,200);
+  const quote = (await result.json()).data;
+  assert.equal(quote.distance_km,6.5);
+  assert.deepEqual(quote.route_waypoints,via);
+  assert.equal(calls.providerPaths[0],'/directions/v5/mapbox/driving/-82.36,23.11;-82.38,23.13;-82.39,23.14;-82.35,23.12');
+  assert.equal(calls.pricingCalls[0].target_distance_km,6.5);
+  assert.equal(calls.pricingCalls[0].target_stop_count,2);
+  const repriced = await handlers.map(mapRequest({operation:'price_quote',pricing,route_token:quote.route_token}));
+  assert.equal(repriced.status,200);
+  assert.equal((await repriced.json()).data.distance_km,6.5);
+  assert.equal(calls.providers,1);
+});
+test('waypoints: no creation with tampered order, label, coordinate or count', async () => {
+  for (const changed of [
+    [...via].reverse(),
+    [{...via[0],label:'Otro punto'},via[1]],
+    [{...via[0],lat:23.15},via[1]],
+    [],
+  ]) {
+    const {handlers,calls}=await harness();
+    const quote=(await (await handlers.map(mapRequest({operation:'route_quote',pricing}))).json()).data;
+    const reply=await handlers.map(mapRequest({
+      operation:'create_request',route_token:quote.route_token,
+      params:{target_service_code:'passenger',target_vehicle_category_code:'motorcycle',
+        target_details:{stop_count:changed.length,route_waypoints:changed}},
+    }));
+    assert.equal(reply.status,400);
+    assert.equal((await reply.json()).error,'ROUTE_TOKEN_WAYPOINTS_MISMATCH');
+    assert.equal(calls.requestCalls.length,0);
+  }
+  const {handlers,calls}=await harness();
+  const result=await handlers.map(mapRequest({operation:'route_quote',pricing:{...pricing,stop_count:1}}));
+  assert.equal(result.status,400);
+  assert.equal((await result.json()).error,'ROUTE_WAYPOINT_COUNT_MISMATCH');
+  assert.equal(calls.providers,0);
+});
+test('waypoints: create persists signed coordinates, count and distance, ignoring supplied distance', async () => {
+  const {handlers,calls}=await harness();
+  const quote=(await (await handlers.map(mapRequest({operation:'route_quote',pricing}))).json()).data;
+  const reply=await handlers.map(mapRequest({
+    operation:'create_request',route_token:quote.route_token,
+    params:{target_service_code:'passenger',target_vehicle_category_code:'motorcycle',
+      target_details:{stop_count:2,route_waypoints:via,estimated_distance_km:0.1}},
+  }));
+  assert.equal(reply.status,200);
+  const saved=calls.requestCalls[0].target_details;
+  assert.deepEqual(saved.route_waypoints,via);
+  assert.equal(saved.stop_count,2);
+  assert.equal(saved.estimated_distance_km,6.5);
+});
+test('waypoints: reject invalid coordinates or oversized list before map provider',async () => {
+  for(const stops of [[{lat:null,lon:-82,label:'x'}],Array(21).fill(via[0]),[{...via[0],label:''}]]) {
+    const {handlers,calls}=await harness();
+    const reply=await handlers.map(mapRequest({operation:'route_quote',pricing:{...pricing,stop_count:stops.length,route_waypoints:stops}}));
+    assert.equal(reply.status,400);
+    assert.equal(calls.providers,0);
+  }
+});
+test('waypoints: old clients can still quote two points and use legacy stop counter', async () => {
+  const {handlers,calls}=await harness();
+  const result=await handlers.map(mapRequest({operation:'route_quote',pricing:{service_code:'passenger',vehicle_category_code:'motorcycle',stop_count:1}}));
+  assert.equal(result.status,200);
+  const quote=(await result.json()).data;
+  assert.equal(quote.distance_km,1);
+  assert.deepEqual(quote.route_waypoints,[]);
+  const reply=await handlers.map(mapRequest({operation:'create_request',route_token:quote.route_token,params:{target_service_code:'passenger',target_vehicle_category_code:'motorcycle',target_details:{stop_count:1}}}));
+  assert.equal(reply.status,200);
+  assert.equal(calls.requestCalls[0].target_details.stop_count,1);
+  assert.equal('route_waypoints' in calls.requestCalls[0].target_details,false);
+});
+
+test('waypoints: driver routes use authorized itinerary only after pickup stage',async () => {
+  const job_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const driverJobs=[{job_id,status:'in_progress',origin_lat:pickup.lat,origin_lon:pickup.lon,
+    destination_lat:destination.lat,destination_lon:destination.lon,route_waypoints:via}];
+  const {handlers,calls}=await harness({driverJobs});
+  const driverRoute = (stage, id=job_id) => new Request('https://isolated.invalid/gateway',{
+    method:'POST',headers:{'content-type':'application/json','cf-connecting-ip':'203.0.113.9',
+      authorization:'Bearer test-user',apikey:'test-key'},
+    body:JSON.stringify({operation:'driver_route',job_id:id,stage,origin:{lat:23.10,lon:-82.37}}),
+  });
+  const planned=await handlers.map(driverRoute('destination'));
+  assert.equal(planned.status,200);
+  assert.equal(calls.providerPaths[0],'/directions/v5/mapbox/driving/-82.36,23.11;-82.38,23.13;-82.39,23.14;-82.35,23.12');
+  const direct=await handlers.map(driverRoute('pickup'));
+  assert.equal(direct.status,200);
+  assert.equal(calls.providerPaths[1],'/directions/v5/mapbox/driving/-82.37,23.1;-82.36,23.11');
+  const other=await harness({driverJobs:[]});
+  assert.equal((await other.handlers.map(driverRoute('destination'))).status,403);
+  assert.equal(other.calls.providers,0);
+});
+
+test('waypoints: blocked until assigned-driver migration is applied', async () => {
+ const {handlers,calls}=await harness({waypointsReady:false});
+ const result=await handlers.map(mapRequest({operation:'route_quote',pricing}));
+ assert.equal(result.status,400);
+ assert.equal((await result.json()).error,'ROUTE_WAYPOINTS_UNAVAILABLE');
+ assert.equal(calls.providers,0);
 });
