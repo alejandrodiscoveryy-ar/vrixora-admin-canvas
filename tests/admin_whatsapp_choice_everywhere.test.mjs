@@ -22,8 +22,8 @@ test("Selector compartido presenta explícitamente Aplicación y WhatsApp Web", 
   assert.match(chooser, /¿Cómo quieres abrir WhatsApp\?/);
   assert.match(chooser, /Abrir aplicación/);
   assert.match(chooser, /Abrir WhatsApp Web/);
-  assert.match(chooser, /href=\{readyLinks\.desktop\}/);
-  assert.match(chooser, /href=\{readyLinks\.web\} target="_blank" rel="noopener noreferrer"/);
+  assert.match(chooser, /href=\{links\.desktop\}/);
+  assert.match(chooser, /href=\{links\.web\} target="_blank" rel="noopener noreferrer"/);
   assert.match(chooser, /<DialogTrigger asChild>/);
   assert.match(chooser, /<DialogContent/);
   assert.match(chooser, /El mensaje no se enviará hasta que tú lo confirmes/);

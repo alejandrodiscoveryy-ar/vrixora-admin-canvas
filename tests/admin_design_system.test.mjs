@@ -785,9 +785,9 @@ test("Driver welcome: dropdown fetches only on opening, gates both WhatsApp tran
   assert.match(directory, /return \{ links, onChooseApplication: \(\) => \{ void copyDriverWelcome\(message\); \} \}/);
   assert.match(chooser, /if \(next && prepareLinks\)/);
   assert.match(chooser, /if \(revision === request\.current\) setPrepared\(result\)/);
-  assert.match(chooser, /const readyLinks = prepareLinks \? prepared\?\.links : links/);
-  assert.match(chooser, /!readyLinks \?/);
-  assert.match(chooser, /href=\{readyLinks\.desktop\}/);
-  assert.match(chooser, /href=\{readyLinks\.web\}/);
+  assert.match(chooser, /const links = prepareLinks \? prepared\?\.links : initialLinks/);
+  assert.match(chooser, /!links \?/);
+  assert.match(chooser, /href=\{links\.desktop\}/);
+  assert.match(chooser, /href=\{links\.web\}/);
   assert.match(chooser, /prepared\?\.onChooseApplication\?\.\(\)/);
 });
