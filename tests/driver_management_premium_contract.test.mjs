@@ -16,8 +16,8 @@ test("WhatsApp Desktop y alternativa web con borrador de bienvenida optativo, si
   assert.match(list, /driverWhatsAppLinks\(item\.phone, welcomeDrivers \?/);
   assert.match(record, /driverWhatsAppLinks\(contactPhone\)/);
   assert.match(list, /<AdminWhatsAppOpenChooser/);
-  assert.match(list, /onChooseApplication=\{welcomeDrivers/);
-  assert.match(list, /if \(welcomeDrivers\) void copyDriverWelcome\(driverWelcomeMessage\(item\.displayName\)\)/);
+  assert.match(list, /prepareLinks=\{welcomeDrivers/);
+  assert.match(list, /void copyDriverWelcome\(message\)/);
   assert.match(list, /navigator\.clipboard\.writeText\(message\)/);
   assert.match(record, /links=\{whatsApp\}/);
 });

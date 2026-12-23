@@ -1,5 +1,5 @@
 import { adminNavTone, adminSubnavTone, adminGroupDefault, ADMIN_PROJECT_TABS, MARKETPLACE_WORKSPACE_VIEWS, PRICING_WORKSPACE_VIEWS, ADMINISTRATION_VIEWS } from "../src/lib/admin-navigation.ts";
-import { driverWhatsAppLinks, driverWelcomeMessage, TUKTUK_DRIVER_GROUP_URL } from "../src/lib/driver-whatsapp.ts";
+import { driverWhatsAppLinks, driverWelcomeMessage, tuktukDriverGroupInviteUrl } from "../src/lib/driver-whatsapp.ts";
 import assert from "node:assert/strict";
 import { test } from "bun:test";
 import { createElement as h } from "react";
@@ -382,7 +382,7 @@ test("Driver premium directory and 360: responsive surfaces, contact, navigation
   const directory = panel.slice(panel.indexOf('<TabsContent value="conductores">'), panel.indexOf('<TabsContent value="clientes">'));
   assert.equal((directory.match(/<FilterSelect appearance="premium"/g) ?? []).length, 5);
   assert.match(directory, /driverSearch/);
-  assert.match(directory, /driverWhatsAppLinks\(item.phone,/);
+  assert.match(directory, /driverWhatsAppLinks\(item.phone\)/);
   assert.match(directory, /onClick=\{\(\) => setDriver360Id\(item.userId\)\}/);
   const rows = directory.slice(directory.indexOf("{visibleDriverRows.map"), directory.indexOf("{visibleDriverRows.length < filteredDriverRows.length"));
   assert.match(rows, /data-driver-row="compact"/);
@@ -434,12 +434,19 @@ test("Driver premium directory and 360: responsive surfaces, contact, navigation
   assert.match(editor, /overflow-y-auto overflow-x-hidden/);
 });
 
-test("Driver welcome: personalized editable draft retains the complete invitation URL", () => {
-  const draft = driverWelcomeMessage("María José");
+const testInviteUrl = "https://chat.whatsapp.com/testOnlyNoRealInvite2026";
+
+test("Driver welcome: personalized editable draft uses the currently prepared private invitation", () => {
+  const draft = driverWelcomeMessage("María José", testInviteUrl);
   assert.ok(draft.startsWith("¡Hola, María!"));
   assert.ok(draft.includes("Agencia TukTuk"));
-  assert.ok(draft.includes(TUKTUK_DRIVER_GROUP_URL));
-  assert.equal(TUKTUK_DRIVER_GROUP_URL, "https://chat.whatsapp.com/DjmuiDfi6a0CdtqFgqujkb?s=cl&p=a&iam=2");
+  assert.ok(draft.includes(testInviteUrl));
+  const rotated = "https://chat.whatsapp.com/testOnlyNewInvite2026";
+  assert.ok(!driverWelcomeMessage("María", rotated).includes(testInviteUrl));
+  for (const invalid of [null, "", "http://chat.whatsapp.com/testOnlyNoRealInvite2026", "https://evil.invalid/testOnlyNoRealInvite2026", testInviteUrl + "?extra=1"]) {
+    assert.equal(tuktukDriverGroupInviteUrl(invalid), null);
+    assert.throws(() => driverWelcomeMessage("María", invalid));
+  }
   const links = driverWhatsAppLinks("+53 5555 0000", draft);
   for (const link of [links.web, links.desktop]) {
     const url = new URL(link);
@@ -448,8 +455,8 @@ test("Driver welcome: personalized editable draft retains the complete invitatio
     assert.equal(url.searchParams.has("p"), false);
     assert.equal(url.searchParams.has("iam"), false);
   }
-  assert.ok(driverWelcomeMessage(null).startsWith("¡Hola!"));
-  assert.ok(driverWelcomeMessage("  ").startsWith("¡Hola!"));
+  assert.ok(driverWelcomeMessage(null, testInviteUrl).startsWith("¡Hola!"));
+  assert.ok(driverWelcomeMessage("  ", testInviteUrl).startsWith("¡Hola!"));
   assert.equal(driverWhatsAppLinks(null, draft), null);
   assert.equal(driverWhatsAppLinks("abc", draft), null);
   assert.equal(driverWhatsAppLinks("+53 5555 0000").web, "https://web.whatsapp.com/send?phone=5355550000");
@@ -462,7 +469,7 @@ test("Driver welcome: scoped to TukTuk directory; 360 remains ordinary contact",
   const record = readFileSync(new URL("../src/features/admin/MarketplaceDriver360Record.tsx", import.meta.url), "utf8");
   assert.match(route, /welcomeDrivers=\{project\.slug === "tuktuk-control"\}/);
   assert.match(directory, /welcomeDrivers = false/);
-  assert.match(directory, /onChooseApplication=\{welcomeDrivers/);
+  assert.match(directory, /prepareLinks=\{welcomeDrivers/);
   assert.match(record, /driverWhatsAppLinks\(contactPhone\)/);
   assert.doesNotMatch(record, /driverWelcomeMessage/);
 });
@@ -471,7 +478,7 @@ test("Driver WhatsApp: installed app protocol, web alternative and clipboard are
   const directory = readFileSync(new URL("../src/features/admin/MarketplaceSection.tsx", import.meta.url), "utf8");
   const rows = directory.slice(directory.indexOf("{visibleDriverRows.map"), directory.indexOf("{visibleDriverRows.length < filteredDriverRows.length"));
   assert.match(rows, /<AdminWhatsAppOpenChooser/);
-  assert.match(rows, /onChooseApplication=\{welcomeDrivers/);
+  assert.match(rows, /prepareLinks=\{welcomeDrivers/);
   assert.match(rows, /driverName=\{item\.displayName\}/);
   assert.doesNotMatch(rows, /preventDefault|window\.open/);
   assert.match(directory, /await navigator\.clipboard\.writeText\(message\)/);
@@ -479,9 +486,9 @@ test("Driver WhatsApp: installed app protocol, web alternative and clipboard are
   assert.match(directory, /value=\{welcomeCopyFallback \?\? ""\}/);
   assert.match(directory, /onFocus=\{\(event\) => event\.currentTarget\.select\(\)\}/);
   assert.equal(driverWhatsAppLinks("+53 5555 0000").web, "https://web.whatsapp.com/send?phone=5355550000");
-  const nativeUrl = new URL(driverWhatsAppLinks("+53 5555 0000", driverWelcomeMessage("María")).desktop);
+  const nativeUrl = new URL(driverWhatsAppLinks("+53 5555 0000", driverWelcomeMessage("María", testInviteUrl)).desktop);
   assert.equal(nativeUrl.protocol, "whatsapp:");
-  assert.equal(nativeUrl.searchParams.get("text"), driverWelcomeMessage("María"));
+  assert.equal(nativeUrl.searchParams.get("text"), driverWelcomeMessage("María", testInviteUrl));
 });
 
 test("ModuleHeader premium: opt-in graphite keeps title, actions and compact spacing", () => {
@@ -766,4 +773,21 @@ test("Comercial: Impulsa y Aliados distintos; submenú Gestión con iconos semá
   const operationalConfig = readFileSync(new URL("../src/features/admin/MarketplaceConfigurationWorkspace.tsx", import.meta.url), "utf8");
   const cancellationBlock = operationalConfig.slice(operationalConfig.indexOf('id: "cancelaciones"'));
   assert.match(cancellationBlock, /icon: CalendarX2/);
+});
+
+
+test("Driver welcome: dropdown fetches only on opening, gates both WhatsApp transports until resolved", () => {
+  const directory = readFileSync(new URL("../src/features/admin/MarketplaceSection.tsx", import.meta.url), "utf8");
+  const chooser = readFileSync(new URL("../src/features/admin/ImpulsaWhatsAppOpenChooser.tsx", import.meta.url), "utf8");
+  assert.match(directory, /rpc\("admin_get_tuktuk_conductor_group_invite_v1", \{/);
+  assert.match(directory, /target_project_id: projectId/);
+  assert.match(directory, /driverWelcomeMessage\(displayName, invite\)/);
+  assert.match(directory, /return \{ links, onChooseApplication: \(\) => \{ void copyDriverWelcome\(message\); \} \}/);
+  assert.match(chooser, /if \(next && prepareLinks\)/);
+  assert.match(chooser, /if \(revision === request\.current\) setPrepared\(result\)/);
+  assert.match(chooser, /const readyLinks = prepareLinks \? prepared\?\.links : links/);
+  assert.match(chooser, /!readyLinks \?/);
+  assert.match(chooser, /href=\{readyLinks\.desktop\}/);
+  assert.match(chooser, /href=\{readyLinks\.web\}/);
+  assert.match(chooser, /prepared\?\.onChooseApplication\?\.\(\)/);
 });

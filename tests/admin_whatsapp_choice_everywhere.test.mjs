@@ -22,8 +22,8 @@ test("Selector compartido presenta explícitamente Aplicación y WhatsApp Web", 
   assert.match(chooser, /¿Cómo quieres abrir WhatsApp\?/);
   assert.match(chooser, /Abrir aplicación/);
   assert.match(chooser, /Abrir WhatsApp Web/);
-  assert.match(chooser, /href=\{links\.desktop\}/);
-  assert.match(chooser, /href=\{links\.web\} target="_blank" rel="noopener noreferrer"/);
+  assert.match(chooser, /href=\{readyLinks\.desktop\}/);
+  assert.match(chooser, /href=\{readyLinks\.web\} target="_blank" rel="noopener noreferrer"/);
   assert.match(chooser, /<DialogTrigger asChild>/);
   assert.match(chooser, /<DialogContent/);
   assert.match(chooser, /El mensaje no se enviará hasta que tú lo confirmes/);
@@ -45,8 +45,8 @@ test("Ninguna pantalla de contacto abre WhatsApp directamente, conservando flujo
   assert.doesNotMatch(source("MarketplaceOperationalMap.tsx"), /window\.open\(whatsappUrl/);
   assert.match(source("MarketplaceSection.tsx"), /topupPaymentInstructionsMessage/);
   assert.match(source("MarketplaceSection.tsx"), /topupWhatsAppMessage/);
-  assert.match(source("MarketplaceSection.tsx"), /driverWelcomeMessage\(item\.displayName\)/);
-  assert.match(source("MarketplaceSection.tsx"), /onChooseApplication=\{welcomeDrivers/);
+  assert.match(source("MarketplaceSection.tsx"), /driverWelcomeMessage\(displayName, invite\)/);
+  assert.match(source("MarketplaceSection.tsx"), /prepareLinks=\{welcomeDrivers/);
   assert.match(source("MarketplaceCustomerCareWorkspace.tsx"), /onChoose=\{\(\) => setWhatsappOpened\(true\)\}/);
   assert.match(source("MarketplaceCustomerCareWorkspace.tsx"), /markWhatsAppQuoteSent\.mutate\(\)/);
   assert.match(source("PreinvoiceBillingDialog.tsx"), /onChoose=\{\(\) => \{ void share\(\); \}\}/);

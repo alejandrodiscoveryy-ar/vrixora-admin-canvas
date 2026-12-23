@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ExternalLink, MessageCircle, MonitorSmartphone, Smartphone } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 type WhatsAppLinks = { desktop: string; web: string };
+type PreparedWhatsAppLinks = { links: WhatsAppLinks; onChooseApplication?: () => void };
 
 /** El usuario elige cómo abrir WhatsApp. Ninguna opción envía el mensaje. */
 export default function ImpulsaWhatsAppOpenChooser({
@@ -12,6 +13,7 @@ export default function ImpulsaWhatsAppOpenChooser({
   buttonClassName,
   onChoose,
   onChooseApplication,
+  prepareLinks,
 }: {
   links: WhatsAppLinks;
   driverName: string;
@@ -20,10 +22,28 @@ export default function ImpulsaWhatsAppOpenChooser({
   buttonClassName?: string;
   onChoose?: () => void;
   onChooseApplication?: () => void;
+  prepareLinks?: () => Promise<PreparedWhatsAppLinks>;
 }) {
   const [open, setOpen] = useState(false);
+  const request = useRef(0);
+  const [prepared, setPrepared] = useState<PreparedWhatsAppLinks | null>(null);
+  const [failed, setFailed] = useState(false);
+  const changeOpen = (next: boolean) => {
+    const revision = ++request.current;
+    setOpen(next);
+    setPrepared(null);
+    setFailed(false);
+    if (next && prepareLinks) {
+      void prepareLinks().then((result) => {
+        if (revision === request.current) setPrepared(result);
+      }).catch(() => {
+        if (revision === request.current) setFailed(true);
+      });
+    }
+  };
+  const readyLinks = prepareLinks ? prepared?.links : links;
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <button type="button"
           aria-label={inviteToGroup
@@ -44,19 +64,19 @@ export default function ImpulsaWhatsAppOpenChooser({
             {" "}El mensaje no se enviará hasta que tú lo confirmes.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <a href={links.desktop} onClick={() => { onChooseApplication?.(); onChoose?.(); setOpen(false); }}
+        {!readyLinks ? <p role="status" className="text-sm text-muted-foreground">{failed ? "No se pudo obtener la invitación vigente. Cierra y vuelve a abrir este botón para reintentar." : "Obteniendo la invitación vigente…"}</p> : <div className="grid gap-3 sm:grid-cols-2">
+          <a href={readyLinks.desktop} onClick={() => { if (prepareLinks) prepared?.onChooseApplication?.(); else onChooseApplication?.(); onChoose?.(); changeOpen(false); }}
             className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.07] px-3 py-4 text-center text-sm font-semibold text-foreground hover:bg-emerald-400/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60">
             <Smartphone className="size-6 text-emerald-300" aria-hidden="true"/>
             Abrir aplicación
           </a>
-          <a href={links.web} target="_blank" rel="noopener noreferrer" onClick={() => { onChoose?.(); setOpen(false); }}
+          <a href={readyLinks.web} target="_blank" rel="noopener noreferrer" onClick={() => { onChoose?.(); changeOpen(false); }}
             className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/[0.07] px-3 py-4 text-center text-sm font-semibold text-foreground hover:bg-cyan-400/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60">
             <MonitorSmartphone className="size-6 text-cyan-300" aria-hidden="true"/>
             Abrir WhatsApp Web
             <ExternalLink className="size-3 text-text-secondary" aria-hidden="true"/>
           </a>
-        </div>
+        </div>}
         <p className="text-xs text-text-secondary">La opción Aplicación necesita tener WhatsApp instalado. Si no se abre, utiliza WhatsApp Web.</p>
       </DialogContent>
     </Dialog>
