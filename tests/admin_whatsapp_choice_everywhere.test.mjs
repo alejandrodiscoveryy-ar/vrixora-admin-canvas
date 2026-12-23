@@ -45,8 +45,8 @@ test("Ninguna pantalla de contacto abre WhatsApp directamente, conservando flujo
   assert.doesNotMatch(source("MarketplaceOperationalMap.tsx"), /window\.open\(whatsappUrl/);
   assert.match(source("MarketplaceSection.tsx"), /topupPaymentInstructionsMessage/);
   assert.match(source("MarketplaceSection.tsx"), /topupWhatsAppMessage/);
-  assert.match(source("MarketplaceSection.tsx"), /driverWelcomeMessage\(item\.displayName\)/);
-  assert.match(source("MarketplaceSection.tsx"), /onChooseApplication=\{welcomeDrivers/);
+  assert.match(source("MarketplaceSection.tsx"), /driverWelcomeMessage\(displayName, invite\)/);
+  assert.match(source("MarketplaceSection.tsx"), /prepareLinks=\{welcomeDrivers/);
   assert.match(source("MarketplaceCustomerCareWorkspace.tsx"), /onChoose=\{\(\) => setWhatsappOpened\(true\)\}/);
   assert.match(source("MarketplaceCustomerCareWorkspace.tsx"), /markWhatsAppQuoteSent\.mutate\(\)/);
   assert.match(source("PreinvoiceBillingDialog.tsx"), /onChoose=\{\(\) => \{ void share\(\); \}\}/);

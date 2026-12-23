@@ -45,6 +45,7 @@ import {
 } from "@/lib/services";
 import { useProjectPermissions } from "@/hooks/useProjects";
 import { getSupabaseClient } from "@/lib/supabase";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { toast } from "sonner";
 import { MARKETPLACE_WORKSPACE_VIEWS } from "@/lib/admin-navigation";
 import { Button } from "@/components/ui/button";
@@ -974,6 +975,7 @@ function dateOfRegistration(value: string | null | undefined) {
 
 export default function MarketplaceSection({ projectId, welcomeDrivers = false }: { projectId: string; welcomeDrivers?: boolean }) {
   const { data: permissions = [] } = useProjectPermissions(projectId);
+  const { user } = useSupabaseAuth();
 
   const requestedView = useRouterState({
     select: (state) => (state.location.search as Record<string, unknown>).vista,
@@ -1022,6 +1024,17 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
       setWelcomeCopyFallback(message);
       toast.error("No se pudo copiar la bienvenida. Puedes copiarla manualmente desde Admin.");
     }
+  };
+  const prepareDriverWelcome = async (phone: string | null | undefined, displayName: string | null | undefined) => {
+    if (!user) throw new Error("Se requiere una sesión administrativa.");
+    const { data: invite, error } = await getSupabaseClient().rpc("admin_get_tuktuk_conductor_group_invite_v1", {
+      target_project_id: projectId,
+    });
+    if (error || typeof invite !== "string") throw new Error("Invitación no disponible.");
+    const message = driverWelcomeMessage(displayName, invite);
+    const links = driverWhatsAppLinks(phone, message);
+    if (!links) throw new Error("Número de WhatsApp no válido.");
+    return { links, onChooseApplication: () => { void copyDriverWelcome(message); } };
   };
   const [driverStatusFilter, setDriverStatusFilter] = useState("");
   const [driverAvailabilityFilter, setDriverAvailabilityFilter] = useState("");
@@ -2574,12 +2587,13 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
 
                         <div className="pointer-events-none relative z-20 col-span-2 flex min-w-0 items-center justify-between gap-2 xl:col-span-1 xl:justify-end">
                           <span className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary xl:hidden">Ver ficha 360 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></span>
-                          {driverWhatsAppLinks(item.phone, welcomeDrivers ? driverWelcomeMessage(item.displayName) : undefined) ? (
+                          {driverWhatsAppLinks(item.phone) ? (
                             <AdminWhatsAppOpenChooser
-                              links={driverWhatsAppLinks(item.phone, welcomeDrivers ? driverWelcomeMessage(item.displayName) : undefined)!}
+                              links={driverWhatsAppLinks(item.phone)!}
                               driverName={item.displayName}
                               inviteToGroup={false}
-                              onChooseApplication={welcomeDrivers ? () => { void copyDriverWelcome(driverWelcomeMessage(item.displayName)); } : undefined}
+                              key={welcomeDrivers ? `${projectId}:${user?.id ?? "signed-out"}:${item.userId}` : undefined}
+                              prepareLinks={welcomeDrivers ? () => prepareDriverWelcome(item.phone, item.displayName) : undefined}
                               buttonClassName="pointer-events-auto min-h-11 inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-[var(--semantic-success-border)] bg-[var(--semantic-success-surface)] px-2.5 text-xs font-semibold text-[var(--semantic-success-foreground)] shadow-none xl:min-h-8"
                             />
                           ) : <ChevronRight className="hidden h-4 w-4 shrink-0 text-text-secondary xl:block" aria-hidden="true" />}

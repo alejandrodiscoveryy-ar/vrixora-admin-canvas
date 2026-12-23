@@ -23,16 +23,21 @@ export function whatsappMessageLinks(message: string) {
   };
 }
 
-/** Owner-supplied invitation; used only for the TukTuk driver directory welcome. */
-export const TUKTUK_DRIVER_GROUP_URL = "https://chat.whatsapp.com/DjmuiDfi6a0CdtqFgqujkb?s=cl&p=a&iam=2";
+/** Validate the current invite returned by the project-scoped authenticated RPC. */
+export function tuktukDriverGroupInviteUrl(value: unknown): string | null {
+  if (typeof value !== "string" || !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{16,64}$/.test(value)) return null;
+  return value;
+}
 
-export function driverWelcomeMessage(displayName: string | null | undefined) {
+export function driverWelcomeMessage(displayName: string | null | undefined, inviteUrl: string) {
+  const currentInvite = tuktukDriverGroupInviteUrl(inviteUrl);
+  if (!currentInvite) throw new Error("Invitación de TukTuk Conductor no disponible.");
   const firstName = displayName?.trim().split(/\s+/)[0];
   return [
     firstName ? `¡Hola, ${firstName}! 👋` : "¡Hola! 👋",
     "¡Te damos la bienvenida a la Agencia TukTuk! 🛺",
     "Nos alegra que formes parte de nuestro equipo de conductores. Te invitamos a unirte a nuestro grupo de WhatsApp, donde compartimos novedades, orientaciones y avisos importantes para trabajar juntos.",
-    `Únete al grupo: ${TUKTUK_DRIVER_GROUP_URL}`,
+    `Únete al grupo: ${currentInvite}`,
     "¡Gracias por confiar en nosotros! Seguimos creciendo juntos. Equipo TukTuk.",
   ].join("\n\n");
 }
