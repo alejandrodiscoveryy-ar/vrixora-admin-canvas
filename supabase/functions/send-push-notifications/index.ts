@@ -1,4 +1,4 @@
-import { withSupabase } from "./test_support/server.ts";
+import { withSupabase } from "npm:@supabase/server@1.5.2";
 import { customerPayload, processCustomerQueue } from "./customer.ts";
 import {
   buildFcmMessage,
