@@ -122,7 +122,8 @@ update public.marketplace_admin_whatsapp_quotes set superseded_by_quote_id='3000
  where id='30000000-0000-0000-0000-000000000003';
 commit;
 select pg_temp.assert_true(public.admin_get_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001','quote','30000000-0000-0000-0000-000000000004')=(select ref from fixture_refs where label='corrected')
- and not exists(select 1 from app_private.marketplace_dispatch_references where entity_id='30000000-0000-0000-0000-000000000004'),'correction preserves public reference');
+ and not exists(select 1 from app_private.marketplace_dispatch_references where entity_id='30000000-0000-0000-0000-000000000004')
+ and public.admin_lookup_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001',(select ref from fixture_refs where label='corrected'))->>'entity_id'='30000000-0000-0000-0000-000000000004','correction preserves public reference and resolves current quote');
 begin;
 insert into public.service_requests values ('40000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001');
 insert into public.jobs values ('50000000-0000-0000-0000-000000000004','10000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000004',false,null);
@@ -197,4 +198,11 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 
 -- Seed 300...009 was created dormant; leave it unallocated for race test.
 select pg_temp.assert_true(not exists(select 1 from app_private.marketplace_dispatch_references where entity_id='30000000-0000-0000-0000-000000000009'),'deferred historical race seed unallocated');
+do $begin
+  begin
+    insert into app_private.marketplace_dispatch_references(project_id,entity_kind,entity_id,reference)
+    values('10000000-0000-0000-0000-000000000002','quote','30000000-0000-0000-0000-000000000010',(select ref from fixture_refs where label='historic'));
+    raise exception 'DUPLICATE_CODE_ACCEPTED';
+  exception when unique_violation then null;end;
+end $;
 select 'dispatch references SQL fixture passed' as result;
