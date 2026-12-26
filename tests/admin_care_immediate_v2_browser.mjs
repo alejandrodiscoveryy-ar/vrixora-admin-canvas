@@ -19,8 +19,9 @@ const publish=()=>page.getByRole("button",{name:"Publicar carrera real",exact:tr
 const prepare=()=>page.getByRole("button",{name:"Preparar cotización",exact:true});
 const count=()=>page.getByLabel("Cantidad de pasajeros",{exact:true});
 const status=()=>page.evaluate(async()=>fetch("/__fixture/status").then(r=>r.json()));
+const gate=enabled=>page.evaluate(async enabled=>fetch("/__fixture/"+(enabled?"enable-v2":"disable-v2"),{method:"POST"}).then(r=>r.json()),enabled);
 async function fillRoute(passengers){
- await count().waitFor(); await count().fill(String(passengers));
+ if(passengers!==undefined){await count().waitFor(); await count().fill(String(passengers));}
  await page.getByLabel("Teléfono del cliente").fill("50000000");
  await page.getByText("Cliente identificado",{exact:true}).waitFor();
  await page.getByLabel("Origen de recogida").fill("Origen fixture");
@@ -71,6 +72,11 @@ try {
  await page.getByRole("button",{name:/Cliente fixture.*4 pasajeros.*Aceptada/}).click();
  await eventually(()=>publish().isEnabled(),"recovered accepted quote");
  assert.equal(await count().inputValue(),"4");
+ await gate(false);
+ await publish().click();
+ await page.getByText(/Acceso a la confirmación de solicitudes cambió/).waitFor();
+ assert.equal((await status()).jobs.length,0,"started v2 must not fall back to one passenger");
+ await gate(true);
  await publish().click();
  await page.getByText("Carrera publicada correctamente",{exact:true}).waitFor();
  db=await status();
@@ -96,6 +102,24 @@ try {
  await page.getByText("Atención al cliente",{exact:true}).waitFor();
  assert.equal(await publish().isDisabled(),true);
  assert.equal(await page.getByRole("radio",{name:"Precio manual autorizado"}).count(),0);
+ // Support retains pre-existing legacy automatic capability, no v2 UI.
+ await fillRoute();
+ assert.equal(await count().count(),0);
+ await eventually(()=>publish().isEnabled(),"legacy support automatic publish");
+ await publish().click();
+ await page.getByText("Carrera publicada correctamente",{exact:true}).waitFor();
+ // Explicitly dormant policy for an owner also keeps fresh legacy operation.
+ await gate(false);
+ await page.goto(origin+"/");
+ await page.getByText("Atención al cliente",{exact:true}).waitFor();
+ await fillRoute();
+ assert.equal(await count().count(),0);
+ await eventually(()=>publish().isEnabled(),"legacy owner automatic publish with policy dormant");
+ await publish().click();
+ await page.getByText("Carrera publicada correctamente",{exact:true}).waitFor();
+ db=await status();
+ assert.equal(db.jobs.length,4);
+ assert.equal(db.requests.filter(r=>r.passenger_count===1).length,2);
  assert.deepEqual(external,[]);
- console.log("UI official fare with real attestation; support blocked; no external requests");
+ console.log("UI official fare + actual evidence; policy off retains fresh legacy, no v2 downgrade, support legacy allowed; no external requests");
 } finally {await browser.close();}
