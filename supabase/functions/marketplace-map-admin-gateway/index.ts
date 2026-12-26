@@ -639,10 +639,16 @@ Deno.serve(async (request: Request) => {
           avatar_url: uploaded ?? google,
           google_avatar_url: google,
           avatar_source: uploaded ? "driver_photo" : google ? "google" : null,
-          vehicles: entry.vehicles.map((vehicle) => ({
-            vehicle_id: String(vehicle.id ?? ""),
-            photo_url: signedById.get(String(vehicle.main_photo_asset_id ?? "")) ?? null,
-          })),
+          vehicles: entry.vehicles.map((vehicle) => {
+            const assetId = String(vehicle.main_photo_asset_id ?? "");
+            const photoUrl = signedById.get(assetId) ?? null;
+            return {
+              vehicle_id: String(vehicle.id ?? ""),
+              photo_url: photoUrl,
+              // Keep ID bound to the exact permission-checked signed image.
+              photo_asset_id: photoUrl ? assetId : null,
+            };
+          }),
         };
       });
       const payload = { drivers, expires_at: new Date(Date.now() + 900_000).toISOString() };

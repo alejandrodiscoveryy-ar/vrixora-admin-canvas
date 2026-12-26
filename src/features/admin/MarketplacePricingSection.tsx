@@ -47,6 +47,7 @@ import MarketplaceTemporalDraftsV3 from "@/features/admin/MarketplaceTemporalDra
 import MarketplacePricingMapV3, { type PricingRouteScenario } from "@/features/admin/MarketplacePricingMapV3";
 import MarketplacePricingGlobalAdjustment from "@/features/admin/MarketplacePricingGlobalAdjustment";
 import MarketplacePassengerPriceCurve from "@/features/admin/MarketplacePassengerPriceCurve";
+import MarketplaceComfortPricingPanel from "@/features/admin/MarketplaceComfortPricingPanel";
 import { useProjectPermissions } from "@/hooks/useProjects";
 
 type PricingFieldKey =
@@ -646,6 +647,14 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
           </div>
           <span className="text-xs font-semibold text-amber-600 dark:text-amber-300">Edición con efecto real</span>
         </div>
+      {selectedService === "passenger" ? (
+        <MarketplaceComfortPricingPanel
+          key={projectId}
+          projectId={projectId}
+          canManage={permissions.includes("marketplace.pricing.manage")}
+          exchangeRate={rate}
+        />
+      ) : null}
       {tariffs.isLoading ? (
         <p className="text-sm text-muted-foreground">Cargando tarifas…</p>
       ) : (

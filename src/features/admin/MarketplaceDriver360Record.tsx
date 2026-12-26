@@ -35,6 +35,7 @@ import { driverWhatsAppLinks } from "@/lib/driver-whatsapp";
 import AdminWhatsAppOpenChooser from "@/features/admin/AdminWhatsAppOpenChooser";
 import MarketplaceDriverManagementPanel from "@/features/admin/MarketplaceDriverManagementPanel";
 import MarketplaceDriverVehicleEditor from "@/features/admin/MarketplaceDriverVehicleEditor";
+import MarketplaceVehicleComfortReview from "@/features/admin/MarketplaceVehicleComfortReview";
 import MarketplaceDriverPromotionPreview from "@/features/admin/MarketplaceDriverPromotionPreview";
 import DriverVerifiedBadge from "@/features/admin/DriverVerifiedBadge";
 import { useDriverVerifications } from "@/hooks/useDriverVerifications";
@@ -459,6 +460,20 @@ export default function MarketplaceDriver360Record({
                     </div>
                   ) : null}
                 </div>
+                {canManageDriver && item.vehicle.categoryCode === "light_car" ? (
+                  <MarketplaceVehicleComfortReview
+                    key={item.vehicle.id + "-comfort"}
+                    projectId={projectId}
+                    vehicleId={item.vehicle.id}
+                    canManage={canManageDriver}
+                    brand={item.vehicle.brand}
+                    model={item.vehicle.model}
+                    year={item.vehicle.year}
+                    photoUrl={media?.vehiclePhotos[item.vehicle.id] ?? null}
+                    photoAssetId={media?.vehiclePhotoAssetIds?.[item.vehicle.id] ?? null}
+                    driverUserId={driverUserId}
+                  />
+                ) : null}
                 {canManageDriver ? (
                   <MarketplaceDriverVehicleEditor
                     projectId={projectId}
