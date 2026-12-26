@@ -132,3 +132,4 @@ jobs:
           export PGLITE_MODULE="$RUNNER_TEMP/comfort-pglite/node_modules/@electric-sql/pglite/dist/index.js"
           node supabase/verification/drafts/comfort-runtime/list-accept-fixture.mjs
           node supabase/verification/drafts/comfort-runtime/customer-fixture.mjs
+          node supabase/verification/drafts/comfort-runtime/dispatch-candidate-fixture.mjs
