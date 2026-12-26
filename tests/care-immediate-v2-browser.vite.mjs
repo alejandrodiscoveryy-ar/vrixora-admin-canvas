@@ -37,6 +37,7 @@ const signatures={
  admin_confirm_marketplace_whatsapp_quote:[["target_project_id","uuid"],["target_quote_id","uuid"],["target_acceptance_excerpt","text"]],
  admin_publish_marketplace_whatsapp_accepted_job:[["target_project_id","uuid"],["target_quote_id","uuid"],["target_verified_route_id","uuid"]],
  admin_publish_marketplace_care_manual_job:[["target_project_id","uuid"],["target_quote_id","uuid"],["target_verified_route_id","uuid"]],
+ admin_publish_marketplace_care_job:[["target_project_id","uuid"],["target_customer_id","uuid"],["target_idempotency_key","uuid"],["target_service_code","text"],["target_vehicle_category_code","text"],["target_origin_text","text"],["target_destination_text","text"],["target_origin_point","jsonb"],["target_destination_point","jsonb"],["target_distance_km","numeric"],["target_route_duration_seconds","integer"],["target_expected_price","numeric"],["target_notes","text"],["target_cargo_weight_kg","numeric"],["target_contact_preference","text"],["target_verified_route_id","uuid"]],
 };
 function gateway(actor, body) {
  if (body.operation==="geocode") return {data:{data:[body.query.toLowerCase().includes("origen")?origin:destination]}};
@@ -67,6 +68,10 @@ function bridge() {
      const result=sql("select jsonb_build_object('jobs',coalesce((select jsonb_agg(to_jsonb(j) order by published_at) from public.jobs j),'[]'::jsonb),'offers',coalesce((select jsonb_agg(to_jsonb(o)) from public.fixture_offers o),'[]'::jsonb),'quotes',coalesce((select jsonb_agg(to_jsonb(q) order by created_at) from public.marketplace_admin_whatsapp_quotes q),'[]'::jsonb),'requests',coalesce((select jsonb_agg(to_jsonb(s)) from public.service_requests s),'[]'::jsonb))");
      res.end(result);return;
     }
+    if(req.method==="POST" && ["/disable-v2","/enable-v2"].includes(req.url)){
+     sql("update app_private.marketplace_care_immediate_v2_policy set enabled="+(req.url==="/enable-v2"?"true":"false"));
+     res.end(JSON.stringify({ok:true}));return;
+    }
     if(req.method!=="POST") throw new Error("Unexpected fixture method");
     let raw="";for await(const chunk of req)raw+=chunk;
     const {actor,name,args,body}=JSON.parse(raw);
@@ -78,7 +83,7 @@ function bridge() {
     }
     if(name==="admin_marketplace_scheduled_assignments_ready"){res.end(JSON.stringify({data:false}));return;}
     if(!Object.hasOwn(signatures,name)) throw new Error("Unexpected fixture RPC "+name);
-    const params=signatures[name].map(([key,type])=>literal(args[key],type)).join(",");
+    const params=signatures[name].map(([key,type])=>literal(type==="jsonb" && args[key]!=null?JSON.stringify(args[key]):args[key],type)).join(",");
     const result=actorSQL(actor,"select to_jsonb(public."+name+"("+params+"))");
     res.end(JSON.stringify({data:JSON.parse(result)}));
    }catch(e){console.error("Fixture RPC/gateway failed:",e.stderr?.toString().trim()||e.message);res.end(JSON.stringify({error:{message:e.stderr?.toString().trim()||e.message}}));}
