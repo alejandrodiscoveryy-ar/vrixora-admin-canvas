@@ -24,7 +24,7 @@ test("El sondeo de posiciones se pausa al ocultar Mapa y se reactiva al volver",
 test("Los sondeos auxiliares no continuan mientras Mapa esta oculto", () => {
   assert.match(map, /queryKey: \["marketplace-operational-driver-avatars", projectId\],[\s\S]*?enabled: isVisible/);
   assert.match(map, /enabled: isVisible && Boolean\(routeKey\) && mapLoaded/);
-  assert.match(map, /enabled: isVisible && Boolean\(operational\.data && mapConfig\.isError\)/);
+  assert.match(map, /enabled: isVisible && !focusedJobId && Boolean\(operational\.data && mapConfig\.isError\)/);
   assert.match(map, /enabled: isVisible && canViewCustomers/);
   assert.match(map, /enabled: isVisible && Boolean\(panelOpen && agendaTab === "services"/);
 });

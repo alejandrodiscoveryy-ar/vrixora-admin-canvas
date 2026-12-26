@@ -12,7 +12,8 @@ test('La vista de operaciones se conserva como estado inicial', () => {
 test('La cobertura dispone de filtros y muestra todas las posiciones conocidas', () => {
   assert.match(src, /type CoverageFilter =/);
   assert.match(src, /setCoverageFilter\(filter\)/);
-  assert.match(src, /coverageLocated/);
+  assert.match(src, /const coverageDrivers = useMemo/);
+  assert.match(src, /coverageDriverIds\.has\(driver\.driverUserId\)/);
   assert.match(src, /mapViewMode === "coverage"/);
   assert.match(src, /driverCoordinate\(driver\)/);
 });
