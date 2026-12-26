@@ -2049,10 +2049,10 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                       <BriefcaseBusiness className="h-5 w-5" />
                     </div>
 
-                    <p className="mt-4 font-semibold text-foreground">No hay trabajos</p>
+                    <p className="mt-4 font-semibold text-foreground">{visibleOperationalOffers.length ? "No hay carreras asignadas o inmediatas en este filtro" : "No hay trabajos"}</p>
 
                     <p className="mt-1.5 max-w-md text-sm leading-relaxed text-muted-foreground">
-                      No existen operaciones que coincidan con los filtros seleccionados.
+                      {visibleOperationalOffers.length ? "Las ofertas programadas publicadas aparecen arriba, pendientes de asignación." : "No existen operaciones que coincidan con los filtros seleccionados."}
                     </p>
 
                     <div className="mt-4 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.13em] text-emerald-300/70">
@@ -2398,6 +2398,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                 projectId={projectId}
                 isVisible={tab === "mapa"}
                 openOffers={operationalOffers.rows}
+                openOffersUnavailable={operationalOffers.unavailable}
                 requestedOfferFocus={requestedOfferFocus}
                 onOfferFocusHandled={() => setRequestedOfferFocus(null)}
                 canViewCustomers={canCustomers}
