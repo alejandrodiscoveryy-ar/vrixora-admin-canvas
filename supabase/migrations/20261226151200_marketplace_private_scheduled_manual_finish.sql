@@ -73,7 +73,7 @@ declare
  existing public.marketplace_driver_customer_ratings%rowtype;
  linked_customer uuid;
  clean_note text:=nullif(btrim(target_internal_note),'');
- reason constant text:='private_scheduled_driver_attested_completion';
+ recovery_reason constant text:='private_scheduled_driver_attested_completion';
 begin
  if actor is null then raise exception 'AUTHENTICATION_REQUIRED' using errcode='42501'; end if;
  if target_confirmed_completed is not true then
@@ -104,7 +104,7 @@ begin
    join public.job_events e on e.project_id=r.project_id and e.job_id=r.job_id
       and e.operation_idempotency_key=r.idempotency_key
       and e.action='finish_service' and e.actor_kind='driver'
-      and e.actor_user_id=r.driver_user_id and e.reason=reason
+      and e.actor_user_id=r.driver_user_id and e.reason=recovery_reason
    where r.project_id=j.project_id and r.job_id=j.id and r.driver_user_id=actor
      and r.idempotency_key=target_idempotency_key;
    if found and existing.stars=target_stars and existing.internal_note is not distinct from clean_note then
@@ -123,7 +123,7 @@ begin
  insert into public.marketplace_driver_customer_ratings(
    project_id,job_id,customer_id,driver_user_id,stars,internal_note,idempotency_key
  ) values(j.project_id,j.id,linked_customer,actor,target_stars,clean_note,target_idempotency_key);
- j:=app_private.finish_marketplace_job_core(j.id,'driver',actor,null,reason,target_idempotency_key);
+ j:=app_private.finish_marketplace_job_core(j.id,'driver',actor,null,recovery_reason,target_idempotency_key);
  if j.status<>'settled' then raise exception 'SCHEDULED_MANUAL_FINISH_NOT_SETTLED' using errcode='22023'; end if;
  return jsonb_build_object('job_id',j.id,'status',j.status,'repeated',false);
 end
