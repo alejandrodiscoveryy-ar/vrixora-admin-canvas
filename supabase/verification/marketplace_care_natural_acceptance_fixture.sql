@@ -26,7 +26,7 @@ declare
  c1 constant uuid:='10000000-0000-4000-8000-000000000011';
  c2 constant uuid:='10000000-0000-4000-8000-000000000012';
  c3 constant uuid:='10000000-0000-4000-8000-000000000013';
- q1 uuid; q2 uuid; q_other uuid; q_old uuid; q_new uuid; q3 uuid; q4 uuid;
+ q1 uuid; q2 uuid; q_other uuid; q_old uuid; q_new uuid; q3 uuid; q4 uuid; q5 uuid;
  r jsonb; accepted_time text; sent_time text; old_ref text;
 begin
  insert into public.projects values(p,'tuktuk-control');
@@ -57,6 +57,10 @@ begin
  if not exists(select 1 from pg_locks where locktype='advisory' and pid=pg_backend_pid() and granted)
  then raise exception 'quote insert did not obtain transaction advisory lock';end if;
  r:=public.admin_mark_marketplace_whatsapp_quote_sent(p,q1);sent_time:=r->>'sent_at';
+ begin perform public.admin_confirm_marketplace_whatsapp_quote(p,q1,'ACEPTO!');
+  raise exception 'v2 bare legacy RPC bypass';exception when sqlstate '22023' then
+  if sqlerrm<>'CARE_BARE_ACCEPTANCE_USE_ATTESTED' then raise;end if;
+ end;
  q_other:=pg_temp.natural_quote(p,c2,owner_id,2);
  begin perform public.admin_confirm_marketplace_care_quote_attested(p,q1,'whatsapp','ACEPTO',false);
   raise exception 'unchecked bare accepted';exception when sqlstate '22023' then
@@ -66,7 +70,7 @@ begin
  if r->>'status'<>'accepted' or r->>'confirmation_evidence'<>'ACEPTO'
   or r->>'sent_at' is distinct from sent_time or r->>'sent_by'<>owner_id::text
   or r->>'acceptance_excerpt' is not null or r->'acceptance_facts'->>'passenger_count'<>'3'
-  or r->'acceptance_facts'->>'price_cup'<>'1975'
+  or (r->'acceptance_facts'->>'price_cup')::numeric<>1975
  then raise exception 'single bare acceptance corrupted evidence/facts';end if;
  accepted_time:=r->>'accepted_at';
  -- Exact accepted retry succeeds even if another quote appears afterward.
@@ -119,6 +123,11 @@ begin
  update public.marketplace_admin_whatsapp_quotes set quote_expires_at=now()-interval '1 minute' where id=q4;
  r:=public.admin_confirm_marketplace_care_quote_attested(p,q3,'whatsapp','ACEPTO',true);
  if r->>'status'<>'accepted' then raise exception 'expired legacy sibling interfered';end if;
+ -- Detailed v2 excerpt remains available even with another accepted sibling.
+ q5:=pg_temp.natural_quote(p,c3,owner_id,4);
+ perform public.admin_mark_marketplace_whatsapp_quote_sent(p,q5);
+ r:=public.admin_confirm_marketplace_whatsapp_quote(p,q5,'Acepto cuatro pasajeros y 1975, referencia de cotización ABCD1234.');
+ if r->>'status'<>'accepted' or r->>'confirmation_channel'<>'whatsapp' or r->'acceptance_facts'->>'passenger_count'<>'4' then raise exception 'detailed v2 legacy path changed';end if;
  if exists(select 1 from public.jobs) then raise exception 'natural acceptance published a job';end if;
  raise notice 'natural ACEPTO: sent only, exact facts/actor/replay, different customer, quoted/sent/accepted siblings, detailed evidence, expiry/supersession, TUK and legacy passed';
 end $tests$;
