@@ -30,6 +30,8 @@ test('el precio manual no modifica el publicador compartido ni las tarifas',()=>
  assert.match(sql,/target_manual_price <> trunc\(target_manual_price\)/);
  assert.match(sql,/revoke all on function public\.admin_publish_marketplace_care_manual_job/);
  assert.match(sql,/v_quote\.price_mode='manual'[\s\S]*CARE_MANUAL_PRICE_REQUIRES_ADMIN_PUBLICATION/);
+ assert.match(sql,/create trigger guard_care_manual_quote_job_link before insert on public\.marketplace_admin_care_jobs/);
+ assert.match(sql,/q\.job_id is distinct from new\.job_id/);
  assert.match(sql,/v_quote\.status<>'accepted'/);
  assert.match(sql,/v_quote\.accepted_by is null/);
  assert.match(sql,/v_proof\.actor_user_id<>v_actor/);
