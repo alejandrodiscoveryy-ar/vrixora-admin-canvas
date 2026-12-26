@@ -545,9 +545,12 @@ export default function MarketplaceCustomerCareWorkspace({
       "Vehículo: " + (VEHICLES.find((item) => item.value === whatsappQuote.vehicle_category_code)?.label ?? whatsappQuote.vehicle_category_code),
       ...(useImmediateV2 && whatsappQuote.service_code === "passenger" ? ["Pasajeros: " + savedPassengerCount(whatsappQuote)] : []),
       "Precio total: " + Number(whatsappQuote.expected_price).toLocaleString("es-CU", { maximumFractionDigits: 2 }) + " CUP",
-      "Referencia: " + whatsappQuote.id.slice(0, 8).toUpperCase(),
+      ...(!useImmediateV2 ? ["Referencia: " + whatsappQuote.id.slice(0, 8).toUpperCase()] : []),
       "Válida hasta: " + new Intl.DateTimeFormat("es-CU", { timeZone: "America/Havana", dateStyle: "short", timeStyle: "short" }).format(new Date(whatsappQuote.quote_expires_at)) + " (hora de Cuba).",
-      "Confirma este importe respondiendo ACEPTO y la referencia indicada.",
+      ...(useImmediateV2 ? [
+        "Confirma este servicio respondiendo ACEPTO a este mensaje.",
+        "Si recibiste varias cotizaciones, indica también la ruta y el importe que aceptas.",
+      ] : ["Confirma este importe respondiendo ACEPTO y la referencia indicada."]),
       "La carrera solo se enviará a los conductores después de tu aceptación.",
     ].join("\n")
     : "";
@@ -740,7 +743,7 @@ export default function MarketplaceCustomerCareWorkspace({
   });
   const confirmWhatsAppQuote = useMutation({
     mutationFn: async () => {
-      if (!whatsappQuote || !quoteMatchesCurrent || priorQuoteId || whatsappQuote.status !== "sent" || !acceptanceReviewed)
+      if (useImmediateV2 || !whatsappQuote || !quoteMatchesCurrent || priorQuoteId || whatsappQuote.status !== "sent" || !acceptanceReviewed)
         throw new Error("Revisa la respuesta y la cotización vigente.");
       await requireImmediateGate();
       if (currentRequestKey.current !== requestKey) throw new Error("La solicitud cambió.");
@@ -1264,15 +1267,15 @@ export default function MarketplaceCustomerCareWorkspace({
                     {!quoteMatchesCurrent ? (
                       <p role="alert" className="text-xs text-amber-200">Los datos, el precio o la vigencia no coinciden. Prepara una cotización nueva.</p>
                     ) : null}
-                    {whatsappMode ? <Textarea rows={6} readOnly value={quoteWhatsAppText} aria-label="Texto de cotización para enviar al cliente" className="text-xs" /> : null}
-                    {whatsappMode && quoteWhatsAppLink && quoteMatchesCurrent ? (
+                    {(whatsappMode || useImmediateV2) ? <Textarea rows={6} readOnly value={quoteWhatsAppText} aria-label="Texto de cotización para enviar al cliente" className="text-xs" /> : null}
+                    {(whatsappMode || useImmediateV2) && quoteWhatsAppLink && quoteMatchesCurrent ? (
                       <AdminWhatsAppOpenChooser links={quoteWhatsAppLink}
                         driverName={customer?.display_name ?? "cliente"}
                         inviteToGroup={false} buttonLabel="Abrir WhatsApp con cotización"
                         onChoose={() => setWhatsappOpened(true)}
                         buttonClassName="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20" />
                     ) : null}
-                    {whatsappMode && whatsappQuote.status === "quoted" && quoteMatchesCurrent ? (
+                    {(whatsappMode || useImmediateV2) && whatsappQuote.status === "quoted" && quoteMatchesCurrent ? (
                       <div className="space-y-2">
                         <p className="text-[11px] text-muted-foreground">
                           {whatsappOpened ? "WhatsApp se abrió. El envío aún no está confirmado." : "Abrir WhatsApp no envía el mensaje automáticamente."}
@@ -1285,7 +1288,7 @@ export default function MarketplaceCustomerCareWorkspace({
                           }}>He enviado la cotización</Button>
                       </div>
                     ) : null}
-                    {whatsappMode && whatsappQuote.status === "sent" && quoteMatchesCurrent ? (
+                    {!useImmediateV2 && whatsappMode && whatsappQuote.status === "sent" && quoteMatchesCurrent ? (
                       <div className="space-y-2">
                         <Label htmlFor="care-whatsapp-acceptance">Respuesta de aceptación recibida en WhatsApp</Label>
                         <Textarea id="care-whatsapp-acceptance" rows={2} maxLength={240} value={acceptanceExcerpt}
@@ -1306,7 +1309,7 @@ export default function MarketplaceCustomerCareWorkspace({
                     {useImmediateV2 && quoteMatchesCurrent && (whatsappQuote.status === "quoted" || whatsappQuote.status === "sent") ? (
                       <fieldset className="space-y-3 rounded-xl border border-cyan-400/20 bg-background/65 p-3">
                         <legend className="px-1 text-xs font-semibold">Confirmación del cliente por el operador</legend>
-                        <p className="text-xs text-muted-foreground">Registra solo una conversación real. No necesitas un código ni un mensaje «ACEPTO» si el cliente ya confirmó estos datos por otra vía.</p>
+                        <p className="text-xs text-muted-foreground">Registra solo una conversación real. Si enviaste una sola cotización vigente y el cliente respondió «ACEPTO» desde su contacto, copia esa respuesta. Si hay varias cotizaciones o una corrección, comprueba cuál aceptó y describe la ruta, cantidad e importe confirmados. No necesitas un código.</p>
                         <Label htmlFor="care-confirmation-channel">Vía de confirmación</Label>
                         <select id="care-confirmation-channel" value={confirmationChannel}
                           onChange={(event) => { setConfirmationChannel(event.target.value as ConfirmationChannel); setConfirmedFacts(false); }}
@@ -1316,7 +1319,7 @@ export default function MarketplaceCustomerCareWorkspace({
                         <Label htmlFor="care-confirmation-evidence">Evidencia real (nota privada del operador)</Label>
                         <Textarea id="care-confirmation-evidence" rows={3} maxLength={240} value={confirmationEvidence}
                           onChange={(event) => { setConfirmationEvidence(event.target.value); setConfirmedFacts(false); }}
-                          placeholder="Resume qué confirmó realmente el cliente, incluida la corrección si la hubo." />
+                          placeholder={confirmationChannel === "whatsapp" ? "ACEPTO (solo una cotización enviada y vigente), o describe la respuesta exacta que identifica esta oferta." : "Resume qué confirmó realmente el cliente, incluida la corrección si la hubo."} />
                         <div className="rounded-lg border border-border/50 bg-background/70 p-2 text-xs">
                           <p><strong>Ruta:</strong> {whatsappQuote.origin_text} → {whatsappQuote.destination_text}</p>
                           {whatsappQuote.service_code === "passenger" ? <p><strong>Pasajeros:</strong> {savedPassengerCount(whatsappQuote)}</p> : null}
@@ -1325,7 +1328,7 @@ export default function MarketplaceCustomerCareWorkspace({
                         <label className="flex items-start gap-2 text-xs text-muted-foreground">
                           <input type="checkbox" id="care-confirmed-facts" checked={confirmedFacts}
                             onChange={(event) => setConfirmedFacts(event.target.checked)} className="mt-0.5" />
-                          Confirmo que el cliente aceptó realmente esta ruta, {whatsappQuote.service_code === "passenger" ? "esta cantidad de pasajeros y " : ""}el precio total indicado.
+                          Confirmo que el cliente aceptó realmente esta ruta, {whatsappQuote.service_code === "passenger" ? "esta cantidad de pasajeros y " : ""}el precio total indicado. Si fue por WhatsApp, comprobé el contacto y cuál cotización aceptó.
                         </label>
                         <Button type="button" variant="outline" className="w-full"
                           disabled={!canAttest || confirmAttestedQuote.isPending || markWhatsAppQuoteSent.isPending || confirmWhatsAppQuote.isPending}
