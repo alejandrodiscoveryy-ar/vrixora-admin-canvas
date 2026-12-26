@@ -309,7 +309,8 @@ export default function MarketplaceCustomerCareWorkspace({
 
   const invalidateRequest = (preservePreviousQuote = true) => {
     if (!preservePreviousQuote) setPriorQuoteId(null);
-    else if (whatsappQuote?.care_immediate_v2 === true && ["quoted", "sent", "accepted"].includes(whatsappQuote.status))
+    else if (whatsappQuote && (immediatePassengersEnabled || whatsappQuote.care_immediate_v2 === true)
+      && ["quoted", "sent", "accepted"].includes(whatsappQuote.status))
       setPriorQuoteId(whatsappQuote.id);
     setLegacyQuoteRecovery(false);
     setPublished(null);
@@ -350,7 +351,7 @@ export default function MarketplaceCustomerCareWorkspace({
       setPicking(point ? null : "destination");
     }
     invalidateRequest();
-  }, [destinationPoint]);
+  }, [destinationPoint, whatsappQuote, immediatePassengersEnabled]);
   const editStop = (kind: Stop, value: string) => {
     pointVersion.current[kind] += 1;
     if (kind === "origin") { setOrigin(value); setOriginPoint(null); }
