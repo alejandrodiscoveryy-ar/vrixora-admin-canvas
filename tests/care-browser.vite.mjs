@@ -1,0 +1,97 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import tailwind from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+
+const here=dirname(fileURLToPath(import.meta.url));
+const root=resolve(here,"..");
+const fixture=resolve(here,"fixtures/care-browser");
+const container=process.env.CARE_PG_CONTAINER;
+if (!container || !/^[0-9a-f]{12,64}$/.test(container)) throw new Error("Requires disposable CI postgres container");
+const project="00000000-0000-4000-8000-000000000001";
+const customer="00000000-0000-4000-8000-000000000002";
+const owner="00000000-0000-4000-8000-000000000003";
+const support="00000000-0000-4000-8000-000000000004";
+const origin={lat:23.1,lon:-82.4,label:"Origen fixture"};
+const destination={lat:23.11,lon:-82.42,label:"Destino fixture"};
+const literal=(value,type) => value==null ? "null::"+type :
+ "'"+String(value).replaceAll("'","''")+"'::"+type;
+function sql(query) {
+ return execFileSync("docker",["exec","-i",container,"psql","-X","-qAt","-U","postgres","-d","care_fixture","-v","ON_ERROR_STOP=1","-c",query],{encoding:"utf8",timeout:10000}).trim();
+}
+function actorSQL(actor, query) {
+ if (![owner,support].includes(actor)) throw new Error("Unexpected fixture actor");
+ return sql("begin; set local role authenticated; set local \"request.jwt.claim.sub\" = "+literal(actor,"text").replace("::text","")+"; "+query+"; commit;");
+}
+const signatures={
+ admin_marketplace_care_manual_price_ready:[["target_project_id","uuid"]],
+ admin_list_marketplace_whatsapp_quotes:[["target_project_id","uuid"]],
+ admin_prepare_marketplace_whatsapp_quote:[["target_project_id","uuid"],["target_customer_id","uuid"],["target_request_key","uuid"],["target_verified_route_id","uuid"],["target_expected_price","numeric"],["target_origin_text","text"],["target_destination_text","text"],["target_notes","text"]],
+ admin_prepare_marketplace_care_manual_quote:[["target_project_id","uuid"],["target_customer_id","uuid"],["target_request_key","uuid"],["target_verified_route_id","uuid"],["target_expected_price","numeric"],["target_origin_text","text"],["target_destination_text","text"],["target_manual_price","numeric"],["target_manual_reason","text"],["target_notes","text"]],
+ admin_mark_marketplace_whatsapp_quote_sent:[["target_project_id","uuid"],["target_quote_id","uuid"]],
+ admin_confirm_marketplace_whatsapp_quote:[["target_project_id","uuid"],["target_quote_id","uuid"],["target_acceptance_excerpt","text"]],
+ admin_publish_marketplace_whatsapp_accepted_job:[["target_project_id","uuid"],["target_quote_id","uuid"],["target_verified_route_id","uuid"]],
+ admin_publish_marketplace_care_manual_job:[["target_project_id","uuid"],["target_quote_id","uuid"],["target_verified_route_id","uuid"]],
+};
+function gateway(actor, body) {
+ if (body.operation==="geocode") return {data:{data:[body.query.toLowerCase().includes("origen")?origin:destination]}};
+ if (body.operation==="reverse_geocode") return {data:{data:{label:body.point.lat===origin.lat?origin.label:destination.label}}};
+ if (body.operation==="route_quote") return {data:{data:{distance_km:3.8,duration_seconds:660,
+ route_points:[origin,destination],prices:{passenger_by_category:{tricycle:{recommended_price:1975}}}}}};
+ if (body.operation==="care_route_verify_v1") {
+  if (body.project_id!==project || body.target_service_code!=="passenger" || body.target_vehicle_category_code!=="tricycle"
+   || body.target_origin_point.lat!==origin.lat || body.target_destination_point.lat!==destination.lat)
+      throw new Error("Invalid fixture route");
+  const id=sql("insert into public.marketplace_admin_care_verified_routes(project_id,actor_user_id,service_code,vehicle_category_code,origin_point,destination_point,distance_km,duration_seconds,recommended_price) values("+literal(project,"uuid")+","+literal(actor,"uuid")+",'passenger','tricycle',"+
+   literal(JSON.stringify({lat:origin.lat,lon:origin.lon}),"jsonb")+","+literal(JSON.stringify({lat:destination.lat,lon:destination.lon}),"jsonb")+",3.8,660,1975) returning id");
+  return {data:{data:{verified_route_id:id,recommended_price:1975,distance_km:3.8,duration_seconds:660}}};
+ }
+ throw new Error("Unexpected fixture operation");
+}
+function bridge() {
+ return {name:"care-disposable-postgres-bridge",configureServer(server){
+  sql("insert into public.projects values("+literal(project,"uuid")+",'tuktuk-control'); insert into public.project_members values("+literal(project,"uuid")+","+literal(owner,"uuid")+",'owner'),("+literal(project,"uuid")+","+literal(support,"uuid")+",'support'); insert into public.customers values("+literal(project,"uuid")+","+literal(customer,"uuid")+",'Cliente fixture','+5350000000');");
+  server.middlewares.use("/__fixture",async(req,res)=>{
+   res.setHeader("Content-Type","application/json");
+   try{
+    if(req.method==="GET" && req.url==="/status"){
+     const result=sql("select jsonb_build_object('jobs',coalesce((select jsonb_agg(to_jsonb(j) order by published_at) from public.jobs j),'[]'::jsonb),'offers',coalesce((select jsonb_agg(to_jsonb(o)) from public.fixture_offers o),'[]'::jsonb),'quotes',coalesce((select jsonb_agg(to_jsonb(q) order by created_at) from public.marketplace_admin_whatsapp_quotes q),'[]'::jsonb))");
+     res.end(result);return;
+    }
+    if(req.method!=="POST") throw new Error("Unexpected fixture method");
+    let raw="";for await(const chunk of req)raw+=chunk;
+    const {actor,name,args,body}=JSON.parse(raw);
+    if (![owner,support].includes(actor)) throw new Error("Invalid fixture actor");
+    if(req.url==="/gateway"){res.end(JSON.stringify(gateway(actor,body)));return;}
+    if(req.url!=="/rpc")throw new Error("Unexpected fixture path");
+    if(name==="admin_lookup_marketplace_care_customer"){
+      res.end(JSON.stringify({data:{found:true,phone:args.target_phone,customer:{id:customer,display_name:"Cliente fixture",whatsapp_phone:"+5350000000"}}})); return;
+    }
+    if(name==="admin_marketplace_scheduled_assignments_ready"){res.end(JSON.stringify({data:false}));return;}
+    if(!Object.hasOwn(signatures,name)) throw new Error("Unexpected fixture RPC "+name);
+    const params=signatures[name].map(([key,type])=>literal(args[key],type)).join(",");
+    const result=actorSQL(actor,"select to_jsonb(public."+name+"("+params+"))");
+    res.end(JSON.stringify({data:JSON.parse(result)}));
+   }catch(e){console.error("Fixture RPC/gateway failed:",e.stderr?.toString().trim()||e.message);res.end(JSON.stringify({error:{message:e.stderr?.toString().trim()||e.message}}));}
+  });
+ }};
+}
+const stub=resolve(fixture,"stub.tsx");
+export default defineConfig({
+ root:fixture, plugins:[react(),tailwind(),bridge()],
+ resolve:{alias:[
+  {find:"@/lib/supabase-auth",replacement:stub},
+  {find:"@/lib/supabase",replacement:stub},
+  {find:"@/lib/marketplace-map",replacement:stub},
+  {find:"@/features/admin/MarketplaceTestRouteMap",replacement:stub},
+  {find:"@/features/admin/MarketplaceScheduledAssignmentPanel",replacement:stub},
+  {find:"@/features/admin/MarketplaceLiteContactCard",replacement:stub},
+  {find:"@/features/admin/AdminWhatsAppOpenChooser",replacement:stub},
+  {find:"@",replacement:resolve(root,"src")},
+ ]},
+ define:{"import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS":JSON.stringify("false")},
+ server:{host:"127.0.0.1",port:4179,strictPort:true,fs:{allow:[root]}},
+ cacheDir:resolve(root,"node_modules/.vite-care-fixture"),
+});
