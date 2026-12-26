@@ -5,11 +5,15 @@ CREATE ROLE authenticated NOLOGIN;
 CREATE SCHEMA auth;
 CREATE SCHEMA app_private;
 GRANT USAGE ON SCHEMA auth, app_private TO authenticated;
-CREATE TABLE public.projects (id uuid PRIMARY KEY, slug text NOT NULL);
-INSERT INTO public.projects VALUES ('00000000-0000-0000-0000-000000000001','tuktuk-control'), ('00000000-0000-0000-0000-000000000002','other');
+CREATE TABLE public.projects (id uuid PRIMARY KEY, slug text NOT NULL, owner_id uuid NOT NULL);
+CREATE TABLE public.project_members (project_id uuid NOT NULL, user_id uuid NOT NULL, role text NOT NULL);
+INSERT INTO public.projects VALUES ('00000000-0000-0000-0000-000000000001','tuktuk-control','00000000-0000-0000-0000-000000000011'), ('00000000-0000-0000-0000-000000000002','other','00000000-0000-0000-0000-000000000013');
+INSERT INTO public.project_members VALUES ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000012','admin'), ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000013','support');
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-CREATE FUNCTION app_private.is_project_owner(uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT auth.uid() = '00000000-0000-0000-0000-000000000011'::uuid $$;
-CREATE FUNCTION app_private.is_project_administrator(uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT auth.uid() = '00000000-0000-0000-0000-000000000012'::uuid $$;
+-- Same authorization predicates as the observed production helpers; fixture data only.
+CREATE FUNCTION app_private.is_project_owner(target_project_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $ SELECT (SELECT auth.uid()) IS NOT NULL AND EXISTS (SELECT 1 FROM public.projects WHERE id = target_project_id AND owner_id = (SELECT auth.uid())) $;
+CREATE FUNCTION app_private.is_project_administrator(target_project_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $ SELECT (SELECT auth.uid()) IS NOT NULL AND EXISTS (SELECT 1 FROM public.project_members m WHERE m.project_id = target_project_id AND m.user_id = (SELECT auth.uid()) AND m.role = 'admin') $;
+REVOKE ALL ON FUNCTION app_private.is_project_administrator(uuid) FROM PUBLIC,anon,authenticated;
 \ir ../migrations/20261226181000_admin_tuktuk_procedure_manual.sql
 DO $$ BEGIN
  IF has_function_privilege('anon','public.admin_get_tuktuk_manual_v1(uuid)','execute') OR has_function_privilege('anon','app_private.admin_get_tuktuk_manual_v1(uuid)','execute') THEN RAISE EXCEPTION 'anonymous execute grant'; END IF;
