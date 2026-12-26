@@ -507,6 +507,7 @@ Deno.serve(async (request: Request) => {
         "driver_document_signed_url",
         "test_lab_create_v3",
         "care_route_verify_v1",
+        "care_route_verify_v2",
         "care_scheduled_route_verify_v1",
         "care_open_scheduled_route_verify_v1",
       ].includes(operation)
@@ -988,7 +989,8 @@ Deno.serve(async (request: Request) => {
       return reply({ data: { verified_route_id: proof } });
     }
 
-    if (operation === "care_route_verify_v1") {
+    if (operation === "care_route_verify_v1" || operation === "care_route_verify_v2") {
+      const careV2 = operation === "care_route_verify_v2";
       const { data: authData, error: authError } =
         await userClient.auth.getUser();
 
@@ -1003,6 +1005,13 @@ Deno.serve(async (request: Request) => {
 
       if (permissionError || allowed !== true)
         throw new Error("CARE_PERMISSION_DENIED");
+
+      if (careV2) {
+        const { data: ready, error: readinessError } = await userClient.rpc(
+          "admin_marketplace_care_attested_confirmation_ready", { target_project_id: projectId },
+        );
+        if (readinessError || ready !== true) throw new Error("CARE_IMMEDIATE_V2_DISABLED");
+      }
 
       const readPoint = (raw: any) => {
         const lat = Number(raw?.lat);
@@ -1030,6 +1039,12 @@ Deno.serve(async (request: Request) => {
           !["motorcycle","bicitaxi","tricycle","light_car"].includes(vehicleCode))
         throw new Error("CARE_SERVICE_INVALID");
 
+      const requestedPassengers = body?.target_passenger_count;
+      if (careV2 && ((serviceCode === "passenger" &&
+        (typeof requestedPassengers !== "number" || !Number.isInteger(requestedPassengers) || requestedPassengers < 1 || requestedPassengers > 64)) ||
+        (serviceCode !== "passenger" && requestedPassengers != null)))
+        throw new Error("CARE_PASSENGER_COUNT_INVALID");
+      const passengers = serviceCode === "passenger" ? (careV2 ? requestedPassengers as number : 1) : null;
       const cargoWeight = serviceCode === "cargo"
         ? Number(body?.target_cargo_weight_kg) : null;
 
@@ -1081,7 +1096,7 @@ Deno.serve(async (request: Request) => {
           {
             target_service_code: serviceCode,
             target_vehicle_category_code: vehicleCode,
-            target_passenger_count: serviceCode === "passenger" ? 1 : null,
+            target_passenger_count: passengers,
             target_distance_km: km,
             target_stop_count: 0,
             target_destination_lat: destination.lat,
@@ -1110,6 +1125,7 @@ Deno.serve(async (request: Request) => {
           duration_seconds: duration,
           recommended_price: price,
           cargo_weight_kg: cargoWeight,
+          ...(careV2 ? { care_immediate_v2: true, passenger_count: passengers } : {}),
         })
         .select("id")
         .single();
@@ -1124,6 +1140,7 @@ Deno.serve(async (request: Request) => {
           distance_km: km,
           duration_seconds: duration,
           recommended_price: price,
+          ...(careV2 ? { passenger_count: passengers, care_immediate_v2: true } : {}),
         },
       });
     }

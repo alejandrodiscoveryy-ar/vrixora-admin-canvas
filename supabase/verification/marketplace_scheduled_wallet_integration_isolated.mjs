@@ -44,6 +44,8 @@ try {
    console.log('applied',++section,path);
  }
  console.log('scheduled candidate passed using the canonical synthetic wallet fixture');
+ await db.exec(read('supabase/verification/marketplace_scheduled_care_capacity_isolated.sql'));
+ console.log('canonical immediate passenger capacity and reserve-only acceptance passed');
  if(process.env.MARKETPLACE_SYNTHETIC_CANCEL_DEFINITIONS) {
  const cancellationDefinitions=pathToFileURL(resolve(process.env.MARKETPLACE_SYNTHETIC_CANCEL_DEFINITIONS)+"/");
  const source="";

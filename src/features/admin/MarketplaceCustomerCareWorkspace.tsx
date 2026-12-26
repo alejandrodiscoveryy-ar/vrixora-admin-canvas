@@ -24,6 +24,7 @@ import { interpretManualWhatsAppMessage } from "@/lib/marketplace-whatsapp-manua
 type Stop = "origin" | "destination";
 type ServiceCode = "passenger" | "courier" | "cargo";
 type VehicleCode = "motorcycle" | "bicitaxi" | "tricycle" | "light_car";
+type ConfirmationChannel = "phone" | "whatsapp" | "in_person";
 type Customer = { id: string; display_name: string; whatsapp_phone: string; created_at?: string };
 type CustomerReply = { found: boolean; phone: string; created?: boolean; customer?: Customer };
 type Quote = {
@@ -51,7 +52,12 @@ type WhatsAppQuote = {
   manual_reason?: string | null;
   notes: string | null;
   cargo_weight_kg: number | null;
-  status: "quoted" | "sent" | "accepted" | "published";
+  passenger_count?: number | null;
+  confirmation_channel?: ConfirmationChannel | null;
+  confirmation_evidence?: string | null;
+  acceptance_facts?: unknown;
+  care_immediate_v2?: boolean | null;
+  status: "quoted" | "sent" | "accepted" | "published" | "superseded";
   quote_expires_at: string;
 };
 type Published = {
@@ -62,6 +68,14 @@ type Published = {
   expires_at: string;
   repeated: boolean;
 };
+
+const CONFIRMATION_CHANNELS: Record<ConfirmationChannel, string> = {
+  phone: "Llamada", whatsapp: "WhatsApp", in_person: "En persona",
+};
+
+function savedPassengerCount(saved: WhatsAppQuote): number | null {
+  return saved.service_code === "passenger" ? saved.passenger_count ?? 1 : null;
+}
 
 const SERVICES: Array<{ value: ServiceCode; label: string }> = [
   { value: "passenger", label: "Pasajeros" },
@@ -100,6 +114,8 @@ function message(error: unknown): string {
     CUSTOMER_NAME_INVALID: "Introduce el nombre completo del cliente.",
     CARE_CUSTOMER_NOT_FOUND: "La ficha cambió. Busca nuevamente el teléfono.",
     CARE_PRICE_CHANGED: "La tarifa cambió. Actualiza la ruta antes de publicar.",
+    CARE_PASSENGER_COUNT_CHANGED: "La cantidad de pasajeros no coincide con la verificación. Actualiza la cotización.",
+    CARE_PASSENGER_COUNT_INVALID: "Indica una cantidad de pasajeros válida.",
     CARE_MANUAL_ADMIN_REQUIRED: "Solo un administrador o propietario puede fijar un precio manual.",
     CARE_MANUAL_PRICE_INVALID: "Indica un importe entre 1 y 100.000 CUP, sin centavos.",
     CARE_MANUAL_REASON_REQUIRED: "Indica el motivo del precio manual.",
@@ -145,6 +161,7 @@ export default function MarketplaceCustomerCareWorkspace({
   const [preferredContact, setPreferredContact] = useState("phone");
   const [notes, setNotes] = useState("");
   const [cargoWeight, setCargoWeight] = useState("");
+  const [passengers, setPassengers] = useState("");
   const [origin, setOrigin] = useState("");
   const [destination, setDestination] = useState("");
   const [originPoint, setOriginPoint] = useState<TestPoint | null>(null);
@@ -156,6 +173,7 @@ export default function MarketplaceCustomerCareWorkspace({
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [published, setPublished] = useState<Published | null>(null);
   const [requestKey, setRequestKey] = useState<string>(() => crypto.randomUUID());
+  const currentRequestKey = useRef(requestKey);
   const [scheduledModeSelected, setScheduledModeSelected] = useState(false);
   const [openScheduledModeSelected, setOpenScheduledModeSelected] = useState(false);
   const mayConfigureScheduling = import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS === "true"
@@ -195,6 +213,41 @@ export default function MarketplaceCustomerCareWorkspace({
   useEffect(() => {
     setScheduledModeSelected(false); setOpenScheduledModeSelected(false);
   }, [projectId, schedulingActorId]);
+  // A fresh request can retain the explicitly disabled legacy flow. Once v2
+  // was available for this request, any lost/uncertain gate fails closed until
+  // the operator explicitly starts a different request.
+  const immediatePassengersFlag = import.meta.env.VITE_ENABLE_CARE_IMMEDIATE_PASSENGERS === "true";
+  const mayConfigureImmediatePassengers = immediatePassengersFlag
+    && canManageMarketplace && canViewCustomers && !authLoading && !!schedulingActorId;
+  const checkImmediateReadiness = async () => {
+    const actor = schedulingActorId;
+    const before = await getSupabaseClient().auth.getSession();
+    if (!actor || before.error || before.data.session?.user?.id !== actor)
+      throw new Error("No se confirmó la sesión de Asistencia.");
+    const ready = await rpc<boolean>("admin_marketplace_care_attested_confirmation_ready", { target_project_id: projectId });
+    const after = await getSupabaseClient().auth.getSession();
+    if (after.error || after.data.session?.user?.id !== actor || typeof ready !== "boolean")
+      throw new Error("No se confirmó el acceso de Asistencia.");
+    return ready;
+  };
+  const immediateReadiness = useQuery({
+    queryKey: ["care-immediate-passengers-ready", projectId, schedulingActorId],
+    queryFn: checkImmediateReadiness,
+    enabled: mayConfigureImmediatePassengers,
+    placeholderData: undefined,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const immediatePassengersEnabled = mayConfigureImmediatePassengers
+    && immediateReadiness.data === true && !immediateReadiness.isError;
+  const [immediateV2Started, setImmediateV2Started] = useState(false);
+  useEffect(() => {
+    if (immediatePassengersEnabled) setImmediateV2Started(true);
+  }, [immediatePassengersEnabled]);
+  const explicitLegacyReady = immediatePassengersFlag && immediateReadiness.data === false
+    && !immediateReadiness.isError && !immediateV2Started;
   const [careTab, setCareTab] = useState<"requests" | "lite-settings">("requests");
   const [whatsappMode, setWhatsappMode] = useState(false);
   const [priceMode, setPriceMode] = useState<"platform" | "manual">("platform");
@@ -214,9 +267,17 @@ export default function MarketplaceCustomerCareWorkspace({
   const validPriceMode = !manualPriceMode || (maySetManualPrice && validManualPrice && manualReason.trim().length >= 3 && manualReason.trim().length <= 240);
   const [whatsappRawMessage, setWhatsappRawMessage] = useState("");
   const [whatsappQuote, setWhatsappQuote] = useState<WhatsAppQuote | null>(null);
+  const [legacyQuoteRecovery, setLegacyQuoteRecovery] = useState(false);
+  const [priorQuoteId, setPriorQuoteId] = useState<string | null>(null);
+  const useImmediateV2 = immediatePassengersEnabled && !legacyQuoteRecovery;
+  const immediateFeatureAvailable = !immediatePassengersFlag || immediatePassengersEnabled
+    || explicitLegacyReady || (legacyQuoteRecovery && !immediateReadiness.isError && immediateReadiness.data === false);
   const [whatsappOpened, setWhatsappOpened] = useState(false);
   const [acceptanceExcerpt, setAcceptanceExcerpt] = useState("");
   const [acceptanceReviewed, setAcceptanceReviewed] = useState(false);
+  const [confirmationChannel, setConfirmationChannel] = useState<ConfirmationChannel>("phone");
+  const [confirmationEvidence, setConfirmationEvidence] = useState("");
+  const [confirmedFacts, setConfirmedFacts] = useState(false);
   const [quoteRefresh, setQuoteRefresh] = useState(0);
   const pointVersion = useRef({ origin: 0, destination: 0 });
 
@@ -260,16 +321,27 @@ export default function MarketplaceCustomerCareWorkspace({
   const customerName = customer?.display_name ?? clientName;
   const canRegister = canRegisterCustomers && !customer && validPhone(normalizedPhone) && clientName.trim().length >= 2;
 
-  const invalidateRequest = () => {
+  const invalidateRequest = (preservePreviousQuote = true) => {
+    if (!preservePreviousQuote) {
+      setPriorQuoteId(null);
+      if (immediateReadiness.data === false && !immediateReadiness.isError) setImmediateV2Started(false);
+    }
+    else if (whatsappQuote && (immediatePassengersEnabled || whatsappQuote.care_immediate_v2 === true)
+      && ["quoted", "sent", "accepted"].includes(whatsappQuote.status))
+      setPriorQuoteId(whatsappQuote.id);
+    setLegacyQuoteRecovery(false);
     setPublished(null);
     setWhatsappQuote(null);
     setWhatsappOpened(false);
     setAcceptanceExcerpt("");
     setAcceptanceReviewed(false);
-    setRequestKey(crypto.randomUUID());
+    setConfirmationEvidence(""); setConfirmedFacts(false);
+    const nextKey = crypto.randomUUID();
+    currentRequestKey.current = nextKey;
+    setRequestKey(nextKey);
   };
   const onPhone = (value: string) => {
-    setClientPhone(value); setRegistered(null); setClientName(""); invalidateRequest();
+    setClientPhone(value); setRegistered(null); setClientName(""); invalidateRequest(false);
   };
   const register = useMutation({
     mutationFn: () => rpc<CustomerReply>("admin_register_marketplace_care_customer", {
@@ -296,7 +368,7 @@ export default function MarketplaceCustomerCareWorkspace({
       setPicking(point ? null : "destination");
     }
     invalidateRequest();
-  }, [destinationPoint]);
+  }, [destinationPoint, whatsappQuote, immediatePassengersEnabled]);
   const editStop = (kind: Stop, value: string) => {
     pointVersion.current[kind] += 1;
     if (kind === "origin") { setOrigin(value); setOriginPoint(null); }
@@ -307,21 +379,21 @@ export default function MarketplaceCustomerCareWorkspace({
   const reset = () => {
     setClientPhone(""); setClientName(""); setRegistered(null);
     setService("passenger"); setVehicle("tricycle"); setPreferredContact("phone");
-    setNotes(""); setCargoWeight(""); setOrigin(""); setDestination("");
+    setNotes(""); setCargoWeight(""); setPassengers(""); setOrigin(""); setDestination("");
     setOriginPoint(null); setDestinationPoint(null); setPicking("origin");
     setSuggestions({ origin: [], destination: [] }); setQuote(null); setQuoteError(null);
-    setWhatsappRawMessage("");
+    setWhatsappRawMessage(""); setConfirmationChannel("phone");
     setPriceMode("platform"); setManualPrice(""); setManualReason("");
     pointVersion.current.origin += 1; pointVersion.current.destination += 1;
-    invalidateRequest();
+    invalidateRequest(false);
   };
   const prepareNextSegment = () => {
     setPriceMode("platform"); setManualPrice(""); setManualReason("");
-    setNotes(""); setOrigin(""); setDestination("");
+    setNotes(""); setPassengers(""); setOrigin(""); setDestination("");
     setOriginPoint(null); setDestinationPoint(null); setPicking("origin");
     setSuggestions({ origin: [], destination: [] });
     pointVersion.current.origin += 1; pointVersion.current.destination += 1;
-    invalidateRequest();
+    invalidateRequest(false);
     document.getElementById("care-origin")?.focus();
   };
   useEffect(() => {
@@ -367,10 +439,13 @@ export default function MarketplaceCustomerCareWorkspace({
       }
     } catch { /* Conservar el marcador si el geocodificador no responde. */ }
   };
-  const routeKey = `${originPoint?.lat ?? ""},${originPoint?.lon ?? ""}|${destinationPoint?.lat ?? ""},${destinationPoint?.lon ?? ""}|${service}|${vehicle}`;
+  const passengerCount = service === "passenger" && /^[1-9][0-9]?$/.test(passengers)
+    && Number(passengers) <= 64 ? Number(passengers) : null;
+  const validPassengers = !useImmediateV2 || service !== "passenger" || passengerCount !== null;
+  const routeKey = `${originPoint?.lat ?? ""},${originPoint?.lon ?? ""}|${destinationPoint?.lat ?? ""},${destinationPoint?.lon ?? ""}|${service}|${vehicle}${useImmediateV2 ? `|v2|passengers:${passengerCount ?? ""}` : ""}`;
   useEffect(() => {
     setQuote(null); setQuoteError(null);
-    if (scheduledMode || !originPoint || !destinationPoint) { setQuoteLoading(false); return; }
+    if (scheduledMode || !immediateFeatureAvailable || !validPassengers || !originPoint || !destinationPoint) { setQuoteLoading(false); return; }
     let cancelled = false;
     setQuoteLoading(true);
     const timer = window.setTimeout(() => {
@@ -379,7 +454,7 @@ export default function MarketplaceCustomerCareWorkspace({
           operation: "route_quote",
           origin: { lat: originPoint.lat, lon: originPoint.lon },
           destination: { lat: destinationPoint.lat, lon: destinationPoint.lon },
-          pricing: { service_code: service, vehicle_category_code: vehicle, passenger_count: 1, cargo_weight_kg: service === "cargo" ? Number(cargoWeight) || null : null, stop_count: 0 },
+          pricing: { service_code: service, vehicle_category_code: vehicle, passenger_count: useImmediateV2 ? passengerCount : 1, cargo_weight_kg: service === "cargo" ? Number(cargoWeight) || null : null, stop_count: 0 },
         },
       }).then(({ data, error }) => {
         if (cancelled) return;
@@ -400,8 +475,9 @@ export default function MarketplaceCustomerCareWorkspace({
         .finally(() => { if (!cancelled) setQuoteLoading(false); });
     }, 400);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [originPoint, destinationPoint, service, vehicle, routeKey, cargoWeight, quoteRefresh, scheduledMode]);
-  const validQuote = quote?.key === routeKey ? quote : null;
+  }, [originPoint, destinationPoint, service, vehicle, routeKey, cargoWeight, quoteRefresh, scheduledMode, useImmediateV2, immediateFeatureAvailable, passengerCount, validPassengers]);
+  const validQuote = immediateFeatureAvailable && validPassengers && quote?.key === routeKey ? quote : null;
+  const requiresAcceptedQuote = whatsappMode || immediatePassengersEnabled;
   const effectivePrice = manualPriceMode ? (validManualPrice ? Number(manualPrice) : null) : validQuote?.recommendedPrice ?? null;
   const weight = Number(cargoWeight);
   const validCargo = service !== "cargo" || (Number.isFinite(weight) && weight > 0 && weight <= 10000);
@@ -410,7 +486,7 @@ export default function MarketplaceCustomerCareWorkspace({
     queryFn: () => rpc<WhatsAppQuote[]>("admin_list_marketplace_whatsapp_quotes", {
       target_project_id: projectId,
     }),
-    enabled: !scheduledMode && whatsappMode && canManageMarketplace && canViewCustomers,
+    enabled: !scheduledMode && requiresAcceptedQuote && canManageMarketplace && canViewCustomers,
     staleTime: 15_000,
   });
   const quoteMatchesCurrent = !!(whatsappQuote && customer && validQuote
@@ -419,6 +495,9 @@ export default function MarketplaceCustomerCareWorkspace({
     && whatsappQuote.customer_id === customer.id
     && whatsappQuote.service_code === service
     && whatsappQuote.vehicle_category_code === vehicle
+    && (whatsappQuote.care_immediate_v2 !== true || immediatePassengersEnabled)
+    && (!immediatePassengersFlag || ((whatsappQuote.care_immediate_v2 === true) === useImmediateV2))
+    && (!immediatePassengersEnabled || savedPassengerCount(whatsappQuote) === passengerCount)
     && whatsappQuote.origin_text === origin.trim()
     && whatsappQuote.destination_text === destination.trim()
     && (whatsappQuote.notes ?? "") === notes.trim()
@@ -435,13 +514,13 @@ export default function MarketplaceCustomerCareWorkspace({
     && Number(whatsappQuote.destination_point.lon) === destinationPoint.lon
     && new Date(whatsappQuote.quote_expires_at).getTime() > Date.now());
   const acceptedWhatsAppQuote = quoteMatchesCurrent && whatsappQuote?.status === "accepted";
-  const canPrepareWhatsAppQuote = !scheduledMode && whatsappMode && canManageMarketplace && !!customer
+  const canPrepareWhatsAppQuote = !scheduledMode && immediateFeatureAvailable && validPassengers && requiresAcceptedQuote && canManageMarketplace && !!customer
     && !!originPoint && !!destinationPoint && !!validQuote && !quoteLoading && validCargo
     && validPriceMode && !whatsappQuote && !published;
-  const canPublish = !scheduledMode && canManageMarketplace && !!customer && !!originPoint && !!destinationPoint &&
-    !!validQuote && !quoteLoading && validCargo && validPriceMode && !published &&
-    (!manualPriceMode || (whatsappMode && acceptedWhatsAppQuote)) &&
-    (!whatsappMode || acceptedWhatsAppQuote);
+  const canPublish = !scheduledMode && immediateFeatureAvailable && validPassengers && canManageMarketplace && !!customer && !!originPoint && !!destinationPoint &&
+    !!validQuote && !quoteLoading && validCargo && validPriceMode && !published && !priorQuoteId &&
+    (!manualPriceMode || (requiresAcceptedQuote && acceptedWhatsAppQuote)) &&
+    (!requiresAcceptedQuote || acceptedWhatsAppQuote);
   const quoteWhatsAppText = whatsappQuote
     ? [
       "TUKTUK | Cotización de servicio",
@@ -449,6 +528,7 @@ export default function MarketplaceCustomerCareWorkspace({
       "Destino: " + whatsappQuote.destination_text,
       "Servicio: " + (SERVICES.find((item) => item.value === whatsappQuote.service_code)?.label ?? whatsappQuote.service_code),
       "Vehículo: " + (VEHICLES.find((item) => item.value === whatsappQuote.vehicle_category_code)?.label ?? whatsappQuote.vehicle_category_code),
+      ...(useImmediateV2 && whatsappQuote.service_code === "passenger" ? ["Pasajeros: " + savedPassengerCount(whatsappQuote)] : []),
       "Precio total: " + Number(whatsappQuote.expected_price).toLocaleString("es-CU", { maximumFractionDigits: 2 }) + " CUP",
       "Referencia: " + whatsappQuote.id.slice(0, 8).toUpperCase(),
       "Válida hasta: " + new Intl.DateTimeFormat("es-CU", { timeZone: "America/Havana", dateStyle: "short", timeStyle: "short" }).format(new Date(whatsappQuote.quote_expires_at)) + " (hora de Cuba).",
@@ -465,6 +545,7 @@ export default function MarketplaceCustomerCareWorkspace({
     !originPoint ? "ubicación exacta de recogida" : null,
     !destinationPoint ? "ubicación exacta de destino" : null,
     !validCargo ? "peso de la carga" : null,
+    !validPassengers ? "cantidad de pasajeros" : null,
     !validQuote ? "calcular tarifa" : null,
   ].filter((value): value is string => value !== null);
   const customerQuestions = missingWhatsAppFields.filter((part) => part !== "calcular tarifa" && part !== "identificar o registrar al cliente");
@@ -477,6 +558,14 @@ export default function MarketplaceCustomerCareWorkspace({
     : null;
   const recoverWhatsAppQuote = (saved: WhatsAppQuote) => {
     if (!saved.whatsapp_phone) return;
+    if (priorQuoteId && saved.id === priorQuoteId) {
+      toast.error("Estás corrigiendo esta referencia. Completa la nueva cotización antes de recuperar la anterior.");
+      return;
+    }
+    if (saved.care_immediate_v2 === true && !immediatePassengersEnabled) {
+      toast.error("La cotización requiere la verificación de solicitudes inmediatas; no se abrirá en modo anterior.");
+      return;
+    }
     setWhatsappMode(true);
     setPriceMode(saved.price_mode === "manual" ? "manual" : "platform");
     setManualPrice(saved.price_mode === "manual" ? String(saved.expected_price) : "");
@@ -488,12 +577,16 @@ export default function MarketplaceCustomerCareWorkspace({
     setOrigin(saved.origin_text); setDestination(saved.destination_text);
     setOriginPoint(parsePoint(saved.origin_point)); setDestinationPoint(parsePoint(saved.destination_point));
     setCargoWeight(saved.cargo_weight_kg == null ? "" : String(saved.cargo_weight_kg));
+    setPassengers(saved.service_code === "passenger" ? String(savedPassengerCount(saved)) : "");
     setNotes(saved.notes ?? "");
     setSuggestions({ origin: [], destination: [] });
     pointVersion.current.origin += 1; pointVersion.current.destination += 1;
     setQuote(null); setQuoteError(null); setPublished(null);
-    setWhatsappQuote(saved); setRequestKey(saved.request_key);
+    setWhatsappQuote(saved); currentRequestKey.current = saved.request_key; setRequestKey(saved.request_key);
+    setLegacyQuoteRecovery(saved.care_immediate_v2 !== true); setPriorQuoteId(null);
     setWhatsappOpened(false); setAcceptanceExcerpt(""); setAcceptanceReviewed(false);
+    setConfirmationChannel(saved.confirmation_channel ?? "whatsapp");
+    setConfirmationEvidence(""); setConfirmedFacts(false);
   };
   const extractWhatsAppMessage = () => {
     const parsed = interpretManualWhatsAppMessage(whatsappRawMessage);
@@ -506,24 +599,34 @@ export default function MarketplaceCustomerCareWorkspace({
     if (parsed.service) setService(parsed.service);
     if (parsed.vehicle) setVehicle(parsed.vehicle);
     setPreferredContact("whatsapp");
-    invalidateRequest();
+    invalidateRequest(!parsed.clientPhone);
     toast.info(parsed.hints.length
       ? "Datos detectados. Comprueba lo que falta y selecciona ambos puntos exactos en el mapa."
       : "Revisa los datos y confirma ambos puntos exactos en el mapa.");
   };
+  const requireImmediateGate = async () => {
+    if (!immediatePassengersFlag) return;
+    const ready = await checkImmediateReadiness();
+    if (useImmediateV2 && ready) return;
+    if (!useImmediateV2 && legacyQuoteRecovery) return; // exact existing v1 quote
+    if (!useImmediateV2 && !ready && explicitLegacyReady) return; // fresh, explicitly dormant/unsupported
+    throw new Error("Acceso a la confirmación de solicitudes cambió. No se realizará la acción; revisa los datos.");
+  };
   const verifyWhatsAppRoute = async () => {
-    if (!customer || !originPoint || !destinationPoint || !validQuote || !validCargo)
+    if (!customer || !originPoint || !destinationPoint || !validQuote || !validCargo || !validPassengers)
       throw new Error("Completa los datos y calcula la tarifa antes de preparar la cotización.");
+    await requireImmediateGate();
     const { data: verified, error } = await getSupabaseClient().functions.invoke(
       "marketplace-map-admin-gateway",
       { body: {
-        operation: "care_route_verify_v1",
+        operation: useImmediateV2 ? "care_route_verify_v2" : "care_route_verify_v1",
         project_id: projectId,
         target_service_code: service,
         target_vehicle_category_code: vehicle,
         target_origin_point: { lat: originPoint.lat, lon: originPoint.lon },
         target_destination_point: { lat: destinationPoint.lat, lon: destinationPoint.lon },
         target_cargo_weight_kg: service === "cargo" ? weight : null,
+        ...(useImmediateV2 ? { target_passenger_count: passengerCount } : {}),
       } }
     );
     if (error || verified?.error) throw error ?? new Error(String(verified?.error));
@@ -532,6 +635,8 @@ export default function MarketplaceCustomerCareWorkspace({
     if (typeof routeId !== "string" || !/^[0-9a-f-]{36}$/i.test(routeId)
       || !Number.isFinite(verifiedPrice) || verifiedPrice <= 0)
       throw new Error("CARE_ROUTE_VERIFICATION_FAILED");
+    if (useImmediateV2 && verified?.data?.passenger_count !== passengerCount)
+      throw new Error("CARE_PASSENGER_COUNT_CHANGED");
     if (Math.round(verifiedPrice * 100) !== Math.round(validQuote.recommendedPrice * 100))
       throw new Error("CARE_PRICE_CHANGED");
     return { routeId, verifiedPrice };
@@ -540,35 +645,66 @@ export default function MarketplaceCustomerCareWorkspace({
     mutationFn: async () => {
       if (!canPrepareWhatsAppQuote || !customer) throw new Error("Completa la solicitud antes de cotizar.");
       const { routeId, verifiedPrice } = await verifyWhatsAppRoute();
-      return rpc<WhatsAppQuote>(manualPriceMode ? "admin_prepare_marketplace_care_manual_quote" : "admin_prepare_marketplace_whatsapp_quote", {
+      if (currentRequestKey.current !== requestKey) throw new Error("Se modificó la solicitud. Prepara la cotización actual.");
+      const quoteArgs = {
         target_project_id: projectId,
         target_customer_id: customer.id,
         target_request_key: requestKey,
         target_verified_route_id: routeId,
         target_expected_price: verifiedPrice,
-        ...(manualPriceMode ? { target_manual_price: Number(manualPrice), target_manual_reason: manualReason.trim() } : {}),
         target_origin_text: origin.trim(),
         target_destination_text: destination.trim(),
         target_notes: notes.trim() || null,
-      });
+      };
+      // A replacement is prepared and its previous reference superseded in
+      // ONE transaction. An unsuccessful replacement cannot become an orphan
+      // quote that could later be independently accepted.
+      const saved = priorQuoteId
+        ? await rpc<WhatsAppQuote>("admin_prepare_marketplace_care_corrected_quote", {
+          ...quoteArgs,
+          target_old_quote_id: priorQuoteId,
+          target_price_mode: priceMode,
+          target_manual_price: manualPriceMode ? Number(manualPrice) : null,
+          target_manual_reason: manualPriceMode ? manualReason.trim() : null,
+          target_reason: "Corrección de los datos de la solicitud por el operador",
+        })
+        : await rpc<WhatsAppQuote>(manualPriceMode ? "admin_prepare_marketplace_care_manual_quote" : "admin_prepare_marketplace_whatsapp_quote", {
+          ...quoteArgs,
+          ...(manualPriceMode ? { target_manual_price: Number(manualPrice), target_manual_reason: manualReason.trim() } : {}),
+        });
+      if (currentRequestKey.current !== requestKey || saved.request_key !== requestKey)
+        throw new Error("La cotización ya no coincide con la solicitud actual.");
+      if (useImmediateV2 && (saved.care_immediate_v2 !== true || saved.passenger_count !== passengerCount))
+        throw new Error("CARE_PASSENGER_COUNT_CHANGED");
+      return saved;
     },
     onSuccess: (saved) => {
+      if (currentRequestKey.current !== saved.request_key) return;
+      setPriorQuoteId(null);
       setWhatsappQuote(saved); setWhatsappOpened(false);
+      setConfirmationChannel(whatsappMode ? "whatsapp" : "phone");
+      setConfirmationEvidence(""); setConfirmedFacts(false);
       void queryClient.invalidateQueries({ queryKey: ["care-whatsapp-pending-quotes", projectId] });
-      toast.success("Cotización guardada. Ábrela en WhatsApp y envíala manualmente.");
+      toast.success(useImmediateV2 ? "Cotización guardada. Registra la aceptación real del cliente." : "Cotización guardada. Ábrela en WhatsApp y envíala manualmente.");
     },
     onError: (error) => {
-      toast.error(message(error));
-      if (String(error).includes("PRICE_CHANGED") || String(error).includes("QUOTE_ROUTE")) {
+      toast.error(priorQuoteId ? `No se pudo sustituir la cotización anterior. Reintenta preparar: ${message(error)}` : message(error));
+      if (String(error).includes("PRICE_CHANGED") || String(error).includes("QUOTE_ROUTE") || String(error).includes("PASSENGER_COUNT_CHANGED")) {
         setQuoteRefresh((current) => current + 1);
       }
     },
   });
   const markWhatsAppQuoteSent = useMutation({
-    mutationFn: () => rpc<WhatsAppQuote>("admin_mark_marketplace_whatsapp_quote_sent", {
-      target_project_id: projectId, target_quote_id: whatsappQuote?.id,
-    }),
+    mutationFn: async () => {
+      if (!whatsappQuote || !quoteMatchesCurrent || priorQuoteId || whatsappQuote.status !== "quoted") throw new Error("Cotización no vigente.");
+      await requireImmediateGate();
+      if (currentRequestKey.current !== requestKey) throw new Error("La solicitud cambió.");
+      return rpc<WhatsAppQuote>("admin_mark_marketplace_whatsapp_quote_sent", {
+        target_project_id: projectId, target_quote_id: whatsappQuote.id,
+      });
+    },
     onSuccess: (saved) => {
+      if (currentRequestKey.current !== saved.request_key) return;
       setWhatsappQuote(saved);
       void queryClient.invalidateQueries({ queryKey: ["care-whatsapp-pending-quotes", projectId] });
       toast.success("Envío marcado por el operador. Pendiente de respuesta del cliente.");
@@ -576,27 +712,60 @@ export default function MarketplaceCustomerCareWorkspace({
     onError: (err) => toast.error(message(err)),
   });
   const confirmWhatsAppQuote = useMutation({
-    mutationFn: () => rpc<WhatsAppQuote>("admin_confirm_marketplace_whatsapp_quote", {
-      target_project_id: projectId,
-      target_quote_id: whatsappQuote?.id,
-      target_acceptance_excerpt: acceptanceExcerpt.trim(),
-    }),
+    mutationFn: async () => {
+      if (!whatsappQuote || !quoteMatchesCurrent || priorQuoteId || whatsappQuote.status !== "sent" || !acceptanceReviewed)
+        throw new Error("Revisa la respuesta y la cotización vigente.");
+      await requireImmediateGate();
+      if (currentRequestKey.current !== requestKey) throw new Error("La solicitud cambió.");
+      return rpc<WhatsAppQuote>("admin_confirm_marketplace_whatsapp_quote", {
+        target_project_id: projectId,
+        target_quote_id: whatsappQuote.id,
+        target_acceptance_excerpt: acceptanceExcerpt.trim(),
+      });
+    },
     onSuccess: (saved) => {
+      if (currentRequestKey.current !== saved.request_key) return;
       setWhatsappQuote(saved); setAcceptanceReviewed(false);
       void queryClient.invalidateQueries({ queryKey: ["care-whatsapp-pending-quotes", projectId] });
       toast.success("Aceptación registrada. Ya puedes publicar la carrera.");
     },
     onError: (err) => toast.error(message(err)),
   });
+  const validConfirmationEvidence = confirmationEvidence.trim().length >= 5 && confirmationEvidence.trim().length <= 240;
+  const canAttest = useImmediateV2 && !!whatsappQuote && quoteMatchesCurrent && !priorQuoteId
+    && (whatsappQuote.status === "quoted" || whatsappQuote.status === "sent")
+    && confirmedFacts && validConfirmationEvidence;
+  const confirmAttestedQuote = useMutation({
+    mutationFn: async () => {
+      if (!canAttest || !whatsappQuote) throw new Error("Confirma los datos y documenta la aceptación real del cliente.");
+      await requireImmediateGate();
+      if (currentRequestKey.current !== requestKey) throw new Error("La solicitud cambió.");
+      return rpc<WhatsAppQuote>("admin_confirm_marketplace_care_quote_attested", {
+        target_project_id: projectId,
+        target_quote_id: whatsappQuote.id,
+        target_confirmation_channel: confirmationChannel,
+        target_confirmation_evidence: confirmationEvidence.trim(),
+        target_confirmed_facts: confirmedFacts,
+      });
+    },
+    onSuccess: (saved) => {
+      if (currentRequestKey.current !== saved.request_key) return;
+      setWhatsappQuote(saved); setConfirmedFacts(false); setConfirmationEvidence("");
+      void queryClient.invalidateQueries({ queryKey: ["care-whatsapp-pending-quotes", projectId] });
+      toast.success("Confirmación del cliente registrada por el operador.");
+    },
+    onError: (err) => toast.error(message(err)),
+  });
   const publish = useMutation({
     mutationFn: async () => {
       if (!customer || !originPoint || !destinationPoint || !validQuote || !canPublish) throw new Error("Completa y verifica los datos antes de publicar.");
+      await requireImmediateGate();
 
       const { data: verified, error: verifiedError } =
         await getSupabaseClient().functions.invoke(
           "marketplace-map-admin-gateway",
           { body: {
-            operation: "care_route_verify_v1",
+            operation: useImmediateV2 ? "care_route_verify_v2" : "care_route_verify_v1",
             project_id: projectId,
             target_service_code: service,
             target_vehicle_category_code: vehicle,
@@ -610,6 +779,7 @@ export default function MarketplaceCustomerCareWorkspace({
             },
             target_cargo_weight_kg:
               service === "cargo" ? weight : null,
+            ...(useImmediateV2 ? { target_passenger_count: passengerCount } : {}),
           } },
         );
 
@@ -632,11 +802,14 @@ export default function MarketplaceCustomerCareWorkspace({
           verifiedPrice <= 0)
         throw new Error("CARE_ROUTE_VERIFICATION_FAILED");
 
+      if (useImmediateV2 && verified?.data?.passenger_count !== passengerCount)
+        throw new Error("CARE_PASSENGER_COUNT_CHANGED");
+      if (currentRequestKey.current !== requestKey) throw new Error("La solicitud cambió antes de publicar.");
       if (Math.round(verifiedPrice * 100) !==
           Math.round(validQuote.recommendedPrice * 100))
         throw new Error("CARE_PRICE_CHANGED");
 
-      if (whatsappMode) {
+      if (requiresAcceptedQuote) {
         if (!acceptedWhatsAppQuote || !whatsappQuote || !quoteMatchesCurrent)
           throw new Error("WHATSAPP_QUOTE_NOT_ACCEPTED");
         return rpc<Published>(manualPriceMode ? "admin_publish_marketplace_care_manual_job" : "admin_publish_marketplace_whatsapp_accepted_job", {
@@ -678,18 +851,16 @@ export default function MarketplaceCustomerCareWorkspace({
     onError: (err) => {
       toast.error(message(err));
       if (String(err).includes("CARE_PRICE_CHANGED")
-        || String(err).includes("WHATSAPP_QUOTE_ROUTE_OR_PRICE_CHANGED")) {
-        setWhatsappQuote(null);
-        setAcceptanceReviewed(false);
-        setAcceptanceExcerpt("");
+        || String(err).includes("WHATSAPP_QUOTE_ROUTE_OR_PRICE_CHANGED")
+        || String(err).includes("PASSENGER_COUNT_CHANGED")) {
+        invalidateRequest();
         setQuoteRefresh((current) => current + 1);
-        setRequestKey(crypto.randomUUID());
       }
     },
   });
   const confirmPublish = () => {
     if (!customer || !validQuote || !canPublish || publish.isPending) return;
-    const ok = window.confirm(`¿Publicar carrera REAL para ${customer.display_name} (${customer.whatsapp_phone})?\n\n${origin} → ${destination}\n${effectivePrice?.toLocaleString("es-CU")} CUP${manualPriceMode ? " (precio manual aceptado)" : ""}\n\n${whatsappMode ? "Aceptación del precio registrada por el operador. " : ""}Los conductores disponibles podrán recibirla.`);
+    const ok = window.confirm(`¿Publicar carrera REAL para ${customer.display_name} (${customer.whatsapp_phone})?\n\n${origin} → ${destination}${useImmediateV2 && service === "passenger" ? `\n${passengerCount} pasajeros` : ""}\n${effectivePrice?.toLocaleString("es-CU")} CUP${manualPriceMode ? " (precio manual aceptado)" : ""}\n\n${requiresAcceptedQuote ? "Aceptación del precio registrada por el operador. " : ""}Los conductores disponibles podrán recibirla.`);
     if (ok) publish.mutate();
   };
   const stopField = (kind: Stop, value: string) => (
@@ -829,7 +1000,7 @@ export default function MarketplaceCustomerCareWorkspace({
                     {pendingWhatsAppQuotes.data.slice(0, 8).map((saved) => (
                       <button type="button" key={saved.id} onClick={() => recoverWhatsAppQuote(saved)}
                         className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/45 px-3 py-2 text-left text-xs hover:border-emerald-400/40 admin-graphite-inset">
-                        <span className="min-w-0 truncate">{saved.customer_name || saved.whatsapp_phone || "Cliente"} · {saved.origin_text} → {saved.destination_text}</span>
+                        <span className="min-w-0 truncate">{saved.customer_name || saved.whatsapp_phone || "Cliente"} · {saved.origin_text} → {saved.destination_text}{immediatePassengersEnabled && saved.service_code === "passenger" ? ` · ${savedPassengerCount(saved)} pasajeros` : ""}</span>
                         <span className="shrink-0 font-semibold text-emerald-200">{saved.status === "accepted" ? "Aceptada" : saved.status === "sent" ? "Esperando" : "Sin enviar"}</span>
                       </button>
                     ))}
@@ -843,7 +1014,23 @@ export default function MarketplaceCustomerCareWorkspace({
                 ) : null}
               </div>
             ) : (
+              <>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Elige «Iniciar desde WhatsApp» para importar una petición recibida o continúa con una solicitud manual.</p>
+              {immediatePassengersEnabled && pendingWhatsAppQuotes.data?.length ? (
+                <details className="mt-2 rounded-xl border border-border/50 bg-background/35 px-3 py-2">
+                  <summary className="cursor-pointer text-xs font-semibold">Solicitudes en espera ({pendingWhatsAppQuotes.data.length})</summary>
+                  <div className="mt-2 space-y-2">
+                    {pendingWhatsAppQuotes.data.slice(0,8).map((saved) => (
+                      <button type="button" key={saved.id} onClick={() => recoverWhatsAppQuote(saved)}
+                        className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 px-3 py-2 text-left text-xs hover:border-emerald-400/40">
+                        <span className="min-w-0 truncate">{saved.customer_name || saved.whatsapp_phone || "Cliente"} · {saved.origin_text} → {saved.destination_text}{saved.service_code === "passenger" ? ` · ${savedPassengerCount(saved)} pasajeros` : ""}</span>
+                        <span className="shrink-0 text-emerald-200">{saved.status === "accepted" ? "Aceptada" : "Pendiente"}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              ) : null}
+              </>
             )}
             </div>
           </section> : null}
@@ -901,6 +1088,18 @@ export default function MarketplaceCustomerCareWorkspace({
                   </select>
                 </div>
               </div>
+              {!scheduledMode && immediatePassengersEnabled && service === "passenger" ? (
+                <div className="space-y-1.5"><Label htmlFor="care-passengers">Cantidad de pasajeros</Label>
+                  <Input id="care-passengers" type="number" min={1} max={64} step={1} inputMode="numeric"
+                    value={passengers} required aria-invalid={!validPassengers}
+                    disabled={publish.isPending || prepareWhatsAppQuote.isPending || confirmAttestedQuote.isPending || markWhatsAppQuoteSent.isPending || confirmWhatsAppQuote.isPending}
+                    className="h-11 border-teal-300/20 bg-background/80 text-sm shadow-inner admin-graphite-control"
+                    onChange={(event) => { setPassengers(event.target.value); invalidateRequest(); }} placeholder="Ej. 3" />
+                  {legacyQuoteRecovery ? <p className="text-xs text-muted-foreground">Cotización anterior. Cambiar este dato prepara una nueva cotización, que requiere confirmación.</p>
+                    : <p className="text-xs text-muted-foreground">Indica el total real, de 1 a 64. Solo se considerarán vehículos con las plazas registradas suficientes.</p>}
+                  {!validPassengers ? <p role="alert" className="text-xs text-amber-200">Indica una cantidad entera de pasajeros (1–64).</p> : null}
+                </div>
+              ) : null}
               {!scheduledMode && service === "cargo" ? <div className="space-y-1.5"><Label htmlFor="care-weight">Peso de la carga (kg)</Label>
                 <Input id="care-weight" type="number" min="0.1" max="10000" step="0.1" value={cargoWeight} className="h-11 border-teal-300/20 bg-background/80 text-sm shadow-inner admin-graphite-control" onChange={(e) => { setCargoWeight(e.target.value); invalidateRequest(); }} />
               </div> : null}
@@ -969,6 +1168,8 @@ export default function MarketplaceCustomerCareWorkspace({
               <div className="relative z-10 min-w-0 rounded-xl border border-emerald-400/15 bg-background/85 p-3 shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] admin-graphite-inset"><span className="block text-xs text-muted-foreground">Tiempo</span><strong className="block text-lg font-semibold tabular-nums text-foreground">{validQuote ? `${Math.ceil(validQuote.durationSeconds / 60)} min` : "—"}</strong></div>
               <div className="relative z-10 min-w-0 rounded-xl border border-emerald-400/15 bg-background/85 p-3 shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] admin-graphite-inset"><span className="block text-xs text-muted-foreground">Tarifa de plataforma</span><strong className="block text-lg font-semibold tabular-nums text-foreground">{validQuote ? `${validQuote.recommendedPrice.toLocaleString("es-CU")} CUP` : "—"}</strong></div>
             </div>
+            {immediatePassengersFlag && !immediatePassengersEnabled ? <p role="alert" className="mt-2 text-xs text-amber-200">No está disponible la verificación de solicitudes inmediatas. No se podrá cotizar ni publicar hasta recuperar el acceso.</p> : null}
+            {immediatePassengersEnabled && service === "passenger" ? <p className="relative z-10 mt-2 text-xs text-muted-foreground">Pasajeros: <strong>{passengerCount ?? "Por confirmar"}</strong></p> : null}
             {quoteLoading ? <p className="mt-2 flex items-center gap-1 text-xs text-cyan-200"><Clock3 className="h-3.5 w-3.5" /> Calculando recorrido…</p> : null}
             {quoteError ? <p role="alert" className="mt-2 text-xs text-amber-200">{quoteError}</p> : null}
             <div className="relative z-10 mt-3 flex min-w-0 flex-wrap items-center gap-2 break-words text-sm text-muted-foreground"><Phone className="h-3.5 w-3.5" /> {customerName.trim() || "Sin identificar"} · {normalizedPhone || "Sin teléfono"}</div>
@@ -984,7 +1185,7 @@ export default function MarketplaceCustomerCareWorkspace({
                 <label className="flex items-center gap-2 text-sm">
                   <input type="radio" name="care-price-mode" checked={manualPriceMode}
                     disabled={!!published || publish.isPending || prepareWhatsAppQuote.isPending}
-                    onChange={() => { setPriceMode("manual"); setWhatsappMode(true); setPreferredContact("whatsapp"); invalidateRequest(); }} /> Precio manual autorizado
+                    onChange={() => { setPriceMode("manual"); if (!immediatePassengersEnabled) { setWhatsappMode(true); setPreferredContact("whatsapp"); } invalidateRequest(); }} /> Precio manual autorizado
                 </label>
                 {manualPriceMode ? (
                   <div className="space-y-2">
@@ -996,21 +1197,22 @@ export default function MarketplaceCustomerCareWorkspace({
                     <Textarea id="care-manual-reason" value={manualReason} rows={2} maxLength={240}
                       disabled={!!published || publish.isPending || prepareWhatsAppQuote.isPending}
                       onChange={(e) => { setManualReason(e.target.value); invalidateRequest(); }} />
-                    <p className="text-xs text-muted-foreground">No cambia las tarifas de la plataforma. Debes enviar al cliente este importe y registrar su aceptación antes de publicar.</p>
+                    <p className="text-xs text-muted-foreground">No cambia las tarifas de la plataforma. {useImmediateV2 ? "Confirma con el cliente este importe y registra su aceptación real antes de publicar." : "Debes enviar al cliente este importe y registrar su aceptación antes de publicar."}</p>
                     {effectivePrice !== null ? <p className="text-sm font-semibold text-emerald-200">Importe a cobrar: {effectivePrice.toLocaleString("es-CU")} CUP</p> : null}
                   </div>
                 ) : null}
               </fieldset>
             ) : manualPriceMode ? <p role="alert" className="text-xs text-amber-200">El precio manual requiere acceso de administrador. No se publicará esta cotización.</p> : null}
-            {whatsappMode ? (
+            {requiresAcceptedQuote ? (
               <div className="mt-4 space-y-3 border-t border-border/50 pt-3">
                 <h4 className="flex items-center gap-2 text-base font-semibold text-foreground"><Send className="h-4 w-4 text-emerald-300" /> 04 · Cotizar, aceptar y publicar</h4>
                 {!whatsappQuote ? (
                   <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground">El servidor verifica la tarifa de plataforma y guarda el importe de esta cotización.</p>
+                    <p className="text-xs text-muted-foreground">El servidor verifica la tarifa de plataforma y guarda el importe {useImmediateV2 ? "y los datos de esta cotización." : "de esta cotización."}</p>
+                    {priorQuoteId ? <p className="text-xs text-amber-200">Se sustituirá la referencia anterior {priorQuoteId.slice(0,8).toUpperCase()}. La nueva cotización requiere aceptación real.</p> : null}
                     <Button type="button" onClick={() => prepareWhatsAppQuote.mutate()}
                       disabled={!canPrepareWhatsAppQuote || prepareWhatsAppQuote.isPending} className="w-full">
-                      {prepareWhatsAppQuote.isPending ? "Verificando tarifa…" : "Preparar cotización para WhatsApp"}
+                      {prepareWhatsAppQuote.isPending ? "Verificando tarifa…" : useImmediateV2 ? "Preparar cotización" : "Preparar cotización para WhatsApp"}
                     </Button>
                   </div>
                 ) : (
@@ -1018,37 +1220,38 @@ export default function MarketplaceCustomerCareWorkspace({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <strong className="text-xs">Referencia {whatsappQuote.id.slice(0, 8).toUpperCase()}</strong>
                       <span className="text-[11px] text-emerald-200">
-                        {whatsappQuote.status === "quoted" ? "Pendiente de envío" :
+                        {whatsappQuote.status === "quoted" ? (useImmediateV2 ? "Pendiente de confirmación" : "Pendiente de envío") :
                           whatsappQuote.status === "sent" ? "Esperando al cliente" :
-                          whatsappQuote.status === "accepted" ? "Aceptada por el cliente" : "Publicada"}
+                          whatsappQuote.status === "accepted" ? "Aceptada por el cliente" : whatsappQuote.status === "superseded" ? "Sustituida" : "Publicada"}
                       </span>
                     </div>
                     <p className="text-xs">Importe informado: <strong>{Number(whatsappQuote.expected_price).toLocaleString("es-CU")} CUP</strong></p>
+                    {immediatePassengersEnabled && whatsappQuote.service_code === "passenger" ? <p className="text-xs">Pasajeros: <strong>{savedPassengerCount(whatsappQuote)}</strong></p> : null}
                     {!quoteMatchesCurrent ? (
                       <p role="alert" className="text-xs text-amber-200">Los datos, el precio o la vigencia no coinciden. Prepara una cotización nueva.</p>
                     ) : null}
-                    <Textarea rows={6} readOnly value={quoteWhatsAppText} aria-label="Texto de cotización para enviar al cliente" className="text-xs" />
-                    {quoteWhatsAppLink && quoteMatchesCurrent ? (
+                    {whatsappMode ? <Textarea rows={6} readOnly value={quoteWhatsAppText} aria-label="Texto de cotización para enviar al cliente" className="text-xs" /> : null}
+                    {whatsappMode && quoteWhatsAppLink && quoteMatchesCurrent ? (
                       <AdminWhatsAppOpenChooser links={quoteWhatsAppLink}
                         driverName={customer?.display_name ?? "cliente"}
                         inviteToGroup={false} buttonLabel="Abrir WhatsApp con cotización"
                         onChoose={() => setWhatsappOpened(true)}
                         buttonClassName="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20" />
                     ) : null}
-                    {whatsappQuote.status === "quoted" && quoteMatchesCurrent ? (
+                    {whatsappMode && whatsappQuote.status === "quoted" && quoteMatchesCurrent ? (
                       <div className="space-y-2">
                         <p className="text-[11px] text-muted-foreground">
                           {whatsappOpened ? "WhatsApp se abrió. El envío aún no está confirmado." : "Abrir WhatsApp no envía el mensaje automáticamente."}
                         </p>
                         <Button type="button" variant="outline" className="w-full"
-                          disabled={markWhatsAppQuoteSent.isPending}
+                          disabled={markWhatsAppQuoteSent.isPending || confirmAttestedQuote.isPending || !!priorQuoteId}
                           onClick={() => {
                             if (window.confirm("¿Enviaste realmente esta cotización al cliente por WhatsApp?"))
                               markWhatsAppQuoteSent.mutate();
                           }}>He enviado la cotización</Button>
                       </div>
                     ) : null}
-                    {whatsappQuote.status === "sent" && quoteMatchesCurrent ? (
+                    {whatsappMode && whatsappQuote.status === "sent" && quoteMatchesCurrent ? (
                       <div className="space-y-2">
                         <Label htmlFor="care-whatsapp-acceptance">Respuesta de aceptación recibida en WhatsApp</Label>
                         <Textarea id="care-whatsapp-acceptance" rows={2} maxLength={240} value={acceptanceExcerpt}
@@ -1060,15 +1263,46 @@ export default function MarketplaceCustomerCareWorkspace({
                           He revisado personalmente que esta respuesta corresponde al cliente, a esta cotización y al precio indicado.
                         </label>
                         <Button type="button" className="w-full"
-                          disabled={!acceptanceReviewed || acceptanceExcerpt.trim().length < 2 || confirmWhatsAppQuote.isPending}
+                          disabled={!acceptanceReviewed || acceptanceExcerpt.trim().length < 2 || confirmWhatsAppQuote.isPending || confirmAttestedQuote.isPending || !!priorQuoteId}
                           onClick={() => confirmWhatsAppQuote.mutate()}>
                           Registrar aceptación del cliente
                         </Button>
                       </div>
                     ) : null}
+                    {useImmediateV2 && quoteMatchesCurrent && (whatsappQuote.status === "quoted" || whatsappQuote.status === "sent") ? (
+                      <fieldset className="space-y-3 rounded-xl border border-cyan-400/20 bg-background/65 p-3">
+                        <legend className="px-1 text-xs font-semibold">Confirmación del cliente por el operador</legend>
+                        <p className="text-xs text-muted-foreground">Registra solo una conversación real. No necesitas un código ni un mensaje «ACEPTO» si el cliente ya confirmó estos datos por otra vía.</p>
+                        <Label htmlFor="care-confirmation-channel">Vía de confirmación</Label>
+                        <select id="care-confirmation-channel" value={confirmationChannel}
+                          onChange={(event) => { setConfirmationChannel(event.target.value as ConfirmationChannel); setConfirmedFacts(false); }}
+                          className="flex h-11 w-full rounded-xl border border-teal-300/20 bg-background/80 px-3 text-sm">
+                          {Object.entries(CONFIRMATION_CHANNELS).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                        </select>
+                        <Label htmlFor="care-confirmation-evidence">Evidencia real (nota privada del operador)</Label>
+                        <Textarea id="care-confirmation-evidence" rows={3} maxLength={240} value={confirmationEvidence}
+                          onChange={(event) => { setConfirmationEvidence(event.target.value); setConfirmedFacts(false); }}
+                          placeholder="Resume qué confirmó realmente el cliente, incluida la corrección si la hubo." />
+                        <div className="rounded-lg border border-border/50 bg-background/70 p-2 text-xs">
+                          <p><strong>Ruta:</strong> {whatsappQuote.origin_text} → {whatsappQuote.destination_text}</p>
+                          {whatsappQuote.service_code === "passenger" ? <p><strong>Pasajeros:</strong> {savedPassengerCount(whatsappQuote)}</p> : null}
+                          <p><strong>Precio total:</strong> {Number(whatsappQuote.expected_price).toLocaleString("es-CU")} CUP</p>
+                        </div>
+                        <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                          <input type="checkbox" id="care-confirmed-facts" checked={confirmedFacts}
+                            onChange={(event) => setConfirmedFacts(event.target.checked)} className="mt-0.5" />
+                          Confirmo que el cliente aceptó realmente esta ruta, {whatsappQuote.service_code === "passenger" ? "esta cantidad de pasajeros y " : ""}el precio total indicado.
+                        </label>
+                        <Button type="button" variant="outline" className="w-full"
+                          disabled={!canAttest || confirmAttestedQuote.isPending || markWhatsAppQuoteSent.isPending || confirmWhatsAppQuote.isPending}
+                          onClick={() => confirmAttestedQuote.mutate()}>
+                          {confirmAttestedQuote.isPending ? "Registrando…" : "Registrar confirmación del cliente"}
+                        </Button>
+                      </fieldset>
+                    ) : null}
                     {whatsappQuote.status === "accepted" && quoteMatchesCurrent ? (
                       <div className="flex items-start gap-2 text-xs text-emerald-200">
-                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Aceptación registrada. Puedes publicar la carrera con su importe aceptado.
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> <span>Aceptación registrada. Puedes publicar la carrera con su importe aceptado.{whatsappQuote.confirmation_channel ? <><br/>Vía: {CONFIRMATION_CHANNELS[whatsappQuote.confirmation_channel]}{whatsappQuote.confirmation_evidence ? <><br/>Nota privada: {whatsappQuote.confirmation_evidence}</> : null}</> : null}</span>
                       </div>
                     ) : null}
                     <Button type="button" variant="ghost" size="sm" className="w-full text-xs"
@@ -1095,7 +1329,7 @@ export default function MarketplaceCustomerCareWorkspace({
                   <Button type="button" disabled={!canPublish || publish.isPending} onClick={confirmPublish} className="w-full gap-2">
                     <ArrowRight className="h-4 w-4" /> {publish.isPending ? "Publicando…" : "Publicar carrera real"}
                   </Button>
-                  <p className="text-center text-xs text-muted-foreground">{!customer ? "Identifica o registra primero al cliente" : !validQuote ? "Selecciona origen y destino y espera la tarifa" : !validCargo ? "Indica el peso de la carga" : !canManageMarketplace ? "Tu rol no puede publicar carreras" : manualPriceMode && !validPriceMode ? "Completa el importe manual y su motivo" : whatsappMode && !acceptedWhatsAppQuote ? "WhatsApp: primero envía el precio y registra la aceptación del cliente" : "Se solicitará confirmación antes de enviar al radar"}</p>
+                  <p className="text-center text-xs text-muted-foreground">{!immediateFeatureAvailable ? "Verificación no disponible; no se publicará" : !customer ? "Identifica o registra primero al cliente" : !validPassengers ? "Indica la cantidad de pasajeros" : !validQuote ? "Selecciona origen y destino y espera la tarifa" : !validCargo ? "Indica el peso de la carga" : !canManageMarketplace ? "Tu rol no puede publicar carreras" : manualPriceMode && !validPriceMode ? "Completa el importe manual y su motivo" : requiresAcceptedQuote && !acceptedWhatsAppQuote ? (useImmediateV2 ? "Registra la confirmación real del cliente antes de publicar" : "WhatsApp: primero envía el precio y registra la aceptación del cliente") : "Se solicitará confirmación antes de enviar al radar"}</p>
                 </>
               )}
 
