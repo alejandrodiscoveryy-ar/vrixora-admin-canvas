@@ -47,7 +47,7 @@ await db.exec(`
 -- Only this disposable fixture temporarily simulates later independent certification.
 CREATE OR REPLACE FUNCTION app_private.marketplace_comfort_runtime_certified() RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path='' AS $$ SELECT true $$;
 UPDATE public.marketplace_pricing_tariffs SET version='admin-20261122192538797000',status='active',currency='USD',base_price_usd=.683,minimum_price_usd=1.90,per_km_price_usd=.64,per_extra_passenger_price_usd=0,per_stop_price_usd=0,effective_from=now()-interval '1 day';
-INSERT INTO public.project_marketplace_pricing_settings VALUES ('${p}',true,'USD','CUP',.35);
+INSERT INTO public.project_marketplace_pricing_settings VALUES ('${p}',true,'USD','CUP',.40);
 INSERT INTO public.service_types VALUES ('${p}','passenger',true);
 INSERT INTO app_private.marketplace_passenger_distance_curve_settings VALUES ('${p}','light_car',true,5,9,12,.18,now());
 INSERT INTO public.marketplace_pricing_adjustments(project_id,code,version,name,rule_kind,status,service_code,vehicle_category_codes,adjustment_type,adjustment_value,priority,stack_group,weekdays,local_time_start,local_time_end,effective_from,condition_config)
@@ -58,6 +58,39 @@ VALUES
  ('${p}','tuktuk_temporal_v3_passenger_dawn',1,'Dawn','late_night','active','passenger',ARRAY['light_car'],'percent',.2,32,'temporal_v3_time_window',ARRAY[]::integer[],'00:00','06:00',now()-interval '1 day','{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'),
  ('${p}','tuktuk_temporal_v3_passenger_weekend',1,'Weekend','weekend','active','passenger',ARRAY['light_car'],'percent',.05,40,'temporal_v3_weekend',ARRAY[]::integer[],NULL,NULL,now()-interval '1 day','{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'),
  ('${p}','tuktuk_temporal_v3_passenger_holiday',1,'Holiday','holiday','active','passenger',ARRAY['light_car'],'percent',.1,41,'temporal_v3_holiday',ARRAY[]::integer[],NULL,NULL,now()-interval '1 day','{"dates":["2026-12-25","2026-12-31","2027-01-01","2027-01-02","2027-03-26","2027-05-01","2027-07-25","2027-07-26","2027-07-27","2027-10-10","2027-10-11","2027-12-25","2027-12-31"],"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}');
+SET ROLE authenticated;
+SET "request.jwt.claim.sub"='${owner}';
+DO $$ BEGIN
+ BEGIN PERFORM public.admin_publish_marketplace_comfort_tariff('${p}',.8879,2.47,.832,0,0); RAISE EXCEPTION 'old .35 guard unexpectedly accepted live .40 cap';
+ EXCEPTION WHEN SQLSTATE '22023' THEN IF SQLERRM<>'COMFORT_SOURCE_PRICING_CHANGED' THEN RAISE; END IF; END;
+END $$;
+RESET ROLE;
+`);
+await db.exec(readFileSync(root+'migrations/20261226234600_marketplace_comfort_source_cap_guard.sql','utf8'));
+console.log('PASS exact cap guard migration, no tariff publication or setting mutation');
+await db.exec(`
+DO $$ BEGIN
+ IF (SELECT max_dynamic_adjustment_ratio FROM public.project_marketplace_pricing_settings WHERE project_id='${p}') IS DISTINCT FROM .40
+  OR EXISTS(SELECT 1 FROM public.marketplace_pricing_tariffs WHERE vehicle_category_code='comfort')
+  OR app_private.marketplace_comfort_enabled('${p}') THEN RAISE EXCEPTION 'guard migration mutated commercial state'; END IF;
+END $$;
+UPDATE public.project_marketplace_pricing_settings SET max_dynamic_adjustment_ratio=.41 WHERE project_id='${p}';
+SET ROLE authenticated;
+SET "request.jwt.claim.sub"='${owner}';
+DO $$ BEGIN
+ BEGIN PERFORM public.admin_publish_marketplace_comfort_tariff('${p}',.8879,2.47,.832,0,0); RAISE EXCEPTION 'new unapproved cap drift accepted';
+ EXCEPTION WHEN SQLSTATE '22023' THEN IF SQLERRM<>'COMFORT_SOURCE_PRICING_CHANGED' THEN RAISE; END IF; END;
+END $$;
+RESET ROLE;
+UPDATE public.project_marketplace_pricing_settings SET max_dynamic_adjustment_ratio=.35 WHERE project_id='${p}';
+SET ROLE authenticated;
+SET "request.jwt.claim.sub"='${owner}';
+DO $$ BEGIN
+ BEGIN PERFORM public.admin_publish_marketplace_comfort_tariff('${p}',.8879,2.47,.832,0,0); RAISE EXCEPTION 'unapproved prior cap accepted';
+ EXCEPTION WHEN SQLSTATE '22023' THEN IF SQLERRM<>'COMFORT_SOURCE_PRICING_CHANGED' THEN RAISE; END IF; END;
+END $$;
+RESET ROLE;
+UPDATE public.project_marketplace_pricing_settings SET max_dynamic_adjustment_ratio=.40 WHERE project_id='${p}';
 SET ROLE authenticated;
 SET "request.jwt.claim.sub"='${owner}';
 SELECT public.admin_set_marketplace_vehicle_comfort('${p}','car',true,jsonb_build_object('evidence_type','visual_review','photo_reviewed',true,'model_year_reviewed',true,'visually_good_condition',true,'expected_brand','Synthetic','expected_model','Model A','expected_year',2020,'expected_photo_asset_id','${photo}','expected_owner_user_id','${d}'),'synthetic reviewed');
@@ -122,7 +155,7 @@ const runtime=readFileSync(new URL('./runtime-review.sql',import.meta.url),'utf8
 const start=runtime.indexOf('CREATE OR REPLACE FUNCTION app_private.calculate_marketplace_customer_quote_smart_v1(');
 const body=runtime.indexOf('$function$',start),end=runtime.indexOf('$function$',body+10);
 await db.exec(runtime.slice(start,end+10)+';');
-for(const [when,km,airport] of [['2026-12-23 12:00',2,false],['2026-12-23 12:00',9,false],['2026-12-23 23:00',9,false],['2026-12-26 23:00',9,false],['2026-12-25 05:00',9,true]]) {
+for(const [when,km,airport] of [['2026-12-23 12:00',2,false],['2026-12-23 12:00',9,false],['2026-12-23 23:00',9,false],['2026-12-26 23:00',9,false],['2026-12-25 05:00',9,true],['2027-01-02 05:00',9,false]]) {
  const d={estimated_distance_km:km,distance_source:'provider',route_destination:airport?{lat:22.99737,lon:-82.40746}:{lat:23.13,lon:-82.39}};
  await db.query("select set_config('fixture.local_time',$1,false)",[when]);
  const {rows}=await db.query("SELECT app_private.calculate_marketplace_customer_quote_smart_v1($1,'passenger','light_car',1,null,$2::jsonb) auto,app_private.calculate_marketplace_customer_quote_smart_v1($1,'passenger','comfort',1,null,$2::jsonb) comfort",[p,JSON.stringify(d)]);
@@ -132,6 +165,7 @@ for(const [when,km,airport] of [['2026-12-23 12:00',2,false],['2026-12-23 12:00'
  if(comfort.pricing_vehicle_category_code!=='comfort'||comfort.currency!=='CUP')throw Error('tier/currency invalid');
  if(airport && !comfort.pricing_breakdown.adjustments.some(a=>a.code==='comfort_initial_airport_destination_auto'&&Number(a.adjustment_value)===45.5))throw Error('airport not applied');
  if(km===9 && Number(comfort.pricing_breakdown.components_usd.medium_trip_discount_usd)!==.936)throw Error('curve not applied');
+ if(when==='2027-01-02 05:00' && (Math.abs(Number(comfort.pricing_breakdown.dynamic_adjustment_applied_usd)/Number(comfort.pricing_breakdown.components_usd.structural_subtotal)-.35)>0.000001 || Number(comfort.pricing_breakdown.dynamic_adjustment_cap_ratio)!==.40))throw Error('approved max temporal stack changed');
  console.log('PASS quote',when,km,airport,'Auto',auto.recommended_price,'Confort',comfort.recommended_price);
 }
 
