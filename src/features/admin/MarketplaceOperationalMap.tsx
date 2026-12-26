@@ -1056,6 +1056,7 @@ export default function MarketplaceOperationalMap({
   }, [focusedJobId, mapLoaded]);
   const clearServiceFocus = useCallback(() => {
     setFocusedJobId(null);
+    setCustomerDetailsJobId(null);
     lastFocusedJobIdRef.current = null;
     fittedRouteJobIdRef.current = null;
     jobHoverPopupRef.current?.remove();
