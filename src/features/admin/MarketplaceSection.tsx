@@ -1,6 +1,8 @@
 import MarketplaceBalanceTransferPanel from "./MarketplaceBalanceTransferPanel";
 import MarketplaceCashRefundPanel, { RefundBalanceSummary, downloadReceipt } from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
+import { MarketplaceDispatchReference, MarketplaceDispatchReferenceSearch } from "@/features/admin/MarketplaceDispatchReference";
+import type { DispatchReferenceMatch } from "@/lib/marketplace-dispatch-reference";
 import MarketplaceRecoverServiceButton from "@/features/admin/MarketplaceRecoverServiceButton";
 import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -1044,6 +1046,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
   const [driverVisibleCount, setDriverVisibleCount] = useState(25);
 
   const [jobId, setJobId] = useState<string | null>(null);
+  const [dispatchReferenceTarget, setDispatchReferenceTarget] = useState<DispatchReferenceMatch | null>(null);
   const [jobDetailInitialTab, setJobDetailInitialTab] = useState<"overview" | "radar">("overview");
   const [expandedOperationId, setExpandedOperationId] = useState<string | null>(null);
   const [customerId, setCustomerId] = useState<string | null>(null);
@@ -1956,6 +1959,11 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         <TabsContent value="trabajos" className="mt-3">
           <div className="space-y-3 sm:space-y-4">
             <MarketplaceRadarReadinessCard projectId={projectId} />
+            <MarketplaceDispatchReferenceSearch key={projectId} projectId={projectId} enabled={canManageMarketplace && canCustomers}
+              onOpenJob={setJobId} onPending={(match) => {
+                setDispatchReferenceTarget(match);
+                void navigate({to: "/admin/proyectos/$id/$section", params: {id: projectId, section: "trabajos"}, search: {vista: "atencion"}});
+              }} />
             <section className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-3 sm:p-4", premiumSurface)}>
 
               <div className={cn("relative mb-2 flex min-w-0 flex-col gap-2 rounded-[var(--radius-card)] border p-3 sm:mb-3 sm:gap-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between", premiumHeaderSurface)}>
@@ -2160,6 +2168,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                                   </div>
                                 </div>
 
+                                {!job.isTest && canManageMarketplace && canCustomers ? <MarketplaceDispatchReference projectId={projectId} kind="job" id={job.jobId} /> : null}
                                 {canManageMarketplace && !job.isTest && !job.driverUserId && job.status === "published" ? (
                                   <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-2.5 sm:flex-row sm:items-center sm:justify-between">
                                     <p className="text-xs font-medium text-foreground">Compartir este servicio con conductores</p>
@@ -2365,6 +2374,8 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
               canRegisterCustomers={permissions.includes("customers.manage")}
               onOpenCustomer={setCustomerId}
               onOpenJob={setJobId}
+              dispatchReferenceTarget={dispatchReferenceTarget}
+              onDispatchReferenceHandled={() => setDispatchReferenceTarget(null)}
             />
           </Suspense>
         </TabsContent>
@@ -4559,6 +4570,7 @@ function JobDetail({ detail, projectId, jobId, initialTab = "overview", canShare
               <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" />{formatDate(job.created_at)}</span>
               <span className="inline-flex items-center gap-1.5"><Route className="h-3.5 w-3.5" />{label(text(serviceRequest.service_code))}</span>
               <span className="font-mono text-[10px] text-slate-500" title={jobId}>ID {jobId.slice(0,13)}…</span>
+              {canShare && job.is_test !== true ? <MarketplaceDispatchReference projectId={projectId} kind="job" id={jobId} /> : null}
             </div>
           </div>
           <div className={cn("relative w-full min-w-0 rounded-xl border p-3 sm:w-56 sm:shrink-0", premiumColumnHeaderSurface)}>
