@@ -1881,7 +1881,8 @@ export default function MarketplaceOperationalMap({
   ]);
   // Open offers are not jobs. Display their verified stored coordinates only,
   // no routing request, guessed connector or fictional assigned driver.
-  useEffect(() => {
+  // Remove imperative private markers before paint when auth/read scope changes.
+  useLayoutEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoaded) return;
     for (const marker of offerMarkersRef.current) marker.remove();
