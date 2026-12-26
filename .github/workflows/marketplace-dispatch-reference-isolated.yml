@@ -1,0 +1,93 @@
+name: Dispatch references isolated
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/*_marketplace_dispatch_references.sql'
+      - 'supabase/verification/marketplace_dispatch_references_fixture.sql'
+      - 'src/features/admin/MarketplaceDispatchReference.tsx'
+      - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
+      - 'src/features/admin/MarketplaceSection.tsx'
+      - 'src/features/admin/MarketplaceOperationalMap.tsx'
+      - 'src/features/admin/MarketplaceServiceShareButton.tsx'
+      - 'src/features/admin/MarketplaceOpenScheduledOffersPanel.tsx'
+      - 'src/features/admin/MarketplaceScheduledAssignmentPanel.tsx'
+      - 'src/lib/marketplace-dispatch-reference.ts'
+      - 'src/lib/marketplace-service-share.ts'
+      - 'tests/dispatch-reference-*'
+      - 'tests/admin_dispatch_reference_browser.mjs'
+      - 'tests/marketplace_dispatch_reference.test.mjs'
+      - 'tests/fixtures/dispatch-reference-browser/**'
+      - '.github/workflows/marketplace-dispatch-reference-isolated.yml'
+permissions:
+  contents: read
+concurrency:
+  group: dispatch-reference-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dispatch_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dispatch_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.20.0'
+      - name: Format, existing privacy and mobile share contracts
+        run: node --test tests/marketplace_dispatch_reference.test.mjs tests/marketplace_admin_whatsapp_share.test.mjs tests/admin_mobile_job_share_flow.test.mjs
+      - name: Execute SQL on disposable database
+        run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d dispatch_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_dispatch_references_fixture.sql
+      - name: Concurrency and exact uniqueness
+        env:
+          DISPATCH_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash tests/dispatch-reference-concurrency.sh
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.2'
+      - name: Install locked Admin deps and isolated Chromium runner
+        run: |
+          bun install --frozen-lockfile
+          npm install --prefix "$RUNNER_TEMP/dispatch-playwright" --no-audit --no-fund --ignore-scripts playwright@1.51.1
+          node "$RUNNER_TEMP/dispatch-playwright/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Exercise actual Admin reference share and search controls against disposable SQL
+        env:
+          DISPATCH_PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          export DISPATCH_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/dispatch-playwright/package.json"
+          ./node_modules/.bin/vite --config tests/dispatch-reference-browser.vite.mjs > "$RUNNER_TEMP/dispatch-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/dispatch-vite.log"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4181/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4181/ >/dev/null
+          node tests/admin_dispatch_reference_browser.mjs
+      - name: Compile opt-in Admin Web without deploying
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
+          VITE_ENABLE_MARKETPLACE_DISPATCH_REFERENCES: "true"
+        run: |
+          set -euo pipefail
+          bun run build:production-safe
+          for rpc in admin_marketplace_dispatch_references_ready admin_get_marketplace_dispatch_reference admin_lookup_marketplace_dispatch_reference admin_get_marketplace_open_offer_whatsapp_payload admin_get_marketplace_job_whatsapp_payload; do
+            grep -Rq --include='*.js' "$rpc" .output/public || { echo "Missing expected RPC: $rpc"; exit 1; }
+          done
+          echo 'Dispatch reference build contracts present; no production deployment'
