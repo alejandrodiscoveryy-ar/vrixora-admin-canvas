@@ -130,6 +130,8 @@ function message(error: unknown): string {
     WHATSAPP_QUOTE_NOT_ACCEPTED: "Debes registrar primero la aceptación del cliente.",
     WHATSAPP_QUOTE_MUST_BE_SENT_FIRST: "Registra primero que enviaste la cotización por WhatsApp.",
     WHATSAPP_QUOTE_IDEMPOTENCY_CONFLICT: "La solicitud cambió. Prepara una cotización nueva.",
+    CARE_BARE_ACCEPTANCE_REQUIRES_WHATSAPP_SENT: "Para registrar solo ACEPTO, marca el envío real por WhatsApp y verifica la respuesta del mismo contacto. En otra vía, describe lo que confirmó el cliente.",
+    CARE_BARE_ACCEPTANCE_AMBIGUOUS: "Hay más de una cotización vigente para este cliente. Comprueba cuál aceptó y registra los datos de la respuesta (ruta, cantidad e importe).",
     WHATSAPP_QUOTE_ACCEPTANCE_REQUIRED: "Copia la respuesta con la que el cliente acepta el importe.",
   };
   return Object.entries(labels).find(([key]) => code.includes(key))?.[1] ?? code;
