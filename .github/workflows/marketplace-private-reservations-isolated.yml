@@ -16,6 +16,7 @@ on:
       - 'supabase/migrations/*_marketplace_private_scheduled_assignments.sql'
       - 'supabase/migrations/20261219220000_marketplace_scheduled_active_driver_scope.sql'
       - 'supabase/migrations/*_marketplace_private_scheduled_assignment_bridge.sql'
+      - 'supabase/migrations/*_marketplace_private_scheduled_manual_finish.sql'
       - 'supabase/verification/marketplace_scheduled_*_isolated.*'
       - 'docs/security/marketplace-scheduled-*-candidate.sql'
       - 'supabase/functions/send-push-notifications/index.ts'
@@ -52,14 +53,14 @@ jobs:
           cp docs/security/marketplace-scheduled-*-candidate.sql "$fixture/docs/security/"
           cp docs/security/{mi-tuktuk-impulsa-finance-{core,adapter},tuktuk-wallet-{transition-policy,credit-core,credit-adapter}}-candidate.sql "$fixture/docs/security/"
           cp supabase/verification/{impulsa_finance_reservation_baseline,wallet_credit_engine_fixture,marketplace_scheduled_real_job_isolated}.sql "$fixture/supabase/verification/"
-          cp supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql "$fixture/supabase/migrations/"
+          cp supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql supabase/migrations/*_marketplace_private_scheduled_manual_finish.sql "$fixture/supabase/migrations/"
           cp supabase/verification/marketplace_wallet_account_transfer_isolated.sql "$fixture/supabase/verification/"
           cd "$fixture"
           printf '%s\n' '{"private":true,"dependencies":{"@electric-sql/pglite":"0.3.15"}}' > package.json
           npm install --ignore-scripts --no-audit --no-fund
           node supabase/verification/marketplace_scheduled_assignments_isolated.mjs
           node supabase/verification/marketplace_scheduled_commercial_bridge_isolated.mjs
-          MARKETPLACE_WALLET_TRANSFER_ISOLATED=1 node supabase/verification/marketplace_scheduled_wallet_integration_isolated.mjs
+          MARKETPLACE_WALLET_TRANSFER_ISOLATED=1 MARKETPLACE_SCHEDULED_MANUAL_FINISH_ISOLATED=1 node supabase/verification/marketplace_scheduled_wallet_integration_isolated.mjs
           node supabase/verification/marketplace_scheduled_push_isolated.mjs
           node supabase/verification/marketplace_scheduled_pilot_isolated.mjs
           node supabase/verification/marketplace_scheduled_availability_isolated.mjs
