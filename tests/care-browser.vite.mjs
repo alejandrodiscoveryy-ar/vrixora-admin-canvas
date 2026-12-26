@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwind from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -79,7 +80,7 @@ function bridge() {
 }
 const stub=resolve(fixture,"stub.tsx");
 export default defineConfig({
- root:fixture, plugins:[react(),bridge()],
+ root:fixture, plugins:[react(),tailwind(),bridge()],
  resolve:{alias:[
   {find:"@/lib/supabase-auth",replacement:stub},
   {find:"@/lib/supabase",replacement:stub},
