@@ -48,6 +48,16 @@ begin
    end if;
    perform pg_temp.check_true(public.driver_marketplace_scheduled_manual_finish_policy(jid)->>'allowed'='true',
      'elapsed real linked reservation available to owner');
+   update public.service_requests set details=jsonb_set(details,'{booking_channel}','"admin_customer_care_open_scheduled"'::jsonb)
+     where project_id=pid and id=(select service_request_id from public.jobs where id=jid);
+   perform pg_temp.check_true(public.driver_marketplace_scheduled_manual_finish_policy(jid)='{}'::jsonb,
+     'claimed open offers cannot use this explicitly private recovery');
+   denied:=false;
+   begin perform public.driver_finish_private_scheduled_job_with_rating(jid,5::smallint,null,replay,true);
+   exception when invalid_parameter_value then denied:=sqlerrm='SCHEDULED_MANUAL_FINISH_NOT_READY'; end;
+   perform pg_temp.check_true(denied,'open booking cannot be closed by the private-specific RPC');
+   update public.service_requests set details=jsonb_set(details,'{booking_channel}','"admin_customer_care_scheduled"'::jsonb)
+     where project_id=pid and id=(select service_request_id from public.jobs where id=jid);
 
    denied:=false;
    begin perform public.driver_finish_private_scheduled_job_with_rating(jid,5::smallint,null,replay,false);
