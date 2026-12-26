@@ -19,6 +19,7 @@ language sql stable set search_path='' as $$
   where j.id=target_job_id and j.assigned_driver_user_id=target_driver_id
     and j.status in ('accepted','en_route') and j.published_at is null
     and j.test_deleted_at is null and a.status='accepted'
+    and sr.details->>'booking_channel'='admin_customer_care_scheduled'
     and app_private.marketplace_scheduled_pilot_driver_live(j.project_id,target_driver_id)
 $$;
 revoke all on function app_private.marketplace_private_scheduled_finish_at(uuid,uuid)
