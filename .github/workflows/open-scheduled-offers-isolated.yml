@@ -14,6 +14,7 @@ on:
       - 'tests/admin_open_scheduled_browser.mjs'
       - 'tests/fixtures/open-scheduled-browser/**'
       - '.github/workflows/open-scheduled-offers-isolated.yml'
+      - '.env.production'
 permissions:
   contents: read
 jobs:
@@ -90,3 +91,11 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:4180/ >/dev/null
           node tests/admin_open_scheduled_browser.mjs
+      - name: Compile production flags without publishing
+        run: |
+          set -euo pipefail
+          bun run build
+          for rpc in admin_marketplace_scheduled_assignments_ready admin_marketplace_open_scheduled_ready admin_prepare_marketplace_open_scheduled_offer admin_publish_marketplace_open_scheduled_offer care_open_scheduled_route_verify_v1; do
+            grep -Rq --include='*.js' "$rpc" dist/assets || { echo "Missing expected production RPC: $rpc"; exit 1; }
+          done
+          echo 'Private scheduled and open scheduled build paths present; no deployment'
