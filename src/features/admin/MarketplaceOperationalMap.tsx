@@ -2472,7 +2472,13 @@ export default function MarketplaceOperationalMap({
                   ))}
                 </div>
               )}
-              {focusedJobId ? (<div role="status" className="max-w-md rounded-xl border border-cyan-400/30 bg-slate-950/85 px-3 py-2 text-[11px] text-slate-100 shadow-lg"><strong>Servicio seleccionado</strong><p>Recogida y destino · rutas calculadas: azul hacia cliente, amarillo hacia destino. No es una trayectoria GPS recorrida. Las paradas no están disponibles en estos datos.</p><p>{focusedDriver ? "GPS reciente del conductor asignado." : "Sin GPS reciente del conductor asignado."}</p><button type="button" className="mt-1 underline text-cyan-200" onClick={() => { clearServiceFocus(); setShowAllFleetInOperations(true); setLayers((current) => ({...current, drivers: true})); }}>Volver a toda la flota</button></div>) : null}
+              {focusedJobId ? (
+                <button type="button" title="Salir del servicio seleccionado y mostrar toda la flota"
+                  className="inline-flex min-h-9 w-fit items-center gap-1 rounded-lg border border-cyan-400/40 bg-slate-950/85 px-3 py-1.5 text-xs font-semibold text-cyan-100 shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                  onClick={() => { clearServiceFocus(); setShowAllFleetInOperations(true); setLayers((current) => ({...current, drivers: true})); }}>
+                  Volver a la flota
+                </button>
+              ) : null}
               {!focusedJobId && mapViewMode === "operations" &&
               layers.drivers &&
               staleWorkingDriversWithLocation > 0 &&
