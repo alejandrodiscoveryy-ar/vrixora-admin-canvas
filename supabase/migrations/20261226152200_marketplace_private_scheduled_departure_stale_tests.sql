@@ -37,7 +37,13 @@ declare
        and j.status in ('en_route','pickup','in_progress','completed','incident')$old$;
   occupied_real_guard constant text := $new$       and j.assigned_driver_user_id=old.assigned_driver_user_id
        and not (j.is_test is true and j.test_deleted_at is not null)
-       and j.status in ('en_route','pickup','in_progress','completed','incident')$new$;
+       and (
+         j.status in ('en_route','pickup','in_progress','completed','incident')
+         or (j.status='accepted' and not exists (
+           select 1 from app_private.marketplace_scheduled_commercial_links pending_private
+           where pending_private.project_id=j.project_id and pending_private.job_id=j.id
+         ))
+       )$new$;
 begin
   original:=pg_get_functiondef(fn);
   if strpos(original,assigned_vehicle_guard)>0 and strpos(original,occupied_real_guard)>0 then return; end if;
