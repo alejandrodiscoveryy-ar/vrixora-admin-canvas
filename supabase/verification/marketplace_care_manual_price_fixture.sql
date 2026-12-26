@@ -14,10 +14,13 @@ create table public.customers(project_id uuid,id uuid,display_name text,whatsapp
 create table public.marketplace_admin_test_customers(project_id uuid,customer_id uuid);
 create table public.jobs(id uuid default gen_random_uuid(),project_id uuid,status text,
   final_price numeric,recommended_price numeric,currency text default 'CUP',pricing_version text default 'fixture',
-  commission_rate_snapshot numeric default .15, published_at timestamptz,expires_at timestamptz,
+  commission_rate_snapshot numeric default .15, pricing_engine_version text default 'fixture',
+  pricing_vehicle_category_code text default 'tricycle',price_warning_acknowledged boolean default false, published_at timestamptz,expires_at timestamptz,
   state_version int default 0,is_test boolean not null default false,primary key(project_id,id));
 create table public.job_events(project_id uuid,job_id uuid,from_status text,to_status text,action text,
   actor_kind text,actor_user_id uuid,customer_id uuid,operation_idempotency_key uuid,metadata jsonb);
+create table public.marketplace_customer_request_operations(project_id uuid,customer_id uuid,operation_kind text,
+  idempotency_key uuid,payload_hash text,job_id uuid,unique(project_id,customer_id,idempotency_key));
 create table public.marketplace_customer_sessions(id uuid default gen_random_uuid(),project_id uuid,customer_id uuid,
  token_hash text,start_idempotency_key uuid,expires_at timestamptz,status text default 'active');
 create table public.marketplace_admin_care_jobs(project_id uuid,customer_id uuid,job_id uuid,
@@ -148,6 +151,9 @@ begin
    then raise exception 'offer received wrong final fare or commission'; end if;
  if not exists(select 1 from public.job_events e where e.job_id=jid and e.actor_kind='admin'
   and e.actor_user_id=owner_id and e.metadata->>'price_mode'='manual') then raise exception 'audit missing'; end if;
+ if not exists(select 1 from public.marketplace_customer_request_operations o join public.job_events e
+  on e.operation_idempotency_key=o.idempotency_key and e.job_id=o.job_id
+  where o.job_id=jid and o.operation_kind='publish_job') then raise exception 'publish operation missing'; end if;
  r:=public.admin_publish_marketplace_care_manual_job(pid,qid,null);
  if r->>'job_id'<>jid::text or r->>'repeated'<>'true' or (select count(*) from public.jobs)<>1
   then raise exception 'publication retry duplicated'; end if;
