@@ -1,0 +1,14 @@
+import React from "react";
+const job=(jobId:string,name:string,driver:string,vehicle:string,lat:number)=>({jobId,status:"en_route",serviceCode:"passenger",originText:name+" origen",destinationText:name+" destino",originLat:lat,originLon:-82.4,destinationLat:lat+.01,destinationLon:-82.42,customerId:null,customerDisplayName:name,driverUserId:driver,vehicleId:vehicle,driverDisplayName:driver,vehicleName:vehicle,vehicleCategoryCode:"tricycle",createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),estimatedDistanceKm:2,routeDurationSeconds:120});
+const driver=(driverUserId:string,vehicleId:string,activeJobId:string,locationFresh:boolean)=>({driverUserId,driverDisplayName:driverUserId,vehicleId,activeJobId,vehicleCategoryCode:"tricycle",acceptingJobs:true,isAvailable:false,locationFresh,latitude:23.1,longitude:-82.4,lastLatitude:23.1,lastLongitude:-82.4,lastLocationSource:"gps",capturedAt:new Date().toISOString(),freshnessSeconds:120});
+export async function getMarketplaceOperationalMap(){return {serverTime:new Date().toISOString(),freshnessSeconds:120,summary:{workingDrivers:3,inactiveDrivers:0,driversWithFreshLocation:2,activeJobs:2},jobs:[job("a","Alfa","Driver A","vehicle-a",23.1),job("b","Beta","Driver B","vehicle-b",23.2)],drivers:[driver("Driver A","vehicle-a","a",true),driver("Driver B","vehicle-b","b",false),driver("Driver C","vehicle-c","other",true)]};}
+export async function getMarketplaceOperationalMapConfig(){return {accessToken:"fixture",mapStyle:"fixture"};}
+export async function getMarketplaceOperationalRoutes(){return ["a","b"].flatMap(jobId=>["pickup","trip"].map(segment=>({jobId,segment,polyline:"_p~iF~ps|U_ulLnnqC_mqNvxq`@",distanceKm:2,durationSeconds:120})));}
+export async function getMarketplaceOperationalStaticMap(){return null;}
+export async function getMarketplaceOperationalDriverAvatars(){return {};}
+export async function getMarketplaceJobNotificationRecipients(){return [];}
+export function useDriverVerifications(){return {data:{}};}
+export const supabaseServices={marketplace:{getCustomer360:async()=>({customer:null})}};
+export function getSupabaseClient(){return {rpc:async()=>({data:null})};}
+export function MarketplaceDispatchReference(){return null;}
+export default function External(){return null;}
