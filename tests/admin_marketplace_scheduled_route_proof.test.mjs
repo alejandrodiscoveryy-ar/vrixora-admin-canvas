@@ -5,7 +5,7 @@ import test from "node:test";
 const gateway = readFileSync("supabase/functions/marketplace-map-admin-gateway/index.ts", "utf8");
 const proof = readFileSync("docs/security/marketplace-scheduled-route-proof-candidate.sql", "utf8");
 const start = gateway.indexOf('if (operation === "care_scheduled_route_verify_v1")');
-const end = gateway.indexOf('if (operation === "care_route_verify_v1")', start);
+const end = gateway.indexOf('if (operation === "care_route_verify_v1"', start);
 const route = gateway.slice(start, end);
 
 test("programar verifica geometría persistida, sin aceptar coordenadas del navegador", () => {

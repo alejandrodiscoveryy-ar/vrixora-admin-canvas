@@ -10,13 +10,13 @@ test('Asistencia conserva automático por defecto y permite manual únicamente c
  assert.match(ui,/Precio calculado por la plataforma/);
  assert.match(ui,/Precio manual autorizado/);
  assert.match(ui,/maySetManualPrice \? \(/);
- assert.match(ui,/setPriceMode\("manual"\); setWhatsappMode\(true\)/);
+ assert.match(ui,/setPriceMode\("manual"\); if \(!immediatePassengersEnabled\) \{ setWhatsappMode\(true\)/);
 });
 test('importe aceptado se fija antes de enviar la cotización y se invalida al cambiar datos',()=>{
  assert.match(ui,/target_manual_price: Number\(manualPrice\), target_manual_reason: manualReason\.trim\(\)/);
  assert.match(ui,/Number\(whatsappQuote\.expected_price\) === effectivePrice/);
  assert.match(ui,/Number\(whatsappQuote\.platform_price\)\.toFixed\(2\) === validQuote\.recommendedPrice\.toFixed\(2\)/);
- assert.match(ui,/!manualPriceMode \|\| \(whatsappMode && acceptedWhatsAppQuote\)/);
+ assert.match(ui,/!manualPriceMode \|\| \(requiresAcceptedQuote && acceptedWhatsAppQuote\)/);
  assert.match(ui,/setManualPrice\(e\.target\.value\); invalidateRequest\(\)/);
  assert.match(ui,/setManualReason\(e\.target\.value\); invalidateRequest\(\)/);
  assert.match(ui,/Precio total: " \+ Number\(whatsappQuote\.expected_price\)/);

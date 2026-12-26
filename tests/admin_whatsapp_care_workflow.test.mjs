@@ -10,7 +10,8 @@ test('nueva entrada WhatsApp es manual y no altera el flujo habitual', () => {
   assert.match(ui,/Recepción asistida desde WhatsApp/);
   assert.match(ui,/WhatsApp asistido/);
   assert.match(ui,/interpretManualWhatsAppMessage/);
-  assert.match(ui,/!whatsappMode \|\| acceptedWhatsAppQuote/);
+  assert.match(ui,/const requiresAcceptedQuote = whatsappMode \|\| immediatePassengersEnabled/);
+  assert.match(ui,/!requiresAcceptedQuote \|\| acceptedWhatsAppQuote/);
   assert.match(ui,/admin_publish_marketplace_care_job/);
   assert.match(ui,/admin_publish_marketplace_whatsapp_accepted_job/);
   assert.doesNotMatch(parser,/getSupabaseClient|sendMessage/);
@@ -21,7 +22,7 @@ test('solicita datos y puntos exactos sin inventar precio', () => {
   assert.match(ui,/quoteWhatsAppText/);
   assert.match(ui,/getMarketplaceOperationalMap/);
   assert.match(ui,/operation: "route_quote"/);
-  assert.match(ui,/operation: "care_route_verify_v1"/);
+  assert.match(ui,/operation: useImmediateV2 \? "care_route_verify_v2" : "care_route_verify_v1"/);
   assert.match(ui,/CARE_PRICE_CHANGED/);
 });
 test('cotización exige paso manual de envío y evidencia para aceptación', () => {
@@ -32,10 +33,10 @@ test('cotización exige paso manual de envío y evidencia para aceptación', () 
   assert.match(ui,/acceptanceReviewed/);
   assert.match(ui,/acceptanceExcerpt\.trim\(\)\.length < 2/);
   assert.match(ui,/Abrir WhatsApp no envía el mensaje automáticamente/);
-  assert.match(ui,/!whatsappMode \|\| acceptedWhatsAppQuote/);
+  assert.match(ui,/!requiresAcceptedQuote \|\| acceptedWhatsAppQuote/);
 });
 test('una modificación en ruta, cliente, notas o precio revoca aceptación local', () => {
-  assert.match(ui,/const invalidateRequest = \(\) => \{[\s\S]*setWhatsappQuote\(null\)/);
+  assert.match(ui,/const invalidateRequest = \(preservePreviousQuote = true\) => \{[\s\S]*setWhatsappQuote\(null\)/);
   assert.match(ui,/quoteMatchesCurrent/);
   assert.match(ui,/whatsappQuote\.request_key === requestKey/);
   assert.match(ui,/whatsappQuote\.customer_id === customer\.id/);
@@ -88,7 +89,7 @@ test('flujo en cuatro etapas y publicación junto a cotización', () => {
   const publish = ui.lastIndexOf('Publicar carrera real');
   assert.ok(a >= 0 && b > a && c > b && d > c && publish > d);
   assert.match(ui,/aria-label="Confirmar publicación de la carrera"/);
-  assert.match(ui,/!whatsappMode \|\| acceptedWhatsAppQuote/);
+  assert.match(ui,/!requiresAcceptedQuote \|\| acceptedWhatsAppQuote/);
   assert.match(ui,/onClick={confirmPublish}/);
 });
 
