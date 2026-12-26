@@ -1,0 +1,32 @@
+name: Salida de reserva privada - pruebas aisladas
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/*_marketplace_private_scheduled_departure_stale_tests.sql'
+      - 'supabase/verification/marketplace_scheduled_departure_stale_tests_isolated.mjs'
+      - 'docs/security/marketplace-scheduled-finance-core-candidate.sql'
+      - '.github/workflows/marketplace-scheduled-departure-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  private-departure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa4151a30e30af803
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Test the exact migration on disposable local PostgreSQL
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d)"
+          mkdir -p "$fixture/supabase/migrations" "$fixture/supabase/verification" "$fixture/docs/security"
+          cp supabase/migrations/*_marketplace_private_scheduled_departure_stale_tests.sql "$fixture/supabase/migrations/"
+          cp supabase/verification/marketplace_scheduled_departure_stale_tests_isolated.mjs "$fixture/supabase/verification/"
+          cp docs/security/marketplace-scheduled-finance-core-candidate.sql "$fixture/docs/security/"
+          cd "$fixture"
+          printf '%s\n' '{"private":true,"dependencies":{"@electric-sql/pglite":"0.3.15"}}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund
+          node supabase/verification/marketplace_scheduled_departure_stale_tests_isolated.mjs
