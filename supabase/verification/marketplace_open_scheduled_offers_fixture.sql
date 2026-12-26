@@ -16,8 +16,8 @@ create table public.project_role_permissions(role_code text,permission_code text
 create table public.customers(project_id uuid,id uuid,display_name text,whatsapp_phone text,primary key(project_id,id));
 create table public.marketplace_admin_test_customers(project_id uuid,customer_id uuid);
 create table public.driver_profiles(project_id uuid,user_id uuid,status text,activated_at timestamptz,suspended_at timestamptz);
-create table public.vehicles(project_id uuid,id text,category_code text,marketplace_status text,deleted_at timestamptz,passenger_capacity integer);
-create table public.driver_vehicle_assignments(project_id uuid,driver_user_id uuid,vehicle_id text,is_active boolean,is_available boolean);
+create table public.vehicles(project_id uuid,id text,category_code text,marketplace_status text,deleted_at timestamptz,passenger_capacity integer,owner_user_id uuid);
+create table public.driver_vehicle_assignments(project_id uuid,driver_user_id uuid,vehicle_id text,is_active boolean,is_available boolean,accepting_jobs boolean default true);
 create table public.vehicle_services(project_id uuid,vehicle_id text,service_code text,enabled boolean);
 create table public.push_device_tokens(project_id uuid,user_id uuid,enabled boolean,platform text,app_scope text);
 create table public.notification_outbox(id bigserial primary key,project_id uuid,user_id uuid,kind text,notification_date date,dedupe_key text,
@@ -30,7 +30,7 @@ create table public.jobs(id uuid default gen_random_uuid(),project_id uuid,servi
  commission_rate_snapshot numeric,pricing_vehicle_category_code text,pricing_engine_version text,pricing_tariff_id uuid,
  pricing_total_usd numeric,exchange_rate_snapshot numeric,exchange_rate_source_snapshot text,exchange_rate_updated_at_snapshot timestamptz,
  exchange_rate_fallback_used boolean,cup_before_rounding numeric,rounding_mode_snapshot text,rounding_increment_snapshot numeric,
- assigned_driver_user_id uuid,assigned_vehicle_id text,primary key(project_id,id));
+ assigned_driver_user_id uuid,assigned_vehicle_id text,is_test boolean default false,test_deleted_at timestamptz,primary key(project_id,id));
 create table public.project_marketplace_financial_settings(project_id uuid,commission_rate numeric);
 create table public.marketplace_admin_care_jobs(project_id uuid,customer_id uuid,job_id uuid,actor_user_id uuid,idempotency_key uuid,payload_hash text,
  unique(project_id,idempotency_key));
@@ -228,6 +228,8 @@ create trigger fixture_sync_cancel after update of status on public.jobs for eac
 create trigger fixture_private_gate before insert or update of status on app_private.marketplace_scheduled_assignments for each row execute function app_private.marketplace_scheduled_pilot_write();
 create trigger fixture_private_cancel before update of status on app_private.marketplace_scheduled_assignments for each row execute function app_private.marketplace_guard_scheduled_linked_cancellation();
 create trigger fixture_private_push after insert or update of status on app_private.marketplace_scheduled_assignments for each row execute function app_private.marketplace_scheduled_push_outbox();
+-- Production already installed the guarded departure recovery; test the exact patch first.
+\ir ../migrations/20261226152200_marketplace_private_scheduled_departure_stale_tests.sql
 \ir ../migrations/20261226150000_marketplace_open_scheduled_offers.sql
 create table public.fixture_offer_ids(name text primary key,id uuid);
 insert into public.projects values('00000000-0000-4000-8000-000000000001','tuktuk-control');
@@ -250,6 +252,7 @@ insert into public.driver_vehicle_assignments values
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000030','v1',true,true),
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','v2',true,true),
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000032','v3',true,true);
+update public.vehicles v set owner_user_id=a.driver_user_id from public.driver_vehicle_assignments a where a.project_id=v.project_id and a.vehicle_id=v.id;
 insert into public.vehicle_services select project_id,id,'passenger',true from public.vehicles;
 insert into public.push_device_tokens select project_id,user_id,true,'web','client' from public.driver_profiles;
 insert into public.push_device_tokens values('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031',true,'android','client');
@@ -391,3 +394,34 @@ begin
  raise notice 'open scheduled contract manual, privacy, capacity, price/time, overlap, no early lock/debit, reminder, cancel and replay passed';
 end
 $tests$;
+
+-- The new open offer materializes the same linked reservation but must work
+-- on the exact post-#500 departure trigger, even if the driver is resting.
+-- Roll back all time and test-job changes so browser/concurrency fixtures stay intact.
+begin;
+do $departure$
+declare p constant uuid:='00000000-0000-4000-8000-000000000001';
+ d constant uuid:='00000000-0000-4000-8000-000000000030';
+ j uuid; blocked_job uuid; stale_job uuid;
+begin
+ select id into strict j from public.jobs where assigned_driver_user_id=d and status='accepted';
+ update public.service_requests set scheduled_for=clock_timestamp()-interval '1 minute'
+ where id=(select service_request_id from public.jobs where id=j);
+ update public.driver_vehicle_assignments set is_available=false,accepting_jobs=false where project_id=p and driver_user_id=d;
+ insert into public.jobs(project_id,status,assigned_driver_user_id,assigned_vehicle_id) values(p,'accepted',d,'v1') returning id into blocked_job;
+ begin
+  update public.jobs set status='en_route' where id=j;
+  raise exception 'open departure bypassed real immediate job';
+ exception when sqlstate '22023' then
+  if sqlerrm<>'SCHEDULED_DEPARTURE_DRIVER_OCCUPIED' then raise;end if;
+ end;
+ delete from public.jobs where id=blocked_job;
+ insert into public.jobs(project_id,status,assigned_driver_user_id,assigned_vehicle_id,is_test,test_deleted_at)
+ values(p,'en_route',d,'v1',true,clock_timestamp()) returning id into stale_job;
+ update public.jobs set status='en_route' where id=j;
+ if (select status from public.jobs where id=j)<>'en_route' then raise exception 'resting open departure blocked after stale test';end if;
+ if (select status from public.jobs where id=stale_job)<>'en_route' then raise exception 'stale test modified';end if;
+ raise notice 'open claimed departure works with #500 exact trigger; ordinary accepted blocks, deleted test does not';
+end
+$departure$;
+rollback;
