@@ -795,6 +795,7 @@ export default function MarketplaceOperationalMap({
   projectId,
   isVisible,
   openOffers = [],
+  openOffersUnavailable = false,
   requestedOfferFocus,
   onOfferFocusHandled,
   canViewCustomers = false,
@@ -806,6 +807,7 @@ export default function MarketplaceOperationalMap({
   projectId: string;
   isVisible: boolean;
   openOffers?: OperationalOpenOffer[];
+  openOffersUnavailable?: boolean;
   requestedOfferFocus?: string | null;
   onOfferFocusHandled?: () => void;
   canViewCustomers?: boolean;
@@ -1894,6 +1896,7 @@ export default function MarketplaceOperationalMap({
       ];
       const bounds = new mapboxgl.LngLatBounds();
       for (const {point, label, text, color} of points) {
+        if (!focusedOfferId && !(text === "R" ? layers.pickups : text === "D" ? layers.destinations : layers.routes)) continue;
         if (!point || validCoordinate(point.lat, -90, 90) == null || validCoordinate(point.lon, -180, 180) == null) continue;
         const coordinate: Coordinate = [point.lon, point.lat];
         bounds.extend(coordinate);
@@ -1910,7 +1913,7 @@ export default function MarketplaceOperationalMap({
       }
     }
     return () => { for (const marker of offerMarkersRef.current) marker.remove(); offerMarkersRef.current = []; };
-  }, [openOffers, focusedOfferId, focusedJobId, mapLoaded, mapViewMode, panelOpen, enterOfferFocus]);
+  }, [openOffers, focusedOfferId, focusedJobId, mapLoaded, mapViewMode, panelOpen, enterOfferFocus, layers.pickups, layers.destinations, layers.routes]);
   const pointFeatures = useMemo(() => {
     const data = operational.data;
     if (!data) return [];
@@ -2899,6 +2902,7 @@ export default function MarketplaceOperationalMap({
                         </button>
                       </div>
                       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-2.5 pb-3 [scrollbar-color:rgba(148,163,184,0.4)_transparent] [scrollbar-width:thin]">
+                        {openOffersUnavailable ? <p role="status" className="pt-2 text-xs text-amber-200">No se pudieron actualizar las ofertas programadas.</p> : null}
                         {openOffers.length ? <section aria-label="Programadas sin asignar" className="space-y-2 pt-2"><h5 className="text-xs font-semibold text-cyan-100">Programadas sin asignar · {openOffers.length}</h5>{openOffers.map(offer => <OperationalOfferCard key={offer.id} offer={offer} focused={offer.id === focusedOfferId} onFocus={() => enterOfferFocus(offer.id)}/>)}{focusedOffer ? <p className="text-xs text-muted-foreground">R: recogida · D: destino · números: paradas verificadas. No hay línea de recorrido almacenada ni conductor asignado. Distancia prevista: {Number(focusedOffer.distance_km).toFixed(2)} km · {focusedOffer.duration_minutes} min.</p> : null}</section> : null}
                         {incidentCount > 0 ? (
                           <div
