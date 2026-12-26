@@ -43,3 +43,15 @@ test("UI requires explicit count, real consent, no direct v2 publish and reopens
  assert.match(ui,/savedPassengerCount\(saved\)/);
  assert.match(ui,/Confirmo que el cliente aceptó realmente esta ruta/);
 });
+
+test("v2 natural acceptance has no client-side reference code; legacy remains exact and operator verifies actual contact",()=>{
+ assert.match(ui,/!useImmediateV2 \? \["Referencia: " \+ whatsappQuote\.id\.slice\(0, 8\)\.toUpperCase\(\)\] : \[\]/);
+ assert.match(ui,/Confirma este servicio respondiendo ACEPTO a este mensaje\./);
+ assert.match(ui,/Si recibiste varias cotizaciones, indica también la ruta y el importe que aceptas\./);
+ assert.match(ui,/\["Confirma este importe respondiendo ACEPTO y la referencia indicada\."\]/);
+ assert.match(ui,/!useImmediateV2 && whatsappMode && whatsappQuote\.status === "sent"/);
+ assert.match(ui,/if \(useImmediateV2 \|\| !whatsappQuote \|\| !quoteMatchesCurrent/);
+ assert.match(ui,/Si fue por WhatsApp, comprobé el contacto y cuál cotización aceptó/);
+ assert.match(ui,/CARE_BARE_ACCEPTANCE_AMBIGUOUS/);
+ assert.match(ui,/CARE_BARE_ACCEPTANCE_REQUIRES_WHATSAPP_SENT/);
+});
