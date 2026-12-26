@@ -35,6 +35,35 @@ ALTER TABLE app_private.marketplace_comfort_runtime_policy ENABLE ROW LEVEL SECU
 REVOKE ALL ON TABLE app_private.marketplace_comfort_runtime_policy FROM PUBLIC,anon,authenticated,service_role;
 INSERT INTO app_private.marketplace_comfort_runtime_policy(project_id) SELECT id FROM public.projects WHERE slug='tuktuk-control';
 
+-- Existing distance curve table is private (no direct client writes). Preserve
+-- original three categories, allow the commercial alias only for TukTuk.
+DO $curve_preflight$
+BEGIN
+ IF (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
+     WHERE c.conrelid='app_private.marketplace_passenger_distance_curve_settings'::regclass
+       AND c.conname='marketplace_passenger_distance_curv_vehicle_category_code_check'
+       AND c.convalidated) IS DISTINCT FROM
+    'CHECK ((vehicle_category_code = ANY (ARRAY[''motorcycle''::text, ''tricycle''::text, ''light_car''::text])))'
+ THEN RAISE EXCEPTION 'COMFORT_CURVE_CONSTRAINT_DRIFT'; END IF;
+END;
+$curve_preflight$;
+ALTER TABLE app_private.marketplace_passenger_distance_curve_settings
+ DROP CONSTRAINT marketplace_passenger_distance_curv_vehicle_category_code_check,
+ ADD CONSTRAINT marketplace_passenger_distance_curv_vehicle_category_code_check
+ CHECK (vehicle_category_code IN ('motorcycle','tricycle','light_car','comfort'));
+CREATE FUNCTION app_private.guard_marketplace_comfort_curve_category()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF NEW.vehicle_category_code='comfort' AND NOT EXISTS (
+   SELECT 1 FROM public.projects p WHERE p.id=NEW.project_id AND p.slug='tuktuk-control')
+ THEN RAISE EXCEPTION 'COMFORT_PROJECT_NOT_CONFIGURED' USING ERRCODE='22023'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER comfort_curve_category_guard BEFORE INSERT OR UPDATE OF project_id,vehicle_category_code
+ ON app_private.marketplace_passenger_distance_curve_settings FOR EACH ROW
+ EXECUTE FUNCTION app_private.guard_marketplace_comfort_curve_category();
+REVOKE ALL ON FUNCTION app_private.guard_marketplace_comfort_curve_category() FROM PUBLIC,anon,authenticated,service_role;
+
 -- Record each enable/disable; preserve previous prices and reviews.
 CREATE TABLE app_private.marketplace_comfort_runtime_events (
   event_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -123,6 +123,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24.20.0'
+      - name: Confirm deployable dark migration matches exact reviewed runtime
+        run: cmp supabase/migrations/20261226233100_marketplace_comfort_runtime_dark.sql supabase/verification/drafts/comfort-runtime/runtime-review.sql
       - name: Execute isolated foundational PostgreSQL runtime checks
         run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d comfort_runtime_fixture -v ON_ERROR_STOP=1 -f supabase/verification/drafts/comfort-runtime/foundation-fixture.sql
       - name: Install pinned isolated PGlite

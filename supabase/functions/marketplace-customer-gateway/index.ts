@@ -123,12 +123,26 @@ Deno.serve(async (request) => {
         if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
             lat < 18 || lat > 24.5 || lon < -85.5 || lon > -73) return [];
         const live = v2 && row.available_now === true;
-        const grid = v2 && !live ? 0.01 : 0.003;
+        // Locations were already privacy-rounded by the protected RPC:
+        // active/updated coverage uses 0.003 degrees; older legacy records
+        // may still use 0.01 degrees. Do not snap them to ANOTHER grid.
+        // Refuse any unexpected finer-resolution position, so future RPC
+        // changes cannot silently disclose exact GPS to public clients.
+        const onGrid = (value: number, grid: number) =>
+          Math.abs(value / grid - Math.round(value / grid)) < 0.00001;
+        const coarse = (onGrid(lat, 0.003) && onGrid(lon, 0.003)) ||
+          (onGrid(lat, 0.01) && onGrid(lon, 0.01));
+        if (!coarse) return [];
         const point = {
-          latitude: Number((Math.round(lat / grid) * grid).toFixed(3)),
-          longitude: Number((Math.round(lon / grid) * grid).toFixed(3)),
+          latitude: Number(lat.toFixed(3)),
+          longitude: Number(lon.toFixed(3)),
         };
-        return [v2 ? { ...point, available_now: live } : point];
+        // Public vehicle modality only. Never forward IDs, timestamps or
+        // precise GPS from the protected SQL result.
+        const categoryCode = typeof row.category_code === "string" &&
+          ["light_car", "motorcycle", "tricycle", "bicitaxi", "bicycle"].includes(row.category_code)
+            ? row.category_code : null;
+        return [v2 ? { ...point, available_now: live, category_code: categoryCode } : point];
       }).sort((a, b) => a.latitude - b.latitude || a.longitude - b.longitude);
       return new Response(JSON.stringify({ data: points }), {
         headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },

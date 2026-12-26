@@ -16,10 +16,12 @@ CREATE TABLE public.jobs(project_id uuid,id uuid,service_request_id uuid,pricing
 CREATE TABLE public.job_assignments(project_id uuid,job_id uuid,driver_user_id uuid,vehicle_id text);
 CREATE TABLE public.marketplace_pricing_adjustments(project_id uuid,id uuid default gen_random_uuid(),code text,version integer,name text,rule_kind text,status text,service_code text,vehicle_category_codes text[],adjustment_type text,adjustment_value numeric,priority integer,stack_group text,weekdays integer[],local_time_start time,local_time_end time,effective_from timestamptz,effective_to timestamptz,condition_config jsonb,created_by uuid,updated_by uuid);
 CREATE TABLE app_private.marketplace_passenger_distance_curve_settings(project_id uuid,vehicle_category_code text,enabled boolean,start_km numeric,peak_km numeric,end_km numeric,discount_usd_per_km numeric,updated_at timestamptz);
+ALTER TABLE app_private.marketplace_passenger_distance_curve_settings ADD CONSTRAINT marketplace_passenger_distance_curv_vehicle_category_code_check CHECK (vehicle_category_code = ANY (ARRAY['motorcycle'::text,'tricycle'::text,'light_car'::text]));
 `);
 await db.exec(readFileSync(new URL('./foundation-review.sql',import.meta.url),'utf8'));
 const p='00000000-0000-4000-8000-000000000001', other='00000000-0000-4000-8000-000000000002', owner='00000000-0000-4000-8000-000000000011';
 await db.exec(`
+DO $$ BEGIN BEGIN INSERT INTO app_private.marketplace_passenger_distance_curve_settings(project_id,vehicle_category_code) VALUES ('${other}','comfort'); RAISE EXCEPTION 'other-project curve accepted'; EXCEPTION WHEN SQLSTATE '22023' THEN IF SQLERRM<>'COMFORT_PROJECT_NOT_CONFIGURED' THEN RAISE; END IF; END; END $$;
 INSERT INTO public.vehicle_categories(project_id,code,active) VALUES ('${other}','comfort',true);
 INSERT INTO public.vehicles(project_id,id,owner_user_id,category_code) VALUES ('${other}','other-comfort','${owner}','comfort');
 INSERT INTO public.service_requests VALUES ('${other}',gen_random_uuid(),'comfort','passenger',NULL,1);

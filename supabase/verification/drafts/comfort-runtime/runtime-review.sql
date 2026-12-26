@@ -52,6 +52,80 @@ BEGIN
    RAISE EXCEPTION 'COMFORT_RUNTIME_CONTRACT_DRIFT: admin_revert_marketplace_global_adjustment'; END IF;
 END;
 $preflight$;
+-- Deployment dependency and effective ACL preflight, metadata-only.
+DO $dependency_preflight$
+DECLARE dep record;
+BEGIN
+  FOR dep IN SELECT * FROM (VALUES
+    ('app_private.accept_marketplace_job_core_v_schedule(uuid,text,uuid,uuid)'::regprocedure, '44e24df0985d3f9152fc59d2ac15ab44'::text, false, false, false),
+    ('app_private.calculate_marketplace_customer_quote_smart_v1(uuid,text,text,integer,timestamp with time zone,jsonb)'::regprocedure, 'befcd38de6f2a64f862a13af4e388449'::text, false, false, false),
+    ('app_private.care_immediate_quote_confirmed(public.marketplace_admin_whatsapp_quotes)'::regprocedure, '01d101b6c42420397f39292961c712ac'::text, false, false, false),
+    ('app_private.care_immediate_quote_facts(public.marketplace_admin_whatsapp_quotes)'::regprocedure, '9cbb858a244a8ada008a803ea513afc2'::text, false, false, false),
+    ('app_private.dispatch_marketplace_offer_waves()'::regprocedure, '92f426741e8e159420163706ecdab764'::text, false, false, false),
+    ('app_private.enqueue_marketplace_job_offer_wave(uuid)'::regprocedure, 'a6bc964d1189b38dd2e3be054da2629f'::text, false, false, false),
+    ('app_private.enqueue_marketplace_job_reminders()'::regprocedure, '230f1c0f16202c6b365c79dc6d747d55'::text, false, false, false),
+    ('app_private.marketplace_comfort_eligible_count(uuid)'::regprocedure, 'f99c444a1bccb13933332c6e0c4ce3bc'::text, false, false, false),
+    ('app_private.marketplace_comfort_runtime_certified()'::regprocedure, '679d71d8e994f03539f7fc8de3cf94ce'::text, false, false, false),
+    ('app_private.marketplace_comfort_vehicle_approved(uuid,text)'::regprocedure, '918c9088234d15df759b6b984d2c26f1'::text, false, false, false),
+    ('app_private.marketplace_dispatch_candidate_state(uuid,uuid,text,uuid)'::regprocedure, '210617a701ab80a79a2294f32c96bc2f'::text, false, false, false),
+    ('app_private.marketplace_dispatch_policy_allows(uuid,uuid,text,uuid)'::regprocedure, '98758bf9be5621c171eebf45edb8a818'::text, false, false, false),
+    ('app_private.marketplace_driver_can_receive_job(uuid,uuid,text,uuid)'::regprocedure, '4b74a397cc8ba620692326b9001fe414'::text, false, false, false),
+    ('app_private.marketplace_driver_can_view_job(uuid,uuid,text,uuid)'::regprocedure, 'c37ca701d18895b8b2494101b23500e1'::text, false, false, false),
+    ('app_private.marketplace_global_pricing_snapshot(uuid,text)'::regprocedure, '3d4e4529affda0ebb7522a766648ce8a'::text, false, false, false),
+    ('app_private.marketplace_havana_official_time(timestamp with time zone,text)'::regprocedure, '0431a952f7bf1bb003b87d85cf53504b'::text, false, false, false),
+    ('app_private.marketplace_passenger_distance_curve_discount_v1(uuid,text,text,numeric)'::regprocedure, '1161fbbe99160f713b5b0ffff7d01ec2'::text, false, false, false),
+    ('app_private.marketplace_promo_base_candidate_state(uuid,uuid,text,uuid)'::regprocedure, 'b38edf94eba0b85215406143a5941c68'::text, false, false, false),
+    ('app_private.require_care_immediate_v2_admin(uuid)'::regprocedure, 'cdc14b29faa94bdf53176937bc9d8bcd'::text, false, false, false),
+    ('app_private.require_comfort_admin(uuid,text)'::regprocedure, '39500d1bd999645dbfffd77374725961'::text, false, false, false),
+    ('app_private.smart_pricing_special_zone_matches(jsonb,jsonb)'::regprocedure, '0415a394906fef1ea0693e69d2a4326f'::text, false, false, false),
+    ('public.accept_and_start_my_marketplace_job(uuid,text,uuid)'::regprocedure, 'b68d91c205af4c0c0811152ff2ed4f2c'::text, false, true, false),
+    ('public.accept_job(uuid,text,uuid)'::regprocedure, '7073012ef947182179cea75842e28a48'::text, false, true, false),
+    ('public.admin_apply_marketplace_global_adjustment(uuid,text,integer,text)'::regprocedure, '6ec593be61c042ce066d6f6af62dfaa8'::text, false, true, false),
+    ('public.admin_get_marketplace_comfort_settings(uuid)'::regprocedure, '8ae9498b519c74d21b6e9535f4f40a7f'::text, false, true, false),
+    ('public.admin_publish_marketplace_care_job(uuid,uuid,uuid,text,text,text,text,jsonb,jsonb,numeric,integer,numeric,text,numeric,text,uuid)'::regprocedure, '5021f6b4efbe6c2665c6795cbfd10381'::text, false, true, false),
+    ('public.admin_publish_marketplace_comfort_tariff(uuid,numeric,numeric,numeric,numeric,numeric)'::regprocedure, '7e074d348c2ee4d676d6ec87fac2cdfc'::text, false, true, false),
+    ('public.admin_publish_marketplace_pricing_adjustment(uuid,text,numeric,boolean)'::regprocedure, '351747e9e7a4c53548b335e3b7521ef9'::text, false, true, false),
+    ('public.admin_publish_marketplace_pricing_tariff(uuid,text,text,numeric,numeric,numeric,numeric,numeric)'::regprocedure, 'e06491865207274a9ced59ff705a9501'::text, false, true, false),
+    ('public.admin_revert_marketplace_global_adjustment(uuid,uuid)'::regprocedure, 'af89748fcbd24ebb4ee1dfab8c317824'::text, false, true, false),
+    ('public.admin_set_marketplace_comfort_enabled(uuid,boolean)'::regprocedure, '5b7298d7dc5c6442f5d44ad1c6a6358f'::text, false, true, false),
+    ('public.create_marketplace_customer_request_ally_v1(uuid,text,text,text,text,timestamp with time zone,integer,numeric,numeric,numeric,numeric,numeric,text,text,jsonb,text,uuid,text)'::regprocedure, '2cf455c7ab63317a47bd621893419145'::text, false, false, true),
+    ('public.create_marketplace_customer_request_promo_v1(uuid,text,text,text,text,timestamp with time zone,integer,numeric,numeric,numeric,numeric,numeric,text,text,jsonb,text,uuid,text)'::regprocedure, 'bfe64e1147ae01e6bca4d534345cbd18'::text, false, false, true),
+    ('public.create_marketplace_customer_request_v2(uuid,text,text,text,text,timestamp with time zone,integer,numeric,numeric,numeric,numeric,numeric,text,text,jsonb,text,uuid)'::regprocedure, '8111972410314f8cfa2a1187094c7a2d'::text, false, false, true),
+    ('public.list_marketplace_published_modalities(text)'::regprocedure, '8e74139b0ccdb871d110cd631b689ddd'::text, true, true, true),
+    ('public.list_my_marketplace_available_jobs(text,integer,timestamp with time zone,uuid)'::regprocedure, 'dc81f861799c88de6587e85771eca519'::text, false, true, false),
+    ('public.list_my_marketplace_available_jobs_with_details(text,integer,timestamp with time zone,uuid)'::regprocedure, '9427ed338093558dfc42d484c4be9f4a'::text, false, true, false),
+    ('public.list_my_marketplace_available_jobs_with_payment(text,integer,timestamp with time zone,uuid)'::regprocedure, '23f8519a01534d98e47695bb97f68a55'::text, false, true, false),
+    ('public.list_my_marketplace_jobs_with_details(text,integer,timestamp with time zone,uuid)'::regprocedure, '009c58f24d1ef9f5c38717fb0e704d00'::text, false, true, false),
+    ('public.marketplace_reminder_recipient_eligible(uuid,uuid,uuid)'::regprocedure, 'f44d322be58f8f0323279791879e7bd5'::text, false, false, true),
+    ('public.preview_marketplace_customer_quote_v3(text,text,integer,numeric,integer,numeric,numeric,timestamp with time zone)'::regprocedure, '42599bf85dd7d5a9198c2980a7d29841'::text, false, false, true),
+    ('public.publish_marketplace_customer_job(uuid,text,uuid,numeric,boolean,uuid)'::regprocedure, '16e4b47b5e865982be589a4ff565a9d5'::text, false, false, true),
+    ('public.publish_marketplace_customer_job_protected(uuid,text,uuid,numeric,boolean,uuid)'::regprocedure, 'db3fc8ec1f409c748eca9308c4b53801'::text, false, false, false),
+    ('public.publish_marketplace_customer_job_v2(uuid,text,uuid,numeric,boolean,uuid)'::regprocedure, '28f4ee448f3dfcf06df7d87c388a40b5'::text, false, false, true)
+  ) AS v(fn, fingerprint, anon_exec, authenticated_exec, service_exec)
+  LOOP
+    IF md5(pg_get_functiondef(dep.fn)) IS DISTINCT FROM dep.fingerprint
+       OR has_function_privilege('anon',dep.fn,'EXECUTE') IS DISTINCT FROM dep.anon_exec
+       OR has_function_privilege('authenticated',dep.fn,'EXECUTE') IS DISTINCT FROM dep.authenticated_exec
+       OR has_function_privilege('service_role',dep.fn,'EXECUTE') IS DISTINCT FROM dep.service_exec
+    THEN RAISE EXCEPTION 'COMFORT_DEPENDENCY_OR_ACL_DRIFT: %',dep.fn; END IF;
+  END LOOP;
+  IF app_private.marketplace_comfort_runtime_certified() IS DISTINCT FROM false
+     OR to_regclass('app_private.marketplace_comfort_runtime_policy') IS NOT NULL
+     OR to_regclass('app_private.marketplace_comfort_runtime_events') IS NOT NULL
+  THEN RAISE EXCEPTION 'COMFORT_STAGE_NOT_DARK'; END IF;
+  IF EXISTS(SELECT 1 FROM public.vehicle_categories c JOIN public.projects p ON p.id=c.project_id WHERE p.slug='tuktuk-control' AND c.code='comfort')
+  THEN RAISE EXCEPTION 'COMFORT_ALIAS_ALREADY_EXISTS'; END IF;
+  IF EXISTS(SELECT 1 FROM public.marketplace_pricing_tariffs t JOIN public.projects p ON p.id=t.project_id WHERE p.slug='tuktuk-control' AND t.vehicle_category_code='comfort')
+  THEN RAISE EXCEPTION 'COMFORT_TARIFF_ALREADY_EXISTS'; END IF;
+  -- Do not widen table-level write access. Existing narrow service-role care-proof INSERT remains.
+  IF EXISTS (
+    SELECT 1 FROM (VALUES ('app_private.marketplace_comfort_tariff_drafts'::regclass), ('app_private.marketplace_comfort_vehicle_reviews'::regclass), ('app_private.marketplace_passenger_distance_curve_settings'::regclass), ('public.job_assignments'::regclass), ('public.jobs'::regclass), ('public.marketplace_admin_whatsapp_quotes'::regclass), ('public.marketplace_customer_request_operations'::regclass), ('public.marketplace_pricing_adjustments'::regclass), ('public.marketplace_pricing_tariffs'::regclass), ('public.service_requests'::regclass), ('public.vehicle_categories'::regclass), ('public.vehicles'::regclass)) AS tbl(rel)
+      CROSS JOIN (VALUES ('anon'),('authenticated'),('service_role')) AS roles(role_name)
+      CROSS JOIN (VALUES ('INSERT'),('UPDATE'),('DELETE')) AS operations(op)
+    WHERE has_table_privilege(roles.role_name,tbl.rel,operations.op)
+  ) THEN RAISE EXCEPTION 'COMFORT_TABLE_WRITE_ACL_DRIFT'; END IF;
+END;
+$dependency_preflight$;
 -- REVIEW DRAFT ONLY UNTIL runtime fixtures, gateway tests and all call paths
 -- pass. Stage 1 review catalog must exist. Nothing is enabled by migration.
 -- Commercial code comfort is an inactive FK alias. Physical category remains
@@ -88,6 +162,35 @@ CREATE TABLE app_private.marketplace_comfort_runtime_policy (
 ALTER TABLE app_private.marketplace_comfort_runtime_policy ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE app_private.marketplace_comfort_runtime_policy FROM PUBLIC,anon,authenticated,service_role;
 INSERT INTO app_private.marketplace_comfort_runtime_policy(project_id) SELECT id FROM public.projects WHERE slug='tuktuk-control';
+
+-- Existing distance curve table is private (no direct client writes). Preserve
+-- original three categories, allow the commercial alias only for TukTuk.
+DO $curve_preflight$
+BEGIN
+ IF (SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
+     WHERE c.conrelid='app_private.marketplace_passenger_distance_curve_settings'::regclass
+       AND c.conname='marketplace_passenger_distance_curv_vehicle_category_code_check'
+       AND c.convalidated) IS DISTINCT FROM
+    'CHECK ((vehicle_category_code = ANY (ARRAY[''motorcycle''::text, ''tricycle''::text, ''light_car''::text])))'
+ THEN RAISE EXCEPTION 'COMFORT_CURVE_CONSTRAINT_DRIFT'; END IF;
+END;
+$curve_preflight$;
+ALTER TABLE app_private.marketplace_passenger_distance_curve_settings
+ DROP CONSTRAINT marketplace_passenger_distance_curv_vehicle_category_code_check,
+ ADD CONSTRAINT marketplace_passenger_distance_curv_vehicle_category_code_check
+ CHECK (vehicle_category_code IN ('motorcycle','tricycle','light_car','comfort'));
+CREATE FUNCTION app_private.guard_marketplace_comfort_curve_category()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+BEGIN
+ IF NEW.vehicle_category_code='comfort' AND NOT EXISTS (
+   SELECT 1 FROM public.projects p WHERE p.id=NEW.project_id AND p.slug='tuktuk-control')
+ THEN RAISE EXCEPTION 'COMFORT_PROJECT_NOT_CONFIGURED' USING ERRCODE='22023'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER comfort_curve_category_guard BEFORE INSERT OR UPDATE OF project_id,vehicle_category_code
+ ON app_private.marketplace_passenger_distance_curve_settings FOR EACH ROW
+ EXECUTE FUNCTION app_private.guard_marketplace_comfort_curve_category();
+REVOKE ALL ON FUNCTION app_private.guard_marketplace_comfort_curve_category() FROM PUBLIC,anon,authenticated,service_role;
 
 -- Record each enable/disable; preserve previous prices and reviews.
 CREATE TABLE app_private.marketplace_comfort_runtime_events (
@@ -3686,5 +3789,38 @@ begin
 end;
 $function$
 ;
+
+-- Fail the transaction if the runtime is not dark, the protected catalog
+-- changed prematurely, or an opt-in mutation became available to the wrong role.
+DO $dark_postflight$
+DECLARE p uuid;
+BEGIN
+ SELECT id INTO STRICT p FROM public.projects WHERE slug='tuktuk-control';
+ IF app_private.marketplace_comfort_runtime_certified() IS DISTINCT FROM false
+    OR app_private.marketplace_comfort_enabled(p)
+    OR NOT EXISTS(SELECT 1 FROM app_private.marketplace_comfort_runtime_policy q WHERE q.project_id=p AND NOT q.enabled)
+    OR EXISTS(SELECT 1 FROM public.vehicle_categories c WHERE c.project_id=p AND c.code='comfort' AND c.active)
+    OR EXISTS(SELECT 1 FROM public.marketplace_pricing_tariffs t WHERE t.project_id=p AND t.vehicle_category_code='comfort')
+    OR EXISTS(SELECT 1 FROM public.list_marketplace_published_modalities('tuktuk-control') WHERE vehicle_category_code='comfort')
+    OR EXISTS(SELECT 1 FROM public.list_marketplace_published_modalities_v2('tuktuk-control') WHERE vehicle_category_code='comfort')
+ THEN RAISE EXCEPTION 'COMFORT_POSTFLIGHT_NOT_DARK'; END IF;
+ IF has_function_privilege('anon','public.publish_marketplace_customer_job_v3(uuid,text,uuid,numeric,boolean,uuid)','EXECUTE')
+    OR has_function_privilege('authenticated','public.publish_marketplace_customer_job_v3(uuid,text,uuid,numeric,boolean,uuid)','EXECUTE')
+    OR NOT has_function_privilege('service_role','public.publish_marketplace_customer_job_v3(uuid,text,uuid,numeric,boolean,uuid)','EXECUTE')
+    OR has_function_privilege('anon','public.accept_and_start_my_marketplace_job_v2(uuid,text,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.accept_and_start_my_marketplace_job_v2(uuid,text,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.accept_and_start_my_marketplace_job_v2(uuid,text,uuid)','EXECUTE')
+    OR has_function_privilege('anon','public.list_my_marketplace_available_jobs_with_details_v2(text,integer,timestamptz,uuid)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.list_my_marketplace_available_jobs_with_details_v2(text,integer,timestamptz,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.list_my_marketplace_available_jobs_with_details_v2(text,integer,timestamptz,uuid)','EXECUTE')
+ THEN RAISE EXCEPTION 'COMFORT_POSTFLIGHT_ACL_DRIFT'; END IF;
+ IF EXISTS(SELECT 1 FROM pg_class c WHERE c.oid IN ('app_private.marketplace_comfort_runtime_policy'::regclass,'app_private.marketplace_comfort_runtime_events'::regclass) AND NOT c.relrowsecurity)
+    OR EXISTS(SELECT 1 FROM (VALUES ('anon'),('authenticated'),('service_role')) AS r(role_name)
+       CROSS JOIN (VALUES ('app_private.marketplace_comfort_runtime_policy'::regclass),('app_private.marketplace_comfort_runtime_events'::regclass)) AS t(rel)
+       CROSS JOIN (VALUES ('SELECT'),('INSERT'),('UPDATE'),('DELETE')) AS op(privilege)
+       WHERE has_table_privilege(r.role_name,t.rel,op.privilege))
+ THEN RAISE EXCEPTION 'COMFORT_POSTFLIGHT_PRIVATE_TABLES'; END IF;
+END;
+$dark_postflight$;
 
 COMMIT;
