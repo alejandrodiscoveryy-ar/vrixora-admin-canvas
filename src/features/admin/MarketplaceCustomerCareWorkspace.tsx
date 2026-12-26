@@ -17,6 +17,8 @@ import { driverWhatsAppLinks } from "@/lib/driver-whatsapp";
 import { getMarketplaceOperationalMap } from "@/lib/marketplace-map";
 import MarketplaceScheduledAssignmentPanel from "@/features/admin/MarketplaceScheduledAssignmentPanel";
 import MarketplaceOpenScheduledOffersPanel from "@/features/admin/MarketplaceOpenScheduledOffersPanel";
+import { MarketplaceDispatchReference } from "@/features/admin/MarketplaceDispatchReference";
+import type { DispatchReferenceMatch } from "@/lib/marketplace-dispatch-reference";
 import MarketplaceLiteContactCard from "@/features/admin/MarketplaceLiteContactCard";
 import MarketplaceTestRouteMap, { type TestPoint } from "@/features/admin/MarketplaceTestRouteMap";
 import { interpretManualWhatsAppMessage } from "@/lib/marketplace-whatsapp-manual.mjs";
@@ -124,7 +126,7 @@ async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
 
 export default function MarketplaceCustomerCareWorkspace({
   projectId, canManageContact, canViewCustomers, canManageMarketplace, canRegisterCustomers,
-  onOpenCustomer, onOpenJob,
+  onOpenCustomer, onOpenJob, dispatchReferenceTarget, onDispatchReferenceHandled,
 }: {
   projectId: string;
   canManageContact: boolean;
@@ -133,6 +135,8 @@ export default function MarketplaceCustomerCareWorkspace({
   canRegisterCustomers: boolean;
   onOpenCustomer: (customerId: string) => void;
   onOpenJob: (jobId: string) => void;
+  dispatchReferenceTarget?: DispatchReferenceMatch | null;
+  onDispatchReferenceHandled?: () => void;
 }) {
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useSupabaseAuth();
@@ -197,6 +201,17 @@ export default function MarketplaceCustomerCareWorkspace({
   }, [projectId, schedulingActorId]);
   const [careTab, setCareTab] = useState<"requests" | "lite-settings">("requests");
   const [whatsappMode, setWhatsappMode] = useState(false);
+  useEffect(() => {
+    if (!dispatchReferenceTarget) return;
+    setCareTab("requests");
+    if (dispatchReferenceTarget.entity_kind === "quote") {
+      setScheduledModeSelected(false); setOpenScheduledModeSelected(false); setWhatsappMode(true);
+    } else if (dispatchReferenceTarget.entity_kind === "open_offer" && mayOpenScheduling) {
+      setScheduledModeSelected(false); setOpenScheduledModeSelected(true);
+    } else if (dispatchReferenceTarget.entity_kind === "assignment" && maySchedule) {
+      setOpenScheduledModeSelected(false); setScheduledModeSelected(true);
+    }
+  }, [dispatchReferenceTarget, mayOpenScheduling, maySchedule]);
   const [priceMode, setPriceMode] = useState<"platform" | "manual">("platform");
   const [manualPrice, setManualPrice] = useState("");
   const [manualReason, setManualReason] = useState("");
@@ -495,6 +510,13 @@ export default function MarketplaceCustomerCareWorkspace({
     setWhatsappQuote(saved); setRequestKey(saved.request_key);
     setWhatsappOpened(false); setAcceptanceExcerpt(""); setAcceptanceReviewed(false);
   };
+  useEffect(() => {
+    if (dispatchReferenceTarget?.entity_kind !== "quote") return;
+    const saved = pendingWhatsAppQuotes.data?.find((item) => item.id === dispatchReferenceTarget.entity_id);
+    if (saved) { recoverWhatsAppQuote(saved); onDispatchReferenceHandled?.(); }
+    // The target and authoritative quote response define this one explicit recovery.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatchReferenceTarget, pendingWhatsAppQuotes.data]);
   const extractWhatsAppMessage = () => {
     const parsed = interpretManualWhatsAppMessage(whatsappRawMessage);
     if (!whatsappRawMessage.trim()) return toast.error("Pega primero el mensaje del cliente.");
@@ -717,6 +739,10 @@ export default function MarketplaceCustomerCareWorkspace({
 
   return (
     <div className="min-w-0 space-y-3 sm:space-y-4" data-testid="customer-care-workspace">
+      {dispatchReferenceTarget ? <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/25 p-3 text-xs" role="status">
+        <span>Referencia buscada: <strong className="font-mono text-cyan-100">{dispatchReferenceTarget.reference}</strong>{dispatchReferenceTarget.entity_kind === "open_offer" && !mayOpenScheduling ? " · Ofertas programadas no disponibles" : dispatchReferenceTarget.entity_kind === "assignment" && !maySchedule ? " · Reservas privadas no disponibles" : ""}</span>
+        <Button type="button" variant="ghost" size="sm" onClick={onDispatchReferenceHandled}>Cerrar búsqueda</Button>
+      </div> : null}
       <header className="relative isolate overflow-hidden rounded-[22px] border border-cyan-400/30 bg-gradient-to-br from-cyan-500/[0.15] via-background to-emerald-500/[0.065] px-4 py-4 shadow-[0_24px_58px_-37px_rgba(6,182,212,0.45)] ring-1 ring-inset ring-white/[0.035] sm:rounded-[26px] sm:px-5 sm:py-5 admin-graphite-header">
         <Headphones aria-hidden="true" className="pointer-events-none absolute -right-5 -top-10 h-28 w-28 text-cyan-300/[0.055] sm:right-12 sm:top-[-3.5rem] sm:h-44 sm:w-44" />
         <div className="relative z-10 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
@@ -950,7 +976,8 @@ export default function MarketplaceCustomerCareWorkspace({
               origin={originPoint ? { ...originPoint, text: origin } : null}
               destination={destinationPoint ? { ...destinationPoint, text: destination } : null}
               vehicleCode={vehicle} vehicleLabel={VEHICLES.find((item) => item.value === vehicle)?.label ?? vehicle}
-              notes={notes} onNextSegment={prepareNextSegment} onOpenJob={onOpenJob} />
+              notes={notes} onNextSegment={prepareNextSegment} onOpenJob={onOpenJob}
+              focusAssignmentId={dispatchReferenceTarget?.entity_kind === "assignment" ? dispatchReferenceTarget.entity_id : undefined} />
           ) : null}
           {mayOpenScheduling ? <MarketplaceOpenScheduledOffersPanel
             key={projectId+":"+schedulingActorId}
@@ -959,7 +986,8 @@ export default function MarketplaceCustomerCareWorkspace({
             origin={originPoint ? {...originPoint,text:origin} : null}
             destination={destinationPoint ? {...destinationPoint,text:destination} : null}
             vehicleCode={vehicle} notes={notes}
-            onNextSegment={prepareNextSegment} onOpenJob={onOpenJob}/> : null}
+            onNextSegment={prepareNextSegment} onOpenJob={onOpenJob}
+            focusOfferId={dispatchReferenceTarget?.entity_kind === "open_offer" ? dispatchReferenceTarget.entity_id : undefined}/> : null}
           {openScheduledModeSelected && !mayOpenScheduling ? <p role="alert" className="text-xs text-amber-200">No hay acceso a ofertas futuras. No se enviará una carrera inmediata; vuelve a solicitud habitual explícitamente.</p> : null}
           {!scheduledMode ? <section className="relative isolate overflow-hidden rounded-[22px] border border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.09] via-background to-background p-4 shadow-[0_18px_46px_-33px_rgba(16,185,129,0.42)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel">
             <ShieldCheck aria-hidden="true" className="pointer-events-none absolute -right-2 top-3 h-24 w-24 text-emerald-300/[0.05] sm:h-32 sm:w-32" />
@@ -1023,6 +1051,7 @@ export default function MarketplaceCustomerCareWorkspace({
                           whatsappQuote.status === "accepted" ? "Aceptada por el cliente" : "Publicada"}
                       </span>
                     </div>
+                    <MarketplaceDispatchReference projectId={projectId} kind="quote" id={whatsappQuote.id} enabled={canManageMarketplace && canViewCustomers} />
                     <p className="text-xs">Importe informado: <strong>{Number(whatsappQuote.expected_price).toLocaleString("es-CU")} CUP</strong></p>
                     {!quoteMatchesCurrent ? (
                       <p role="alert" className="text-xs text-amber-200">Los datos, el precio o la vigencia no coinciden. Prepara una cotización nueva.</p>
@@ -1083,6 +1112,7 @@ export default function MarketplaceCustomerCareWorkspace({
               {published ? (
                 <div className="space-y-2 rounded-xl border border-emerald-400/30 bg-emerald-500/[0.08] p-3">
                   <p className="flex items-center gap-2 text-sm font-semibold text-emerald-200"><CheckCircle2 className="h-4 w-4" /> Carrera publicada correctamente</p>
+                  <MarketplaceDispatchReference projectId={projectId} kind="job" id={published.job_id} enabled={canManageMarketplace && canViewCustomers} />
                   <p className="break-all text-xs">ID: {published.job_id}</p>
                   <div className="flex flex-wrap gap-3">
                     <button type="button" onClick={() => onOpenJob(published.job_id)} className="inline-flex gap-1 text-xs font-semibold text-emerald-200 underline-offset-2 hover:underline">Ver detalle de carrera <ArrowRight className="h-3.5 w-3.5" /></button>
