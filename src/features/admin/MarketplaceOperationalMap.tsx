@@ -1,4 +1,5 @@
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
+import { MarketplaceDispatchReference } from "@/features/admin/MarketplaceDispatchReference";
 import DriverVerifiedBadge from "@/features/admin/DriverVerifiedBadge";
 import AdminWhatsAppOpenChooser from "@/features/admin/AdminWhatsAppOpenChooser";
 import { driverWhatsAppLinks } from "@/lib/driver-whatsapp";
@@ -2954,6 +2955,7 @@ export default function MarketplaceOperationalMap({
                                         </div>
                                       </div>
 
+                                      {canManageMarketplace && canViewCustomers ? <MarketplaceDispatchReference projectId={projectId} kind="job" id={selectedJob.jobId} /> : null}
                                       {canManageMarketplace && !selectedJob.driverUserId && selectedJob.status === "published" ? (
                                         <div className="mt-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-2">
                                           <MarketplaceServiceShareButton key={selectedJob.jobId} projectId={projectId} jobId={selectedJob.jobId} />
