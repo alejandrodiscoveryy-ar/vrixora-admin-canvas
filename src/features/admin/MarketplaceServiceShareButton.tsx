@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { getSupabaseClient } from "@/lib/supabase";
-import { buildServiceShareMessage, cleanServiceShareComment, type ServiceSharePayload } from "@/lib/marketplace-service-share";
+import { buildServiceShareMessage, cleanServiceShareComment, isDispatchReference, type ServiceSharePayload } from "@/lib/marketplace-service-share";
+import { readDispatchReferenceReadiness, readDispatchReference } from "@/lib/marketplace-dispatch-reference";
 
 async function loadPayload(projectId: string, jobId: string): Promise<ServiceSharePayload> {
   const { data, error } = await getSupabaseClient().rpc("admin_get_marketplace_job_whatsapp_payload", {
@@ -13,12 +14,28 @@ async function loadPayload(projectId: string, jobId: string): Promise<ServiceSha
   });
   if (error) throw new Error(error.message);
   if (!data || typeof data !== "object" || !("serviceCode" in data)) throw new Error("JOB_NOT_SHAREABLE");
+  const payload = data as unknown as ServiceSharePayload;
+  if (!await readDispatchReferenceReadiness(projectId)) return payload;
+  const reference = await readDispatchReference(projectId, "job", jobId);
+  if (!reference) throw new Error("DISPATCH_REFERENCE_INVALID");
+  return { ...payload, reference };
+}
+
+async function loadOpenOfferPayload(projectId: string, offerId: string): Promise<ServiceSharePayload> {
+  if (!await readDispatchReferenceReadiness(projectId)) throw new Error("JOB_NOT_SHAREABLE");
+  const { data, error } = await getSupabaseClient().rpc("admin_get_marketplace_open_offer_whatsapp_payload", {
+    target_project_id: projectId, target_offer_id: offerId,
+  });
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== "object" || !("serviceCode" in data) || !("reference" in data) || !isDispatchReference(data.reference))
+    throw new Error("JOB_NOT_SHAREABLE");
   return data as unknown as ServiceSharePayload;
 }
 
-export default function MarketplaceServiceShareButton({ projectId, jobId, compact = false }: {
-  projectId: string; jobId: string; compact?: boolean;
+export default function MarketplaceServiceShareButton({ projectId, jobId = "", offerId, compact = false }: {
+  projectId: string; jobId?: string; offerId?: string; compact?: boolean;
 }) {
+  const loadFresh = async () => offerId ? await loadOpenOfferPayload(projectId, offerId) : await loadPayload(projectId, jobId);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [payload, setPayload] = useState<ServiceSharePayload | null>(null);
@@ -29,12 +46,12 @@ export default function MarketplaceServiceShareButton({ projectId, jobId, compac
   const freight = payload?.serviceCode === "courier" || payload?.serviceCode === "cargo";
   const reset = () => { setPayload(null); setComment(""); setReviewed(false); setFailure(""); };
   const errorText = (error: unknown) => error instanceof Error && error.message.includes("JOB_NOT_SHAREABLE")
-    ? "La carrera ya no está disponible para el grupo: puede haber vencido, sido asignada, ser de prueba o tener prioridad Impulsa."
+    ? "La carrera u oferta ya no está disponible para el grupo: puede haber vencido, sido asignada, ser de prueba o tener prioridad Impulsa."
     : "No se pudo comprobar la disponibilidad del servicio. Actualiza e inténtalo de nuevo.";
   const prepare = async () => {
     reset(); setOpen(true); setBusy(true);
     try {
-      const fresh = await loadPayload(projectId, jobId);
+      const fresh = await loadFresh();
       setPayload(fresh); setComment(cleanServiceShareComment(fresh.comment ?? ""));
     } catch (error) { setFailure(errorText(error)); }
     finally { setBusy(false); }
@@ -43,7 +60,7 @@ export default function MarketplaceServiceShareButton({ projectId, jobId, compac
     if (!payload || !reviewed || busy) return;
     setBusy(true); setFailure("");
     try {
-      const fresh = await loadPayload(projectId, jobId);
+      const fresh = await loadFresh();
       if (JSON.stringify(fresh) !== JSON.stringify(payload)) {
         setPayload(fresh); setComment(cleanServiceShareComment(fresh.comment ?? "")); setReviewed(false);
         setFailure("El servicio cambió. Revisa el mensaje actualizado antes de copiar.");
@@ -70,7 +87,7 @@ export default function MarketplaceServiceShareButton({ projectId, jobId, compac
     try {
       // Revalidar antes de invocar el menú del sistema; un trabajo asignado,
       // vencido o con prioridad protegida nunca debe compartirse desde Admin.
-      const fresh = await loadPayload(projectId, jobId);
+      const fresh = await loadFresh();
       if (JSON.stringify(fresh) !== JSON.stringify(payload)) {
         setPayload(fresh); setComment(cleanServiceShareComment(fresh.comment ?? "")); setReviewed(false);
         setFailure("El servicio cambió. Revisa el mensaje actualizado antes de compartir.");
@@ -104,6 +121,7 @@ export default function MarketplaceServiceShareButton({ projectId, jobId, compac
         {busy ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Comprobando disponibilidad…</p> : null}
         {failure ? <p role="alert" className="text-sm text-amber-500">{failure}</p> : null}
         {payload ? <>
+          {payload.reference ? <p className="text-sm font-semibold text-cyan-200">Referencia pública del servicio: <span className="font-mono">{payload.reference}</span></p> : null}
           {freight && payload.comment ? <label className="grid gap-1 text-sm font-medium">
             Comentario del cliente (puedes quitar datos privados)
             <Textarea value={comment} onChange={(event) => { setComment(event.target.value); setReviewed(false); }} disabled={busy} rows={3} />
