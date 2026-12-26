@@ -94,6 +94,7 @@ import {
 } from "@/lib/marketplace-map";
 
 // Evitar descargar mapas de pruebas y sus dependencias en las otras vistas.
+import { OperationalOfferCard, useOperationalOpenOffers } from "@/features/admin/MarketplaceOperationalOpenOffers";
 const MarketplaceOperationalMap = lazy(() => import("@/features/admin/MarketplaceOperationalMap"));
 const MarketplaceConfigurationWorkspace = lazy(() => import("@/features/admin/MarketplaceConfigurationWorkspace"));
 const MarketplaceCustomerCareWorkspace = lazy(() => import("@/features/admin/MarketplaceCustomerCareWorkspace"));
@@ -1007,6 +1008,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     });
   };
   const [mapVisited, setMapVisited] = useState(false);
+  const [requestedOfferFocus, setRequestedOfferFocus] = useState<string | null>(null);
   const [showAllPulseMetrics, setShowAllPulseMetrics] = useState(false);
   const [status, setStatus] = useState("");
   const [service, setService] = useState("");
@@ -1127,6 +1129,8 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
   const paymentDestination = useTopupPaymentDestination(projectId, canManagePayments && tab === "recargas");
 
   const queryClient = useQueryClient();
+  const operationalOffers = useOperationalOpenOffers(projectId, canManageMarketplace && (tab === "trabajos" || tab === "mapa"));
+  const visibleOperationalOffers = (!status || status === "published") && (!service || service === "passenger") ? operationalOffers.rows : [];
 
   // Mantener montado el mapa al alternar vistas, pero no cargarlo hasta abrir Mapa.
   useEffect(() => {
@@ -2033,6 +2037,8 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                   </FilterSelect>
                 </div>
               </div>
+              {visibleOperationalOffers.length ? <section aria-label="Ofertas programadas publicadas" className="mb-3 space-y-2"><h3 className="text-sm font-semibold">Programadas sin asignar · {visibleOperationalOffers.length}</h3>{visibleOperationalOffers.map(offer => <OperationalOfferCard key={offer.id} offer={offer} onFocus={() => { setRequestedOfferFocus(offer.id); void navigate({to: "/admin/proyectos/$id/$section", params: {id: projectId, section: "trabajos"}, search: {vista: "mapa"}}); }}/>)}</section> : null}
+              {operationalOffers.unavailable ? <p role="status" className="mb-2 text-xs text-amber-200">No se pudieron actualizar las ofertas programadas.</p> : null}
               {jobs.isLoading ? (
                 <LoadingState />
               ) : !jobRows.length ? (
@@ -2391,6 +2397,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
               <MarketplaceOperationalMap
                 projectId={projectId}
                 isVisible={tab === "mapa"}
+                openOffers={operationalOffers.rows}
+                requestedOfferFocus={requestedOfferFocus}
+                onOfferFocusHandled={() => setRequestedOfferFocus(null)}
                 canViewCustomers={canCustomers}
                 canManageMarketplace={canManageMarketplace}
                 onOpenDriver={setDriver360Id}
