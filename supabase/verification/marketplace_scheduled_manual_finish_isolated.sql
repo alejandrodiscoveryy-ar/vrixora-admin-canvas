@@ -27,9 +27,6 @@ begin
    insert into app_private.marketplace_scheduled_customer_confirmations values(pid,rid,3500,pickup,'phone');
    result:=public.driver_confirm_marketplace_scheduled_commercial(rid,'synthetic-private-finish',gen_random_uuid());
    jid:=(result->>'job_id')::uuid;
-   if current_status='en_route' then
-     update public.jobs set status='en_route' where id=jid;
-   end if;
    perform pg_temp.check_true(
      public.driver_marketplace_scheduled_manual_finish_policy(jid)->>'allowed'='false'
      and (public.driver_marketplace_scheduled_manual_finish_policy(jid)->>'eligible_at')::timestamptz=pickup+interval '30 minutes',
@@ -46,6 +43,9 @@ begin
    update app_private.marketplace_scheduled_commercial_links set created_at=past-interval '1 hour' where job_id=jid;
    update public.service_requests set scheduled_for=past where project_id=pid
      and id=(select service_request_id from public.jobs where id=jid);
+   if current_status='en_route' then
+     update public.jobs set status='en_route' where id=jid;
+   end if;
    perform pg_temp.check_true(public.driver_marketplace_scheduled_manual_finish_policy(jid)->>'allowed'='true',
      'elapsed real linked reservation available to owner');
 
