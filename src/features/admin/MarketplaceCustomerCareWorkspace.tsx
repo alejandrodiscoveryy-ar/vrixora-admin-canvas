@@ -213,16 +213,23 @@ export default function MarketplaceCustomerCareWorkspace({
   useEffect(() => {
     setScheduledModeSelected(false); setOpenScheduledModeSelected(false);
   }, [projectId, schedulingActorId]);
-  // Compile-time opt-in must never degrade to a legacy one-passenger request
-  // while readiness is pending or lost. Deploys without the flag keep legacy UX.
+  // A fresh request can retain the explicitly disabled legacy flow. Once v2
+  // was available for this request, any lost/uncertain gate fails closed until
+  // the operator explicitly starts a different request.
   const immediatePassengersFlag = import.meta.env.VITE_ENABLE_CARE_IMMEDIATE_PASSENGERS === "true";
   const mayConfigureImmediatePassengers = immediatePassengersFlag
     && canManageMarketplace && canViewCustomers && !authLoading && !!schedulingActorId;
-  const checkImmediateReadiness = () => readScheduledAssignmentReadiness({
-    actorId: schedulingActorId,
-    getSession: () => getSupabaseClient().auth.getSession(),
-    checkReady: () => rpc<boolean>("admin_marketplace_care_attested_confirmation_ready", { target_project_id: projectId }),
-  });
+  const checkImmediateReadiness = async () => {
+    const actor = schedulingActorId;
+    const before = await getSupabaseClient().auth.getSession();
+    if (!actor || before.error || before.data.session?.user?.id !== actor)
+      throw new Error("No se confirmó la sesión de Asistencia.");
+    const ready = await rpc<boolean>("admin_marketplace_care_attested_confirmation_ready", { target_project_id: projectId });
+    const after = await getSupabaseClient().auth.getSession();
+    if (after.error || after.data.session?.user?.id !== actor || typeof ready !== "boolean")
+      throw new Error("No se confirmó el acceso de Asistencia.");
+    return ready;
+  };
   const immediateReadiness = useQuery({
     queryKey: ["care-immediate-passengers-ready", projectId, schedulingActorId],
     queryFn: checkImmediateReadiness,
@@ -235,7 +242,12 @@ export default function MarketplaceCustomerCareWorkspace({
   });
   const immediatePassengersEnabled = mayConfigureImmediatePassengers
     && immediateReadiness.data === true && !immediateReadiness.isError;
-  const immediateFeatureAvailable = !immediatePassengersFlag || immediatePassengersEnabled;
+  const [immediateV2Started, setImmediateV2Started] = useState(false);
+  useEffect(() => {
+    if (immediatePassengersEnabled) setImmediateV2Started(true);
+  }, [immediatePassengersEnabled]);
+  const explicitLegacyReady = immediatePassengersFlag && immediateReadiness.data === false
+    && !immediateReadiness.isError && !immediateV2Started;
   const [careTab, setCareTab] = useState<"requests" | "lite-settings">("requests");
   const [whatsappMode, setWhatsappMode] = useState(false);
   const [priceMode, setPriceMode] = useState<"platform" | "manual">("platform");
@@ -258,6 +270,8 @@ export default function MarketplaceCustomerCareWorkspace({
   const [legacyQuoteRecovery, setLegacyQuoteRecovery] = useState(false);
   const [priorQuoteId, setPriorQuoteId] = useState<string | null>(null);
   const useImmediateV2 = immediatePassengersEnabled && !legacyQuoteRecovery;
+  const immediateFeatureAvailable = !immediatePassengersFlag || immediatePassengersEnabled
+    || explicitLegacyReady || (legacyQuoteRecovery && !immediateReadiness.isError && immediateReadiness.data === false);
   const [whatsappOpened, setWhatsappOpened] = useState(false);
   const [acceptanceExcerpt, setAcceptanceExcerpt] = useState("");
   const [acceptanceReviewed, setAcceptanceReviewed] = useState(false);
@@ -308,7 +322,10 @@ export default function MarketplaceCustomerCareWorkspace({
   const canRegister = canRegisterCustomers && !customer && validPhone(normalizedPhone) && clientName.trim().length >= 2;
 
   const invalidateRequest = (preservePreviousQuote = true) => {
-    if (!preservePreviousQuote) setPriorQuoteId(null);
+    if (!preservePreviousQuote) {
+      setPriorQuoteId(null);
+      if (immediateReadiness.data === false && !immediateReadiness.isError) setImmediateV2Started(false);
+    }
     else if (whatsappQuote && (immediatePassengersEnabled || whatsappQuote.care_immediate_v2 === true)
       && ["quoted", "sent", "accepted"].includes(whatsappQuote.status))
       setPriorQuoteId(whatsappQuote.id);
@@ -588,8 +605,12 @@ export default function MarketplaceCustomerCareWorkspace({
       : "Revisa los datos y confirma ambos puntos exactos en el mapa.");
   };
   const requireImmediateGate = async () => {
-    if (immediatePassengersFlag && (!immediatePassengersEnabled || !await checkImmediateReadiness()))
-      throw new Error("Acceso a la confirmación de solicitudes no disponible. No se realizará la acción.");
+    if (!immediatePassengersFlag) return;
+    const ready = await checkImmediateReadiness();
+    if (useImmediateV2 && ready) return;
+    if (!useImmediateV2 && legacyQuoteRecovery) return; // exact existing v1 quote
+    if (!useImmediateV2 && !ready && explicitLegacyReady) return; // fresh, explicitly dormant/unsupported
+    throw new Error("Acceso a la confirmación de solicitudes cambió. No se realizará la acción; revisa los datos.");
   };
   const verifyWhatsAppRoute = async () => {
     if (!customer || !originPoint || !destinationPoint || !validQuote || !validCargo || !validPassengers)
