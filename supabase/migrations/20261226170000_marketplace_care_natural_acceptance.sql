@@ -6,6 +6,9 @@ do $guard$ begin
  if md5(pg_get_functiondef('public.admin_confirm_marketplace_care_quote_attested(uuid,uuid,text,text,boolean)'::regprocedure))
   <>'9a5233fa514f45d1cf628bfdfc7aba11'
  then raise exception 'CARE_NATURAL_ACCEPTANCE_DEPENDENCY_DRIFT';end if;
+ if md5(pg_get_functiondef('public.admin_confirm_marketplace_whatsapp_quote(uuid,uuid,text)'::regprocedure))
+  <>'f96fd401e2df14ebd05d3750f0fcbf80'
+ then raise exception 'CARE_NATURAL_ACCEPTANCE_LEGACY_DEPENDENCY_DRIFT';end if;
 end $guard$;
 
 -- Serialize only when a quote can ENTER the set of applicable quotes for
@@ -78,3 +81,50 @@ begin
  where w.project_id=target_project_id and w.id=q.id returning * into q;
  return to_jsonb(q);
 end$fn$;
+
+-- Prevent bypass of the checked-facts rule through the older v2 excerpt path.
+CREATE OR REPLACE FUNCTION public.admin_confirm_marketplace_whatsapp_quote(target_project_id uuid, target_quote_id uuid, target_acceptance_excerpt text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_actor uuid;
+  v_quote public.marketplace_admin_whatsapp_quotes%rowtype;
+  v_excerpt text := nullif(btrim(target_acceptance_excerpt),'');
+begin
+  v_actor := app_private.require_project_permission(target_project_id,'marketplace.manage');
+  perform app_private.require_project_permission(target_project_id,'customers.view');
+  if v_excerpt is null or char_length(v_excerpt)<2 or char_length(v_excerpt)>240 then
+    raise exception 'WHATSAPP_QUOTE_ACCEPTANCE_REQUIRED' using errcode='22023';
+  end if;
+  select * into v_quote from public.marketplace_admin_whatsapp_quotes q
+    where q.project_id=target_project_id and q.id=target_quote_id for update;
+  if not found then raise exception 'WHATSAPP_QUOTE_NOT_FOUND' using errcode='P0002'; end if;
+  if v_quote.care_immediate_v2 then
+    perform app_private.require_care_immediate_v2_admin(target_project_id);
+    -- V2 bare acceptance must use the explicit checked-facts attestation
+    -- RPC, which verifies uniqueness. Preserve ordinary detailed excerpts
+    -- and the entire non-v2 legacy path.
+    if regexp_replace(upper(v_excerpt),'[^[:alnum:]]','','g')='ACEPTO' then
+      raise exception 'CARE_BARE_ACCEPTANCE_USE_ATTESTED' using errcode='22023';
+    end if;
+  end if;
+  if v_quote.quote_expires_at<=now() then
+    raise exception 'WHATSAPP_QUOTE_EXPIRED' using errcode='22023';
+  end if;
+  if v_quote.status<>'sent' then
+    raise exception 'WHATSAPP_QUOTE_MUST_BE_SENT_FIRST' using errcode='22023';
+  end if;
+  update public.marketplace_admin_whatsapp_quotes q
+    set status='accepted',accepted_at=now(),accepted_by=v_actor,
+      acceptance_excerpt=v_excerpt,
+      confirmation_channel=case when v_quote.care_immediate_v2 then 'whatsapp' else null end,
+      confirmation_evidence=case when v_quote.care_immediate_v2 then v_excerpt else null end,
+      acceptance_facts=case when v_quote.care_immediate_v2 then app_private.care_immediate_quote_facts(v_quote) else null end
+    where q.id=target_quote_id and q.project_id=target_project_id
+    returning * into v_quote;
+  return to_jsonb(v_quote);
+end;
+$function$;
