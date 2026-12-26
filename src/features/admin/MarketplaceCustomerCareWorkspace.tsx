@@ -45,6 +45,9 @@ type WhatsAppQuote = {
   service_code: ServiceCode;
   vehicle_category_code: VehicleCode;
   expected_price: number;
+  price_mode?: "platform" | "manual";
+  platform_price?: number | null;
+  manual_reason?: string | null;
   notes: string | null;
   cargo_weight_kg: number | null;
   status: "quoted" | "sent" | "accepted" | "published";
@@ -96,6 +99,10 @@ function message(error: unknown): string {
     CUSTOMER_NAME_INVALID: "Introduce el nombre completo del cliente.",
     CARE_CUSTOMER_NOT_FOUND: "La ficha cambió. Busca nuevamente el teléfono.",
     CARE_PRICE_CHANGED: "La tarifa cambió. Actualiza la ruta antes de publicar.",
+    CARE_MANUAL_ADMIN_REQUIRED: "Solo un administrador o propietario puede fijar un precio manual.",
+    CARE_MANUAL_PRICE_INVALID: "Indica un importe entre 1 y 100.000 CUP, sin centavos.",
+    CARE_MANUAL_REASON_REQUIRED: "Indica el motivo del precio manual.",
+    CARE_MANUAL_PRICE_REQUIRES_ADMIN_PUBLICATION: "Esta cotización requiere publicar mediante la opción de precio manual.",
     CARE_IDEMPOTENCY_REUSED: "La solicitud cambió. Pulsa Nueva solicitud y vuelve a intentarlo.",
     PERMISSION_DENIED: "No tienes permisos para esta operación.",
     SMART_PRICING_TARIFF_NOT_CONFIGURED: "No hay una tarifa activa para esa modalidad.",
@@ -172,6 +179,21 @@ export default function MarketplaceCustomerCareWorkspace({
   }, [projectId, schedulingActorId]);
   const [careTab, setCareTab] = useState<"requests" | "lite-settings">("requests");
   const [whatsappMode, setWhatsappMode] = useState(false);
+  const [priceMode, setPriceMode] = useState<"platform" | "manual">("platform");
+  const [manualPrice, setManualPrice] = useState("");
+  const [manualReason, setManualReason] = useState("");
+  const manualPriceReadiness = useQuery({
+    queryKey: ["care-manual-price-ready", projectId, schedulingActorId],
+    queryFn: () => rpc<boolean>("admin_marketplace_care_manual_price_ready", { target_project_id: projectId }),
+    enabled: canManageMarketplace && canViewCustomers && !authLoading && !!schedulingActorId,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+  });
+  const maySetManualPrice = manualPriceReadiness.data === true && !manualPriceReadiness.isError;
+  const manualPriceMode = priceMode === "manual";
+  const validManualPrice = /^[1-9][0-9]{0,5}$/.test(manualPrice) && Number(manualPrice) <= 100000;
+  const validPriceMode = !manualPriceMode || (maySetManualPrice && validManualPrice && manualReason.trim().length >= 3 && manualReason.trim().length <= 240);
   const [whatsappRawMessage, setWhatsappRawMessage] = useState("");
   const [whatsappQuote, setWhatsappQuote] = useState<WhatsAppQuote | null>(null);
   const [whatsappOpened, setWhatsappOpened] = useState(false);
@@ -271,10 +293,12 @@ export default function MarketplaceCustomerCareWorkspace({
     setOriginPoint(null); setDestinationPoint(null); setPicking("origin");
     setSuggestions({ origin: [], destination: [] }); setQuote(null); setQuoteError(null);
     setWhatsappRawMessage("");
+    setPriceMode("platform"); setManualPrice(""); setManualReason("");
     pointVersion.current.origin += 1; pointVersion.current.destination += 1;
     invalidateRequest();
   };
   const prepareNextSegment = () => {
+    setPriceMode("platform"); setManualPrice(""); setManualReason("");
     setNotes(""); setOrigin(""); setDestination("");
     setOriginPoint(null); setDestinationPoint(null); setPicking("origin");
     setSuggestions({ origin: [], destination: [] });
@@ -360,6 +384,7 @@ export default function MarketplaceCustomerCareWorkspace({
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [originPoint, destinationPoint, service, vehicle, routeKey, cargoWeight, quoteRefresh, scheduledMode]);
   const validQuote = quote?.key === routeKey ? quote : null;
+  const effectivePrice = manualPriceMode ? (validManualPrice ? Number(manualPrice) : null) : validQuote?.recommendedPrice ?? null;
   const weight = Number(cargoWeight);
   const validCargo = service !== "cargo" || (Number.isFinite(weight) && weight > 0 && weight <= 10000);
   const pendingWhatsAppQuotes = useQuery({
@@ -380,7 +405,12 @@ export default function MarketplaceCustomerCareWorkspace({
     && whatsappQuote.destination_text === destination.trim()
     && (whatsappQuote.notes ?? "") === notes.trim()
     && (whatsappQuote.cargo_weight_kg ?? null) === (service === "cargo" ? weight : null)
-    && Number(whatsappQuote.expected_price).toFixed(2) === validQuote.recommendedPrice.toFixed(2)
+    && (whatsappQuote.price_mode ?? "platform") === priceMode
+    && (manualPriceMode
+      ? Number(whatsappQuote.expected_price) === effectivePrice
+        && Number(whatsappQuote.platform_price).toFixed(2) === validQuote.recommendedPrice.toFixed(2)
+        && whatsappQuote.manual_reason === manualReason.trim()
+      : Number(whatsappQuote.expected_price).toFixed(2) === validQuote.recommendedPrice.toFixed(2))
     && Number(whatsappQuote.origin_point.lat) === originPoint.lat
     && Number(whatsappQuote.origin_point.lon) === originPoint.lon
     && Number(whatsappQuote.destination_point.lat) === destinationPoint.lat
@@ -389,9 +419,10 @@ export default function MarketplaceCustomerCareWorkspace({
   const acceptedWhatsAppQuote = quoteMatchesCurrent && whatsappQuote?.status === "accepted";
   const canPrepareWhatsAppQuote = !scheduledMode && whatsappMode && canManageMarketplace && !!customer
     && !!originPoint && !!destinationPoint && !!validQuote && !quoteLoading && validCargo
-    && !whatsappQuote && !published;
+    && validPriceMode && !whatsappQuote && !published;
   const canPublish = !scheduledMode && canManageMarketplace && !!customer && !!originPoint && !!destinationPoint &&
-    !!validQuote && !quoteLoading && validCargo && !published &&
+    !!validQuote && !quoteLoading && validCargo && validPriceMode && !published &&
+    (!manualPriceMode || (whatsappMode && acceptedWhatsAppQuote)) &&
     (!whatsappMode || acceptedWhatsAppQuote);
   const quoteWhatsAppText = whatsappQuote
     ? [
@@ -429,6 +460,9 @@ export default function MarketplaceCustomerCareWorkspace({
   const recoverWhatsAppQuote = (saved: WhatsAppQuote) => {
     if (!saved.whatsapp_phone) return;
     setWhatsappMode(true);
+    setPriceMode(saved.price_mode === "manual" ? "manual" : "platform");
+    setManualPrice(saved.price_mode === "manual" ? String(saved.expected_price) : "");
+    setManualReason(saved.manual_reason ?? "");
     setClientPhone(saved.whatsapp_phone);
     setClientName(""); setRegistered(null);
     setService(saved.service_code); setVehicle(saved.vehicle_category_code);
@@ -488,12 +522,13 @@ export default function MarketplaceCustomerCareWorkspace({
     mutationFn: async () => {
       if (!canPrepareWhatsAppQuote || !customer) throw new Error("Completa la solicitud antes de cotizar.");
       const { routeId, verifiedPrice } = await verifyWhatsAppRoute();
-      return rpc<WhatsAppQuote>("admin_prepare_marketplace_whatsapp_quote", {
+      return rpc<WhatsAppQuote>(manualPriceMode ? "admin_prepare_marketplace_care_manual_quote" : "admin_prepare_marketplace_whatsapp_quote", {
         target_project_id: projectId,
         target_customer_id: customer.id,
         target_request_key: requestKey,
         target_verified_route_id: routeId,
         target_expected_price: verifiedPrice,
+        ...(manualPriceMode ? { target_manual_price: Number(manualPrice), target_manual_reason: manualReason.trim() } : {}),
         target_origin_text: origin.trim(),
         target_destination_text: destination.trim(),
         target_notes: notes.trim() || null,
@@ -586,7 +621,7 @@ export default function MarketplaceCustomerCareWorkspace({
       if (whatsappMode) {
         if (!acceptedWhatsAppQuote || !whatsappQuote || !quoteMatchesCurrent)
           throw new Error("WHATSAPP_QUOTE_NOT_ACCEPTED");
-        return rpc<Published>("admin_publish_marketplace_whatsapp_accepted_job", {
+        return rpc<Published>(manualPriceMode ? "admin_publish_marketplace_care_manual_job" : "admin_publish_marketplace_whatsapp_accepted_job", {
           target_project_id: projectId,
           target_quote_id: whatsappQuote.id,
           target_verified_route_id: proofId,
@@ -636,7 +671,7 @@ export default function MarketplaceCustomerCareWorkspace({
   });
   const confirmPublish = () => {
     if (!customer || !validQuote || !canPublish || publish.isPending) return;
-    const ok = window.confirm(`¿Publicar carrera REAL para ${customer.display_name} (${customer.whatsapp_phone})?\n\n${origin} → ${destination}\n${validQuote.recommendedPrice.toLocaleString("es-CU")} CUP\n\n${whatsappMode ? "Aceptación del precio registrada por el operador. " : ""}Los conductores disponibles podrán recibirla.`);
+    const ok = window.confirm(`¿Publicar carrera REAL para ${customer.display_name} (${customer.whatsapp_phone})?\n\n${origin} → ${destination}\n${effectivePrice?.toLocaleString("es-CU")} CUP${manualPriceMode ? " (precio manual aceptado)" : ""}\n\n${whatsappMode ? "Aceptación del precio registrada por el operador. " : ""}Los conductores disponibles podrán recibirla.`);
     if (ok) publish.mutate();
   };
   const stopField = (kind: Stop, value: string) => (
@@ -895,18 +930,47 @@ export default function MarketplaceCustomerCareWorkspace({
             <div className="grid gap-2 sm:grid-cols-3">
               <div className="relative z-10 min-w-0 rounded-xl border border-emerald-400/15 bg-background/85 p-3 shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] admin-graphite-inset"><span className="block text-xs text-muted-foreground">Distancia</span><strong className="block text-lg font-semibold tabular-nums text-foreground">{validQuote ? `${validQuote.distanceKm.toFixed(2)} km` : "—"}</strong></div>
               <div className="relative z-10 min-w-0 rounded-xl border border-emerald-400/15 bg-background/85 p-3 shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] admin-graphite-inset"><span className="block text-xs text-muted-foreground">Tiempo</span><strong className="block text-lg font-semibold tabular-nums text-foreground">{validQuote ? `${Math.ceil(validQuote.durationSeconds / 60)} min` : "—"}</strong></div>
-              <div className="relative z-10 min-w-0 rounded-xl border border-emerald-400/15 bg-background/85 p-3 shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] admin-graphite-inset"><span className="block text-xs text-muted-foreground">Tarifa</span><strong className="block text-lg font-semibold tabular-nums text-foreground">{validQuote ? `${validQuote.recommendedPrice.toLocaleString("es-CU")} CUP` : "—"}</strong></div>
+              <div className="relative z-10 min-w-0 rounded-xl border border-emerald-400/15 bg-background/85 p-3 shadow-[inset_0_1px_3px_rgba(0,0,0,0.18)] admin-graphite-inset"><span className="block text-xs text-muted-foreground">Tarifa de plataforma</span><strong className="block text-lg font-semibold tabular-nums text-foreground">{validQuote ? `${validQuote.recommendedPrice.toLocaleString("es-CU")} CUP` : "—"}</strong></div>
             </div>
             {quoteLoading ? <p className="mt-2 flex items-center gap-1 text-xs text-cyan-200"><Clock3 className="h-3.5 w-3.5" /> Calculando recorrido…</p> : null}
             {quoteError ? <p role="alert" className="mt-2 text-xs text-amber-200">{quoteError}</p> : null}
             <div className="relative z-10 mt-3 flex min-w-0 flex-wrap items-center gap-2 break-words text-sm text-muted-foreground"><Phone className="h-3.5 w-3.5" /> {customerName.trim() || "Sin identificar"} · {normalizedPhone || "Sin teléfono"}</div>
-            <p className="relative z-10 mt-2 text-xs leading-relaxed text-muted-foreground">El servidor comprueba de nuevo la tarifa antes de publicar; no se permite fijarla desde el navegador.</p>
+            <p className="relative z-10 mt-2 text-xs leading-relaxed text-muted-foreground">El servidor vuelve a verificar la ruta y la tarifa de plataforma antes de publicar. Esta modalidad publica una carrera inmediata; para una recogida futura utiliza «Programar y asignar» cuando esté disponible.</p>
+            {maySetManualPrice ? (
+              <fieldset className="relative z-10 mt-3 space-y-2 rounded-xl border border-emerald-400/25 bg-background/65 p-3">
+                <legend className="px-1 text-xs font-semibold text-foreground">Importe de esta carrera</legend>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="care-price-mode" checked={!manualPriceMode}
+                    disabled={!!published || publish.isPending || prepareWhatsAppQuote.isPending}
+                    onChange={() => { setPriceMode("platform"); invalidateRequest(); }} /> Precio calculado por la plataforma
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="radio" name="care-price-mode" checked={manualPriceMode}
+                    disabled={!!published || publish.isPending || prepareWhatsAppQuote.isPending}
+                    onChange={() => { setPriceMode("manual"); setWhatsappMode(true); setPreferredContact("whatsapp"); invalidateRequest(); }} /> Precio manual autorizado
+                </label>
+                {manualPriceMode ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="care-manual-price">Precio total (CUP sin centavos)</Label>
+                    <Input id="care-manual-price" inputMode="numeric" value={manualPrice} maxLength={6}
+                      disabled={!!published || publish.isPending || prepareWhatsAppQuote.isPending}
+                      onChange={(e) => { setManualPrice(e.target.value); invalidateRequest(); }} placeholder="2500" />
+                    <Label htmlFor="care-manual-reason">Motivo del precio manual (privado)</Label>
+                    <Textarea id="care-manual-reason" value={manualReason} rows={2} maxLength={240}
+                      disabled={!!published || publish.isPending || prepareWhatsAppQuote.isPending}
+                      onChange={(e) => { setManualReason(e.target.value); invalidateRequest(); }} />
+                    <p className="text-xs text-muted-foreground">No cambia las tarifas de la plataforma. Debes enviar al cliente este importe y registrar su aceptación antes de publicar.</p>
+                    {effectivePrice !== null ? <p className="text-sm font-semibold text-emerald-200">Importe a cobrar: {effectivePrice.toLocaleString("es-CU")} CUP</p> : null}
+                  </div>
+                ) : null}
+              </fieldset>
+            ) : manualPriceMode ? <p role="alert" className="text-xs text-amber-200">El precio manual requiere acceso de administrador. No se publicará esta cotización.</p> : null}
             {whatsappMode ? (
               <div className="mt-4 space-y-3 border-t border-border/50 pt-3">
                 <h4 className="flex items-center gap-2 text-base font-semibold text-foreground"><Send className="h-4 w-4 text-emerald-300" /> 04 · Cotizar, aceptar y publicar</h4>
                 {!whatsappQuote ? (
                   <div className="space-y-2">
-                    <p className="text-xs text-muted-foreground">El importe se verificará otra vez en el servidor antes de guardar la cotización.</p>
+                    <p className="text-xs text-muted-foreground">El servidor verifica la tarifa de plataforma y guarda el importe de esta cotización.</p>
                     <Button type="button" onClick={() => prepareWhatsAppQuote.mutate()}
                       disabled={!canPrepareWhatsAppQuote || prepareWhatsAppQuote.isPending} className="w-full">
                       {prepareWhatsAppQuote.isPending ? "Verificando tarifa…" : "Preparar cotización para WhatsApp"}
@@ -994,7 +1058,7 @@ export default function MarketplaceCustomerCareWorkspace({
                   <Button type="button" disabled={!canPublish || publish.isPending} onClick={confirmPublish} className="w-full gap-2">
                     <ArrowRight className="h-4 w-4" /> {publish.isPending ? "Publicando…" : "Publicar carrera real"}
                   </Button>
-                  <p className="text-center text-xs text-muted-foreground">{!customer ? "Identifica o registra primero al cliente" : !validQuote ? "Selecciona origen y destino y espera la tarifa" : !validCargo ? "Indica el peso de la carga" : !canManageMarketplace ? "Tu rol no puede publicar carreras" : whatsappMode && !acceptedWhatsAppQuote ? "WhatsApp: primero envía el precio y registra la aceptación del cliente" : "Se solicitará confirmación antes de enviar al radar"}</p>
+                  <p className="text-center text-xs text-muted-foreground">{!customer ? "Identifica o registra primero al cliente" : !validQuote ? "Selecciona origen y destino y espera la tarifa" : !validCargo ? "Indica el peso de la carga" : !canManageMarketplace ? "Tu rol no puede publicar carreras" : manualPriceMode && !validPriceMode ? "Completa el importe manual y su motivo" : whatsappMode && !acceptedWhatsAppQuote ? "WhatsApp: primero envía el precio y registra la aceptación del cliente" : "Se solicitará confirmación antes de enviar al radar"}</p>
                 </>
               )}
 
