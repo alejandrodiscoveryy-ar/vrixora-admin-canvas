@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, MapPin } from "lucide-react";
+import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { getSupabaseClient } from "@/lib/supabase";
 
 export type OperationalOfferPoint = { lat: number; lon: number };
@@ -12,31 +13,46 @@ export type OperationalOpenOffer = {
 };
 export const operationalOpenOffersKey = (projectId: string) => ["marketplace-operational-open-offers", projectId];
 export function useOperationalOpenOffers(projectId: string, enabled: boolean) {
+  const { user, loading } = useSupabaseAuth();
+  const actorId = user?.id ?? null;
+  const authorized = enabled && !loading && !!actorId;
+  // Cache identity and verify both ends of each async RPC: a previous user's
+  // readiness or precise coordinates must not survive account switching.
+  const assertActorSession = async () => {
+    const session = await getSupabaseClient().auth.getSession();
+    if (!actorId || session.error || session.data.session?.user?.id !== actorId)
+      throw new Error("No se confirmó la sesión de ofertas programadas.");
+  };
   const ready = useQuery({
-    queryKey: ["marketplace-operational-open-offers-ready", projectId],
+    queryKey: ["marketplace-operational-open-offers-ready", projectId, actorId],
     queryFn: async () => {
+      await assertActorSession();
       const { data, error } = await getSupabaseClient().rpc("admin_marketplace_open_scheduled_ready", { p_project_id: projectId });
+      await assertActorSession();
       if (error) throw error;
       return data === true;
     },
-    enabled, staleTime: 60_000, retry: false, refetchOnWindowFocus: false,
+    enabled: authorized, staleTime: 0, gcTime: 0, placeholderData: undefined, retry: false, refetchOnWindowFocus: false,
   });
+  const mayRead = authorized && ready.data === true && !ready.isError;
   const offers = useQuery({
-    queryKey: operationalOpenOffersKey(projectId),
+    queryKey: [...operationalOpenOffersKey(projectId), actorId],
     queryFn: async () => {
+      await assertActorSession();
       const { data, error } = await getSupabaseClient().rpc("admin_list_marketplace_operational_open_scheduled_offers", { p_project_id: projectId });
+      await assertActorSession();
       if (error) throw error;
       if (!Array.isArray(data)) throw new Error("Ofertas programadas no disponibles");
       return data as unknown as OperationalOpenOffer[];
     },
-    enabled: enabled && ready.data === true && !ready.isError,
-    staleTime: 15_000, refetchInterval: enabled && ready.data === true && !ready.isError ? 30_000 : false,
+    enabled: mayRead,
+    staleTime: 15_000, gcTime: 0, placeholderData: undefined, refetchInterval: mayRead ? 30_000 : false,
     refetchIntervalInBackground: false, refetchOnWindowFocus: false, retry: false,
   });
-  const rows = enabled && ready.data === true && !ready.isError && !offers.isError
+  const rows = mayRead && !offers.isError
     ? (offers.data ?? []).filter(offer => Date.parse(offer.pickup_at) > Date.now() && Date.parse(offer.claim_deadline) > Date.now())
     : [];
-  return { rows, unavailable: enabled && ready.data === true && offers.isError };
+  return { rows, unavailable: authorized && (ready.isError || (ready.data === true && offers.isError)) };
 }
 const vehicleLabels: Record<string,string> = { motorcycle: "Moto", bicitaxi: "Bicitaxi", tricycle: "Triciclo", light_car: "Auto" };
 export function OperationalOfferCard({offer, focused = false, onFocus}: {offer: OperationalOpenOffer; focused?: boolean; onFocus: () => void}) {
