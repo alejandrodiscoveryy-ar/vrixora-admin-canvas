@@ -47,7 +47,9 @@ test("entrada oficial 360 solo ofrece homologación por automóvil; centro de pr
   assert.match(pricing,/canManage=\{permissions\.includes\("marketplace\.pricing\.manage"\)\}/);
   // Initial administrative phase must not add Confort as an ordinary physical category.
   assert.match(pricing,/const passengerCategories = \["light_car", "bicitaxi", "motorcycle", "tricycle"\]/);
-  assert.doesNotMatch(care,/value: "comfort"/);
+  assert.match(care,/const COMFORT_OPTION = \{ value: "comfort" as const/);
+  assert.match(care,/\(comfortAvailable \|\| isComfort\) \? <option/);
+  assert.doesNotMatch(care,/const VEHICLES[\s\S]*?\{ value: "light_car", label: "Auto" \},\s*\{ value: "comfort"/);
 });
 
 test("los RPC y comprobaciones independientes no llaman a las mutaciones de Auto", () => {

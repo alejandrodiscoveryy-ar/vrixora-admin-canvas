@@ -22,10 +22,11 @@ import type { DispatchReferenceMatch } from "@/lib/marketplace-dispatch-referenc
 import MarketplaceLiteContactCard from "@/features/admin/MarketplaceLiteContactCard";
 import MarketplaceTestRouteMap, { type TestPoint } from "@/features/admin/MarketplaceTestRouteMap";
 import { interpretManualWhatsAppMessage } from "@/lib/marketplace-whatsapp-manual.mjs";
+import { isPublishedCareComfort, isExactComfortPrice, isExactComfortProof } from "@/lib/marketplace-care-comfort.mjs";
 
 type Stop = "origin" | "destination";
 type ServiceCode = "passenger" | "courier" | "cargo";
-type VehicleCode = "motorcycle" | "bicitaxi" | "tricycle" | "light_car";
+type VehicleCode = "motorcycle" | "bicitaxi" | "tricycle" | "light_car" | "comfort";
 type ConfirmationChannel = "phone" | "whatsapp" | "in_person";
 type Customer = { id: string; display_name: string; whatsapp_phone: string; created_at?: string };
 type CustomerReply = { found: boolean; phone: string; created?: boolean; customer?: Customer };
@@ -90,6 +91,10 @@ const VEHICLES: Array<{ value: VehicleCode; label: string }> = [
   { value: "tricycle", label: "Triciclo" },
   { value: "light_car", label: "Auto" },
 ];
+const COMFORT_OPTION = { value: "comfort" as const, label: "Auto Confort" };
+function vehicleLabel(code: VehicleCode): string {
+  return code === "comfort" ? COMFORT_OPTION.label : VEHICLES.find((item) => item.value === code)?.label ?? code;
+}
 
 function phoneE164(value: string): string {
   let phone = value.trim().replace(/[\s()-]/g, "");
@@ -118,6 +123,10 @@ function message(error: unknown): string {
     CARE_PRICE_CHANGED: "La tarifa cambió. Actualiza la ruta antes de publicar.",
     CARE_PASSENGER_COUNT_CHANGED: "La cantidad de pasajeros no coincide con la verificación. Actualiza la cotización.",
     CARE_PASSENGER_COUNT_INVALID: "Indica una cantidad de pasajeros válida.",
+    CARE_COMFORT_UNAVAILABLE: "Auto Confort no está disponible para esta solicitud. No se utilizará Auto estándar.",
+    CARE_COMFORT_PRICE_MISMATCH: "La tarifa verificada no corresponde a Auto Confort. No se publicará la solicitud.",
+    CARE_COMFORT_AUTO_PRICING_ONLY: "Auto Confort usa exclusivamente su tarifa oficial independiente.",
+    CARE_COMFORT_PROOF_MISMATCH: "La ruta verificada no corresponde a Auto Confort y sus pasajeros.",
     CARE_MANUAL_ADMIN_REQUIRED: "Solo un administrador o propietario puede fijar un precio manual.",
     CARE_MANUAL_PRICE_INVALID: "Indica un importe entre 1 y 100.000 CUP, sin centavos.",
     CARE_MANUAL_REASON_REQUIRED: "Indica el motivo del precio manual.",
@@ -283,7 +292,7 @@ export default function MarketplaceCustomerCareWorkspace({
   const maySetManualPrice = manualPriceReadiness.data === true && !manualPriceReadiness.isError;
   const manualPriceMode = priceMode === "manual";
   const validManualPrice = /^[1-9][0-9]{0,5}$/.test(manualPrice) && Number(manualPrice) <= 100000;
-  const validPriceMode = !manualPriceMode || (maySetManualPrice && validManualPrice && manualReason.trim().length >= 3 && manualReason.trim().length <= 240);
+  const validPriceMode = !manualPriceMode || (vehicle !== "comfort" && maySetManualPrice && validManualPrice && manualReason.trim().length >= 3 && manualReason.trim().length <= 240);
   const [whatsappRawMessage, setWhatsappRawMessage] = useState("");
   const [whatsappQuote, setWhatsappQuote] = useState<WhatsAppQuote | null>(null);
   const [legacyQuoteRecovery, setLegacyQuoteRecovery] = useState(false);
@@ -291,6 +300,33 @@ export default function MarketplaceCustomerCareWorkspace({
   const useImmediateV2 = immediatePassengersEnabled && !legacyQuoteRecovery;
   const immediateFeatureAvailable = !immediatePassengersFlag || immediatePassengersEnabled
     || explicitLegacyReady || (legacyQuoteRecovery && !immediateReadiness.isError && immediateReadiness.data === false);
+  const mayConfigureComfort = useImmediateV2 && service === "passenger"
+    && mayConfigureImmediatePassengers && !scheduledModeSelected && !openScheduledModeSelected;
+  const checkComfortReadiness = async () => {
+    const actor = schedulingActorId;
+    const before = await getSupabaseClient().auth.getSession();
+    if (!actor || before.error || before.data.session?.user?.id !== actor) return false;
+    const [settings, modalities] = await Promise.all([
+      rpc<unknown>("admin_get_marketplace_comfort_settings", { target_project_id: projectId }),
+      rpc<unknown>("list_marketplace_published_modalities_v2", { target_project_slug: "tuktuk-control" }),
+    ]);
+    const after = await getSupabaseClient().auth.getSession();
+    return !after.error && after.data.session?.user?.id === actor && isPublishedCareComfort(settings, modalities);
+  };
+  const comfortReadiness = useQuery({
+    queryKey: ["care-comfort-ready", projectId, schedulingActorId],
+    queryFn: checkComfortReadiness,
+    enabled: immediatePassengersEnabled && mayConfigureImmediatePassengers,
+    placeholderData: undefined,
+    retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: true,
+  });
+  const comfortGateReady = immediatePassengersEnabled && comfortReadiness.data === true
+    && !comfortReadiness.isError && !comfortReadiness.isFetching;
+  const comfortAvailable = mayConfigureComfort && comfortGateReady;
+  const isComfort = vehicle === "comfort";
+  // Preserve an explicitly requested Confort even if a readiness check fails.
+  // Block every action until the operator intentionally chooses another vehicle.
+  const validComfort = !isComfort || (comfortAvailable && !manualPriceMode);
   const [whatsappOpened, setWhatsappOpened] = useState(false);
   const [acceptanceExcerpt, setAcceptanceExcerpt] = useState("");
   const [acceptanceReviewed, setAcceptanceReviewed] = useState(false);
@@ -464,13 +500,14 @@ export default function MarketplaceCustomerCareWorkspace({
   const routeKey = `${originPoint?.lat ?? ""},${originPoint?.lon ?? ""}|${destinationPoint?.lat ?? ""},${destinationPoint?.lon ?? ""}|${service}|${vehicle}${useImmediateV2 ? `|v2|passengers:${passengerCount ?? ""}` : ""}`;
   useEffect(() => {
     setQuote(null); setQuoteError(null);
-    if (scheduledMode || !immediateFeatureAvailable || !validPassengers || !originPoint || !destinationPoint) { setQuoteLoading(false); return; }
+    if (scheduledMode || !immediateFeatureAvailable || !validPassengers || !validComfort || !originPoint || !destinationPoint) { setQuoteLoading(false); return; }
     let cancelled = false;
     setQuoteLoading(true);
     const timer = window.setTimeout(() => {
       void getSupabaseClient().functions.invoke("marketplace-map-gateway", {
         body: {
           operation: "route_quote",
+          ...(isComfort ? { comfort_client_capable: true } : {}),
           origin: { lat: originPoint.lat, lon: originPoint.lon },
           destination: { lat: destinationPoint.lat, lon: destinationPoint.lon },
           pricing: { service_code: service, vehicle_category_code: vehicle, passenger_count: useImmediateV2 ? passengerCount : 1, cargo_weight_kg: service === "cargo" ? Number(cargoWeight) || null : null, stop_count: 0 },
@@ -482,6 +519,7 @@ export default function MarketplaceCustomerCareWorkspace({
         const km = Number(root?.distance_km);
         const seconds = Number(root?.duration_seconds);
         const priced = service === "passenger" ? root?.prices?.passenger_by_category?.[vehicle] : root?.prices?.[service];
+        if (isComfort && !isExactComfortPrice(priced)) throw new Error("CARE_COMFORT_PRICE_MISMATCH");
         const price = Number(priced?.recommended_price);
         if (![km, seconds, price].every(Number.isFinite) || km <= 0 || seconds <= 0 || price <= 0) {
           throw new Error("La ruta o tarifa no está disponible para esa modalidad.");
@@ -494,8 +532,8 @@ export default function MarketplaceCustomerCareWorkspace({
         .finally(() => { if (!cancelled) setQuoteLoading(false); });
     }, 400);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [originPoint, destinationPoint, service, vehicle, routeKey, cargoWeight, quoteRefresh, scheduledMode, useImmediateV2, immediateFeatureAvailable, passengerCount, validPassengers]);
-  const validQuote = immediateFeatureAvailable && validPassengers && quote?.key === routeKey ? quote : null;
+  }, [originPoint, destinationPoint, service, vehicle, routeKey, cargoWeight, quoteRefresh, scheduledMode, useImmediateV2, immediateFeatureAvailable, passengerCount, validPassengers, validComfort, isComfort]);
+  const validQuote = immediateFeatureAvailable && validPassengers && validComfort && quote?.key === routeKey ? quote : null;
   const requiresAcceptedQuote = whatsappMode || immediatePassengersEnabled;
   const effectivePrice = manualPriceMode ? (validManualPrice ? Number(manualPrice) : null) : validQuote?.recommendedPrice ?? null;
   const weight = Number(cargoWeight);
@@ -546,7 +584,7 @@ export default function MarketplaceCustomerCareWorkspace({
       "Origen: " + whatsappQuote.origin_text,
       "Destino: " + whatsappQuote.destination_text,
       "Servicio: " + (SERVICES.find((item) => item.value === whatsappQuote.service_code)?.label ?? whatsappQuote.service_code),
-      "Vehículo: " + (VEHICLES.find((item) => item.value === whatsappQuote.vehicle_category_code)?.label ?? whatsappQuote.vehicle_category_code),
+      "Vehículo: " + vehicleLabel(whatsappQuote.vehicle_category_code),
       ...(useImmediateV2 && whatsappQuote.service_code === "passenger" ? ["Pasajeros: " + savedPassengerCount(whatsappQuote)] : []),
       "Precio total: " + Number(whatsappQuote.expected_price).toLocaleString("es-CU", { maximumFractionDigits: 2 }) + " CUP",
       ...(!useImmediateV2 ? ["Referencia: " + whatsappQuote.id.slice(0, 8).toUpperCase()] : []),
@@ -579,15 +617,24 @@ export default function MarketplaceCustomerCareWorkspace({
     ? driverWhatsAppLinks(normalizedPhone, whatsappQuestion)
     : null;
   const recoverWhatsAppQuote = (saved: WhatsAppQuote) => {
-    if (!saved.whatsapp_phone) return;
+    if (!saved.whatsapp_phone) return false;
+    if (saved.vehicle_category_code === "comfort" && (
+      !comfortGateReady || saved.care_immediate_v2 !== true || saved.service_code !== "passenger"
+      || saved.price_mode === "manual" || !Number.isInteger(saved.passenger_count)
+      || Number(saved.passenger_count) < 1 || Number(saved.passenger_count) > 64
+    )) {
+      toast.error("La cotización Auto Confort no está disponible en el flujo certificado. No se recuperará como Auto estándar.");
+      return false;
+    }
     if (priorQuoteId && saved.id === priorQuoteId) {
       toast.error("Estás corrigiendo esta referencia. Completa la nueva cotización antes de recuperar la anterior.");
-      return;
+      return false;
     }
     if (saved.care_immediate_v2 === true && !immediatePassengersEnabled) {
       toast.error("La cotización requiere la verificación de solicitudes inmediatas; no se abrirá en modo anterior.");
-      return;
+      return false;
     }
+    if (saved.vehicle_category_code === "comfort") { setScheduledModeSelected(false); setOpenScheduledModeSelected(false); }
     setWhatsappMode(true);
     setPriceMode(saved.price_mode === "manual" ? "manual" : "platform");
     setManualPrice(saved.price_mode === "manual" ? String(saved.expected_price) : "");
@@ -609,6 +656,7 @@ export default function MarketplaceCustomerCareWorkspace({
     setWhatsappOpened(false); setAcceptanceExcerpt(""); setAcceptanceReviewed(false);
     setConfirmationChannel(saved.confirmation_channel ?? "whatsapp");
     setConfirmationEvidence(""); setConfirmedFacts(false);
+    return true;
   };
   useEffect(() => {
     if (dispatchReferenceTarget?.entity_kind !== "quote") return;
@@ -617,11 +665,11 @@ export default function MarketplaceCustomerCareWorkspace({
     // the old quote while an atomic correction is in progress.
     if (saved && saved.whatsapp_phone && saved.id !== priorQuoteId
       && (saved.care_immediate_v2 !== true || immediatePassengersEnabled)) {
-      recoverWhatsAppQuote(saved); onDispatchReferenceHandled?.();
+      if (recoverWhatsAppQuote(saved)) onDispatchReferenceHandled?.();
     }
     // The target and authoritative response define this one explicit recovery.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatchReferenceTarget, pendingWhatsAppQuotes.data, immediatePassengersEnabled, priorQuoteId]);
+  }, [dispatchReferenceTarget, pendingWhatsAppQuotes.data, immediatePassengersEnabled, priorQuoteId, comfortGateReady]);
   const extractWhatsAppMessage = () => {
     const parsed = interpretManualWhatsAppMessage(whatsappRawMessage);
     if (!whatsappRawMessage.trim()) return toast.error("Pega primero el mensaje del cliente.");
@@ -632,6 +680,9 @@ export default function MarketplaceCustomerCareWorkspace({
     if (parsed.destination) editStop("destination", parsed.destination);
     if (parsed.service) setService(parsed.service);
     if (parsed.vehicle) setVehicle(parsed.vehicle);
+    if (parsed.vehicle === "comfort" && !comfortAvailable) {
+      toast.warning("El mensaje solicita Auto Confort. Comprueba su disponibilidad; no se cambiará a Auto estándar.");
+    }
     setPreferredContact("whatsapp");
     invalidateRequest(!parsed.clientPhone);
     toast.info(parsed.hints.length
@@ -639,6 +690,12 @@ export default function MarketplaceCustomerCareWorkspace({
       : "Revisa los datos y confirma ambos puntos exactos en el mapa.");
   };
   const requireImmediateGate = async () => {
+    if (isComfort) {
+      if (manualPriceMode) throw new Error("CARE_COMFORT_AUTO_PRICING_ONLY");
+      if (!mayConfigureComfort || !(await checkComfortReadiness())) throw new Error("CARE_COMFORT_UNAVAILABLE");
+      if (!(await checkImmediateReadiness())) throw new Error("CARE_COMFORT_UNAVAILABLE");
+      return; // Confort never falls through to any legacy capability.
+    }
     if (!immediatePassengersFlag) return;
     const ready = await checkImmediateReadiness();
     if (useImmediateV2 && ready) return;
@@ -671,6 +728,8 @@ export default function MarketplaceCustomerCareWorkspace({
       throw new Error("CARE_ROUTE_VERIFICATION_FAILED");
     if (useImmediateV2 && verified?.data?.passenger_count !== passengerCount)
       throw new Error("CARE_PASSENGER_COUNT_CHANGED");
+    if (isComfort && !isExactComfortProof(verified?.data, passengerCount))
+      throw new Error("CARE_COMFORT_PROOF_MISMATCH");
     if (Math.round(verifiedPrice * 100) !== Math.round(validQuote.recommendedPrice * 100))
       throw new Error("CARE_PRICE_CHANGED");
     return { routeId, verifiedPrice };
@@ -710,6 +769,9 @@ export default function MarketplaceCustomerCareWorkspace({
         throw new Error("La cotización ya no coincide con la solicitud actual.");
       if (useImmediateV2 && (saved.care_immediate_v2 !== true || saved.passenger_count !== passengerCount))
         throw new Error("CARE_PASSENGER_COUNT_CHANGED");
+      if (isComfort && (saved.vehicle_category_code !== "comfort" || saved.service_code !== "passenger"
+          || saved.price_mode === "manual" || Number(saved.expected_price) !== verifiedPrice))
+        throw new Error("CARE_COMFORT_PROOF_MISMATCH");
       return saved;
     },
     onSuccess: (saved) => {
@@ -841,6 +903,8 @@ export default function MarketplaceCustomerCareWorkspace({
 
       if (useImmediateV2 && verified?.data?.passenger_count !== passengerCount)
         throw new Error("CARE_PASSENGER_COUNT_CHANGED");
+      if (isComfort && !isExactComfortProof(verified?.data, passengerCount))
+        throw new Error("CARE_COMFORT_PROOF_MISMATCH");
       if (currentRequestKey.current !== requestKey) throw new Error("La solicitud cambió antes de publicar.");
       if (Math.round(verifiedPrice * 100) !==
           Math.round(validQuote.recommendedPrice * 100))
@@ -856,6 +920,7 @@ export default function MarketplaceCustomerCareWorkspace({
         });
       }
 
+      if (isComfort) throw new Error("CARE_COMFORT_UNAVAILABLE");
       return rpc<Published>("admin_publish_marketplace_care_job", {
         target_verified_route_id: proofId,
         target_project_id: projectId,
@@ -943,7 +1008,8 @@ export default function MarketplaceCustomerCareWorkspace({
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
               {maySchedule ? (
                 <Button type="button" size="sm" variant={privateScheduledMode ? "default" : "outline"}
-                  aria-pressed={privateScheduledMode} onClick={() => {
+                  aria-pressed={privateScheduledMode} disabled={isComfort && !privateScheduledMode} onClick={() => {
+                    if (isComfort && !privateScheduledMode) return;
                     setOpenScheduledModeSelected(false);
                     setScheduledModeSelected(!privateScheduledMode);
                   }} className="min-h-11 gap-2 sm:min-h-8">
@@ -953,7 +1019,8 @@ export default function MarketplaceCustomerCareWorkspace({
               ) : null}
               {mayOpenScheduling || openScheduledModeSelected ? (
                 <Button type="button" size="sm" variant={openScheduledModeSelected ? "default" : "outline"}
-                  aria-pressed={openScheduledModeSelected} onClick={() => {
+                  aria-pressed={openScheduledModeSelected} disabled={isComfort && !openScheduledModeSelected} onClick={() => {
+                    if (isComfort && !openScheduledModeSelected) return;
                     setScheduledModeSelected(false);
                     setOpenScheduledModeSelected(!openScheduledModeSelected);
                   }} className="min-h-11 gap-2 sm:min-h-8">
@@ -1126,9 +1193,17 @@ export default function MarketplaceCustomerCareWorkspace({
                 <div className="space-y-1.5"><Label htmlFor="care-vehicle">Vehículo</Label>
                   <select id="care-vehicle" value={vehicle} onChange={(e) => { setVehicle(e.target.value as VehicleCode); invalidateRequest(); }} className="flex h-11 w-full rounded-xl border border-teal-300/20 bg-background/80 px-3 text-sm font-medium text-foreground shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/40 admin-graphite-control admin-graphite-control">
                     {VEHICLES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    {(comfortAvailable || isComfort) ? <option value={COMFORT_OPTION.value} disabled={!comfortAvailable}>{COMFORT_OPTION.label}{!comfortAvailable ? " · no disponible" : ""}</option> : null}
                   </select>
                 </div>
               </div>
+              {isComfort ? (
+                <p role={validComfort ? "status" : "alert"} className="rounded-lg border border-amber-500/25 p-2 text-xs text-muted-foreground">
+                  {validComfort ? "Auto Confort: tarifa oficial independiente. Solo carrera inmediata; se ofrecerá a automóviles homologados."
+                    : manualPriceMode ? "Auto Confort requiere seleccionar el precio calculado por la plataforma."
+                    : "Auto Confort no está disponible para esta solicitud. Revisa la disponibilidad o elige explícitamente otro vehículo; no se usará Auto estándar automáticamente."}
+                </p>
+              ) : null}
               {!scheduledMode && immediatePassengersEnabled && service === "passenger" ? (
                 <div className="space-y-1.5"><Label htmlFor="care-passengers">Cantidad de pasajeros</Label>
                   <Input id="care-passengers" type="number" min={1} max={64} step={1} inputMode="numeric"
@@ -1183,7 +1258,7 @@ export default function MarketplaceCustomerCareWorkspace({
             </details>
 
           </section>
-          {maySchedule ? (
+          {maySchedule && !isComfort ? (
             <MarketplaceScheduledAssignmentPanel
               active={privateScheduledMode && careTab === "requests"}
               projectId={projectId} customer={customer}
@@ -1193,7 +1268,7 @@ export default function MarketplaceCustomerCareWorkspace({
               notes={notes} onNextSegment={prepareNextSegment} onOpenJob={onOpenJob}
               focusAssignmentId={dispatchReferenceTarget?.entity_kind === "assignment" ? dispatchReferenceTarget.entity_id : undefined} />
           ) : null}
-          {mayOpenScheduling ? <MarketplaceOpenScheduledOffersPanel
+          {mayOpenScheduling && !isComfort ? <MarketplaceOpenScheduledOffersPanel
             key={projectId+":"+schedulingActorId}
             active={openScheduledMode && careTab==="requests"}
             projectId={projectId} customer={customer}
@@ -1227,7 +1302,7 @@ export default function MarketplaceCustomerCareWorkspace({
                 </label>
                 <label className="flex items-center gap-2 text-sm">
                   <input type="radio" name="care-price-mode" checked={manualPriceMode}
-                    disabled={!!published || publish.isPending || prepareWhatsAppQuote.isPending}
+                    disabled={isComfort || !!published || publish.isPending || prepareWhatsAppQuote.isPending}
                     onChange={() => { setPriceMode("manual"); if (!immediatePassengersEnabled) { setWhatsappMode(true); setPreferredContact("whatsapp"); } invalidateRequest(); }} /> Precio manual autorizado
                 </label>
                 {manualPriceMode ? (
@@ -1330,6 +1405,7 @@ export default function MarketplaceCustomerCareWorkspace({
                         {bareConfirmationNeedsSent ? <p role="status" className="text-xs text-amber-200">Si solo anotaste ACEPTO, primero marca el envío real por WhatsApp y comprueba la respuesta del cliente. Para otra vía, describe lo que confirmó.</p> : null}
                         <div className="rounded-lg border border-border/50 bg-background/70 p-2 text-xs">
                           <p><strong>Ruta:</strong> {whatsappQuote.origin_text} → {whatsappQuote.destination_text}</p>
+                          <p><strong>Vehículo:</strong> {vehicleLabel(whatsappQuote.vehicle_category_code)}</p>
                           {whatsappQuote.service_code === "passenger" ? <p><strong>Pasajeros:</strong> {savedPassengerCount(whatsappQuote)}</p> : null}
                           <p><strong>Precio total:</strong> {Number(whatsappQuote.expected_price).toLocaleString("es-CU")} CUP</p>
                         </div>
@@ -1364,6 +1440,7 @@ export default function MarketplaceCustomerCareWorkspace({
                   <p className="flex items-center gap-2 text-sm font-semibold text-emerald-200"><CheckCircle2 className="h-4 w-4" /> Carrera publicada correctamente</p>
                   <MarketplaceDispatchReference projectId={projectId} kind="job" id={published.job_id} enabled={canManageMarketplace && canViewCustomers} />
                   <p className="break-all text-xs">ID: {published.job_id}</p>
+                  {isComfort ? <p className="text-xs text-muted-foreground">Auto Confort · estado de publicación recibido del servidor: {published.status}. Esto no confirma por sí solo la asignación de conductor.</p> : null}
                   <div className="flex flex-wrap gap-3">
                     <button type="button" onClick={() => onOpenJob(published.job_id)} className="inline-flex gap-1 text-xs font-semibold text-emerald-200 underline-offset-2 hover:underline">Ver detalle de carrera <ArrowRight className="h-3.5 w-3.5" /></button>
                     <a href={`/admin/proyectos/${encodeURIComponent(projectId)}/trabajos?vista=trabajos`} className="inline-flex gap-1 text-xs font-semibold text-emerald-200 underline-offset-2 hover:underline">Abrir Operaciones</a>
@@ -1375,7 +1452,7 @@ export default function MarketplaceCustomerCareWorkspace({
                   <Button type="button" disabled={!canPublish || publish.isPending} onClick={confirmPublish} className="w-full gap-2">
                     <ArrowRight className="h-4 w-4" /> {publish.isPending ? "Publicando…" : "Publicar carrera real"}
                   </Button>
-                  <p className="text-center text-xs text-muted-foreground">{!immediateFeatureAvailable ? "Verificación no disponible; no se publicará" : !customer ? "Identifica o registra primero al cliente" : !validPassengers ? "Indica la cantidad de pasajeros" : !validQuote ? "Selecciona origen y destino y espera la tarifa" : !validCargo ? "Indica el peso de la carga" : !canManageMarketplace ? "Tu rol no puede publicar carreras" : manualPriceMode && !validPriceMode ? "Completa el importe manual y su motivo" : requiresAcceptedQuote && !acceptedWhatsAppQuote ? (useImmediateV2 ? "Registra la confirmación real del cliente antes de publicar" : "WhatsApp: primero envía el precio y registra la aceptación del cliente") : "Se solicitará confirmación antes de enviar al radar"}</p>
+                  <p className="text-center text-xs text-muted-foreground">{!immediateFeatureAvailable ? "Verificación no disponible; no se publicará" : !customer ? "Identifica o registra primero al cliente" : !validPassengers ? "Indica la cantidad de pasajeros" : !validQuote ? "Selecciona origen y destino y espera la tarifa" : !validCargo ? "Indica el peso de la carga" : !canManageMarketplace ? "Tu rol no puede publicar carreras" : manualPriceMode && !validPriceMode ? "Completa el importe manual y su motivo" : requiresAcceptedQuote && !acceptedWhatsAppQuote ? (useImmediateV2 ? "Registra la confirmación real del cliente antes de publicar" : "WhatsApp: primero envía el precio y registra la aceptación del cliente") : "Se solicitará confirmación antes de publicar en la plataforma"}</p>
                 </>
               )}
 

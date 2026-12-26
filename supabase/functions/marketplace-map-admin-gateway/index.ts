@@ -1041,8 +1041,10 @@ Deno.serve(async (request: Request) => {
       const vehicleCode =
         String(body?.target_vehicle_category_code ?? "").trim();
 
+      const comfort = vehicleCode === "comfort";
       if (!["passenger","courier","cargo"].includes(serviceCode) ||
-          !["motorcycle","bicitaxi","tricycle","light_car"].includes(vehicleCode))
+          (!["motorcycle","bicitaxi","tricycle","light_car"].includes(vehicleCode)
+            && !(comfort && careV2 && serviceCode === "passenger")))
         throw new Error("CARE_SERVICE_INVALID");
 
       const requestedPassengers = body?.target_passenger_count;
@@ -1051,6 +1053,20 @@ Deno.serve(async (request: Request) => {
         (serviceCode !== "passenger" && requestedPassengers != null)))
         throw new Error("CARE_PASSENGER_COUNT_INVALID");
       const passengers = serviceCode === "passenger" ? (careV2 ? requestedPassengers as number : 1) : null;
+      if (comfort) {
+        const { data: settings, error: settingsError } = await userClient.rpc(
+          "admin_get_marketplace_comfort_settings", { target_project_id: projectId },
+        );
+        const { data: modalities, error: catalogError } = await userClient.rpc(
+          "list_marketplace_published_modalities_v2", { target_project_slug: "tuktuk-control" },
+        );
+        if (settingsError || catalogError || settings?.enabled !== true || settings?.ready !== true
+            || settings?.runtime_certified !== true || settings?.tariff_active !== true
+            || !Number.isInteger(settings?.eligible_count) || settings.eligible_count <= 0
+            || !Array.isArray(modalities) || !modalities.some((row: any) =>
+              row?.service_code === "passenger" && row?.vehicle_category_code === "comfort"))
+          throw new Error("CARE_COMFORT_UNAVAILABLE");
+      }
       const cargoWeight = serviceCode === "cargo"
         ? Number(body?.target_cargo_weight_kg) : null;
 
@@ -1113,6 +1129,10 @@ Deno.serve(async (request: Request) => {
 
       if (quoteError) throw quoteError;
 
+      if (comfort && (quoted?.currency !== "CUP"
+          || quoted?.pricing_vehicle_category_code !== "comfort"
+          || quoted?.pricing_breakdown?.vehicle_category_code !== "comfort"))
+        throw new Error("CARE_COMFORT_PRICE_MISMATCH");
       const price = Number(quoted?.recommended_price);
 
       if (!Number.isFinite(price) || price <= 0 || price > 100000)
@@ -1147,6 +1167,7 @@ Deno.serve(async (request: Request) => {
           duration_seconds: duration,
           recommended_price: price,
           ...(careV2 ? { passenger_count: passengers, care_immediate_v2: true } : {}),
+          ...(comfort ? { vehicle_category_code: "comfort", currency: "CUP" } : {}),
         },
       });
     }

@@ -159,6 +159,27 @@ export default function MarketplaceVehicleComfortReview({
     reason.trim().length <= 240;
   const approved = review.data?.approved === true;
   const staleApproval = review.data?.review_approved === true && !approved;
+  const staleError =
+    mutation.isError &&
+    String((mutation.error as { message?: unknown } | null)?.message ?? mutation.error).includes(
+      "COMFORT_VISUAL_REVIEW_STALE",
+    );
+  const refreshEvidence = async () => {
+    setConfirmation(null);
+    setChecks(emptyComfortChecks());
+    setReason("");
+    setLoadedPhotoToken(null);
+    mutation.reset();
+    await Promise.all([
+      cache.invalidateQueries({ queryKey: ["marketplace-driver-360", projectId, driverUserId] }),
+      cache.invalidateQueries({
+        queryKey: ["marketplace-driver-360-media", projectId, driverUserId],
+      }),
+      cache.invalidateQueries({ queryKey }),
+    ]);
+    // Reopening the review remounts the image even if its signed URL is unchanged.
+    setOpen(false);
+  };
 
   if (!canManage) return null;
   return (
@@ -322,9 +343,23 @@ export default function MarketplaceVehicleComfortReview({
                 onChange={(event) => setReason(event.target.value)}
               />
               {mutation.isError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  No se pudo guardar la revisión. Consulta de nuevo el estado antes de reintentar.
-                </p>
+                <div role="alert" className="space-y-2 text-sm text-destructive">
+                  <p>
+                    {staleError
+                      ? "Cambió la foto, el propietario o algún dato del vehículo. Actualiza la ficha y vuelve a revisar toda la evidencia antes de homologarlo."
+                      : "No se pudo guardar la revisión. Consulta de nuevo el estado antes de reintentar."}
+                  </p>
+                  {staleError ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refreshEvidence()}
+                    >
+                      Actualizar ficha y revisar nuevamente
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
               {confirmation ? (
                 <div
@@ -342,6 +377,7 @@ export default function MarketplaceVehicleComfortReview({
                       type="button"
                       disabled={
                         !valid ||
+                        staleError ||
                         (confirmation === "approve" &&
                           (!hasReviewEvidence || !comfortChecksComplete(checks)))
                       }

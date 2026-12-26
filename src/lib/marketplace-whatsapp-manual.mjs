@@ -53,7 +53,7 @@ export function interpretManualWhatsAppMessage(raw) {
   const serviceName = serviceLabel.toLocaleLowerCase("es");
   if (/^(?:mensajer[ií]a|encomienda)$/.test(serviceName)) result.service = "courier";
   else if (/^carga$/.test(serviceName)) result.service = "cargo";
-  else if (/^(?:auto|carro|moto|motocicleta|bicitaxi|triciclo|pasajeros?)$/.test(serviceName))
+  else if (/^(?:auto|auto confort|confort|carro|moto|motocicleta|bicitaxi|triciclo|pasajeros?)$/.test(serviceName))
     result.service = "passenger";
   else if (/\b(carga|bulto|mudanza|mercanc[ií]a|equipaje pesado)\b/i.test(text))
     result.service = "cargo";
@@ -62,9 +62,14 @@ export function interpretManualWhatsAppMessage(raw) {
   else if (/\b(carrera|pasajero|llevarme|traslado|viaje|transportarme)\b/i.test(text))
     result.service = "passenger";
 
+  const vehicleLabel = labelValue(lines, "veh[ií]culo|modalidad");
+  const explicitComfort = /^(?:auto\s+confort|confort)$/i.test(serviceLabel)
+    || /^(?:auto\s+confort|confort)$/i.test(vehicleLabel)
+    || /\b(?:auto|carro|taxi|autom[oó]vil)\s+confort\b/i.test(text);
   const vehicleSource = serviceLabel && /^(?:moto|motocicleta|bicitaxi|triciclo|auto|carro)$/i.test(serviceLabel)
     ? serviceLabel : text;
-  if (/\b(triciclo|rikico|rikirico|riki rico)\b/i.test(vehicleSource)) result.vehicle = "tricycle";
+  if (explicitComfort) result.vehicle = "comfort";
+  else if (/\b(triciclo|rikico|rikirico|riki rico)\b/i.test(vehicleSource)) result.vehicle = "tricycle";
   else if (/\b(bicitaxi|bici taxi|bicicleta taxi)\b/i.test(vehicleSource)) result.vehicle = "bicitaxi";
   else if (/\b(moto|motocicleta|motorina)\b/i.test(vehicleSource)) result.vehicle = "motorcycle";
   else if (/\b(auto|carro|taxi|autom[oó]vil)\b/i.test(vehicleSource)) result.vehicle = "light_car";

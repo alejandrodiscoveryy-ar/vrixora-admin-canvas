@@ -38,7 +38,7 @@ async function harness({ fleetRows = [], sessionError = null, trackingSnapshot =
         // Deliberately small test budget; no production SQL is executed.
         return { error: count > 2 ? new Error('CUSTOMER_RATE_LIMITED') : null };
       }
-      if (name === 'get_marketplace_customer_working_fleet') {
+      if (name === 'get_marketplace_customer_working_fleet' || name === 'get_marketplace_customer_fleet_presence_v2') {
         calls.sessionChecks++;
         assert.deepEqual(Object.keys(params).sort(), ['target_session_id', 'target_session_token']);
         return { data: fleetRows, error: sessionError };
@@ -258,6 +258,7 @@ function fleetRequest(params = { target_session_id: 'test-session', target_sessi
 test('working fleet: validates session before reading GPS; never returns private fields', async () => {
   const { handlers, calls } = await harness({ fleetRows: [
     { latitude: 23.123456, longitude: -82.345678, driver_user_id: 'private-id', captured_at: '2020-01-01' },
+    { latitude: 23.124, longitude: -82.347, driver_user_id: 'private-id', captured_at: '2020-01-01' },
     { latitude: null, longitude: -82 },
     { latitude: 90, longitude: 0 },
   ] });
@@ -267,6 +268,24 @@ test('working fleet: validates session before reading GPS; never returns private
   assert.deepEqual(await response.json(), { data: [{ latitude: 23.124, longitude: -82.347 }] });
   assert.equal(calls.sessionChecks, 1);
   assert.equal(calls.fleetQueries.length, 0, 'never access private GPS directly');
+});
+test('fleet presence v2: exact protected coarse grids, no re-snapping, public category allowlist and no fine GPS', async () => {
+  const {handlers,calls} = await harness({fleetRows:[
+    {latitude:23.124,longitude:-82.347,available_now:false,category_code:'light_car',driver_user_id:'private',captured_at:'private'},
+    {latitude:23.13,longitude:-82.34,available_now:true,category_code:'bicycle'},
+    {latitude:23.136,longitude:-82.335,available_now:true,category_code:'comfort'},
+    {latitude:23.123456,longitude:-82.345678,available_now:true,category_code:'light_car'},
+  ]});
+  const request=new Request('https://isolated.invalid/gateway',{method:'POST',headers:{'content-type':'application/json','cf-connecting-ip':'203.0.113.9'},body:JSON.stringify({operation:'fleet_presence_v2',params:{target_session_id:'test-session',target_session_token:'test-token'}})});
+  const response=await handlers.customer(request);
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{data:[
+    {latitude:23.124,longitude:-82.347,available_now:false,category_code:'light_car'},
+    {latitude:23.13,longitude:-82.34,available_now:true,category_code:'bicycle'},
+    {latitude:23.136,longitude:-82.335,available_now:true,category_code:null},
+  ]});
+  assert.equal(calls.sessionChecks,1);
+  assert.equal(calls.fleetQueries.length,0);
 });
 test('working fleet: missing or invalid session cannot read GPS', async () => {
   for (const [params, sessionError] of [[{}, null], [{ target_session_id: 'bad', target_session_token: 'bad' }, new Error('SESSION_INVALID')]]) {

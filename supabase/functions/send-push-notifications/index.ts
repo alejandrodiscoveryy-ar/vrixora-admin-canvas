@@ -214,10 +214,23 @@ export default {
           return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
         }
         const { data: liveJob, error: liveJobError } = await admin.from("jobs")
-          .select("status,assigned_driver_user_id,expires_at,test_deleted_at,is_test,pricing_breakdown")
+          .select("status,assigned_driver_user_id,expires_at,test_deleted_at,is_test,pricing_breakdown,pricing_vehicle_category_code,service_request:service_requests!inner(vehicle_category_code)")
           .eq("project_id", row.project_id).eq("id", jobId).maybeSingle();
         if (liveJobError) {
           await releaseForRetry(admin, row, "Could not verify current marketplace job status");
+          return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
+        }
+        // WebApp-only Confort launch: never notify an unversioned device.
+        const linkedRequest = liveJob?.service_request;
+        if (liveJob?.pricing_vehicle_category_code === "comfort" || linkedRequest?.vehicle_category_code === "comfort") {
+          await finishRow(admin,row,"skipped","Comfort device capability not verified");
+          return { sent:0,failed:0,skipped:1,invalid:0 };
+        }
+        if (liveJob && (!linkedRequest || Array.isArray(linkedRequest) ||
+            typeof linkedRequest !== "object" ||
+            !Object.prototype.hasOwnProperty.call(linkedRequest, "vehicle_category_code") ||
+            (linkedRequest.vehicle_category_code !== null && typeof linkedRequest.vehicle_category_code !== "string"))) {
+          await releaseForRetry(admin, row, "Could not verify current marketplace job category");
           return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
         }
         // Para pruebas difusivas, una primera aceptacion no anula los avisos al resto.

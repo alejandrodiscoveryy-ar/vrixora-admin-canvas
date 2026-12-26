@@ -532,8 +532,9 @@ export async function handleRequest(request: Request): Promise<Response> {
       });
     }
 
+    const comfortCapable = body.comfort_client_capable === true;
     const { data: publishedRows, error: publishedError } = await db.rpc(
-      "list_marketplace_published_modalities", { target_project_slug: projectSlug });
+      comfortCapable ? "list_marketplace_published_modalities_v2" : "list_marketplace_published_modalities", { target_project_slug: projectSlug });
     if (publishedError || !Array.isArray(publishedRows)) {
       throw Error("MODALITY_CATALOG_UNAVAILABLE");
     }
@@ -558,31 +559,65 @@ export async function handleRequest(request: Request): Promise<Response> {
         : await verifiedRoute(body.route_token, origin, destination, secret, stops);
       const prices: Record<string, unknown> = {};
       const vehicleCategory = String(extras.vehicle_category_code ?? "").trim();
-      const passengerCategories = [
+      const currentService = String(extras.service_code ?? "").trim();
+      const wantsComfort = vehicleCategory === "comfort";
+      const passengerCategories: string[] = [
         "motorcycle",
         "bicitaxi",
         "tricycle",
         "light_car",
-      ] as const;
+      ];
+      if (wantsComfort) {
+        if (!comfortCapable) throw Error("COMFORT_CLIENT_VERSION_REQUIRED");
+        if (extras.scheduled_for != null) throw Error("COMFORT_SCHEDULED_UNAVAILABLE");
+        if (currentService !== "passenger" ||
+            !allowed("passenger", "comfort")) throw Error("COMFORT_NOT_AVAILABLE");
+      }
+      // The compatible WebApp starts with an ordinary selected vehicle. Give
+      // it the independent Confort comparison only when the catalogue allows
+      // it; otherwise the card cannot appear until after an impossible tap.
+      if (comfortCapable && currentService === "passenger" &&
+          extras.scheduled_for == null && allowed("passenger", "comfort")) {
+        passengerCategories.push("comfort");
+      }
       const passengerByCategory: Record<string, unknown> = {};
 
       for (const categoryCode of passengerCategories) {
         if (!allowed("passenger", categoryCode)) continue;
-        const { data, error } = await db.rpc(
-          "preview_marketplace_customer_quote_v3",
-          {
-            target_service_code: "passenger",
-            target_vehicle_category_code: categoryCode,
-            target_passenger_count: extras.passenger_count ?? 1,
-            target_distance_km: route.distance_km,
-            target_stop_count: extras.stop_count ?? 0,
-            target_destination_lat: destination.lat,
-            target_destination_lon: destination.lon,
-            target_scheduled_for: extras.scheduled_for ?? null,
-          },
-        );
-        if (error) throw error;
-        passengerByCategory[categoryCode] = data;
+        try {
+          const { data, error } = await db.rpc(
+            "preview_marketplace_customer_quote_v3",
+            {
+              target_service_code: "passenger",
+              target_vehicle_category_code: categoryCode,
+              target_passenger_count: extras.passenger_count ?? 1,
+              target_distance_km: route.distance_km,
+              target_stop_count: extras.stop_count ?? 0,
+              target_destination_lat: destination.lat,
+              target_destination_lon: destination.lon,
+              target_scheduled_for: extras.scheduled_for ?? null,
+            },
+          );
+          if (error) throw error;
+          if (categoryCode === "comfort") {
+            const amount = data?.recommended_price;
+            if (data?.currency !== "CUP" ||
+                data?.pricing_vehicle_category_code !== "comfort" ||
+                data?.pricing_breakdown?.vehicle_category_code !== "comfort" ||
+                (typeof amount !== "number" &&
+                  (typeof amount !== "string" || !/^\d+(?:\.\d+)?$/.test(amount))) ||
+                !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+              throw Error("COMFORT_NOT_AVAILABLE");
+            }
+          }
+          passengerByCategory[categoryCode] = data;
+        } catch (error) {
+          // The optional comparison must never break an ordinary quote if the
+          // tier was revoked, capacity is insufficient or the tariff failed.
+          // A selected Confort request must still fail closed.
+          if (categoryCode === "comfort" && !wantsComfort) continue;
+          throw error;
+        }
       }
 
       prices.passenger_by_category = passengerByCategory;
@@ -592,7 +627,6 @@ export async function handleRequest(request: Request): Promise<Response> {
         prices.passenger = null;
       }
 
-      const currentService = String(extras.service_code ?? "").trim();
       const cargoCategories = ["light_car", "bicitaxi", "tricycle", "motorcycle", "van", "truck", "other"];
       for (const code of ["courier", "cargo"]) {
         if (!serviceAllowed(code)) { prices[code] = null; continue; }
@@ -675,11 +709,17 @@ export async function handleRequest(request: Request): Promise<Response> {
       },
     };
     const serviceCode = String(params.target_service_code ?? "").trim();
-    if (!serviceAllowed(serviceCode)) throw Error("MODALITY_NOT_PUBLISHED");
     const vehicleCategory = String(params.target_vehicle_category_code ?? "").trim();
     let requestRpc = "create_marketplace_customer_request";
+    if (vehicleCategory === "comfort") {
+      if (!comfortCapable) throw Error("COMFORT_CLIENT_VERSION_REQUIRED");
+      if (params.target_scheduled_for != null) throw Error("COMFORT_SCHEDULED_UNAVAILABLE");
+      if (params.target_promo_code || params.target_ally_slug) throw Error("COMFORT_PROMO_UNAVAILABLE");
+      if (serviceCode !== "passenger" || !allowed(serviceCode,vehicleCategory)) throw Error("COMFORT_NOT_AVAILABLE");
+    }
+    if (!serviceAllowed(serviceCode)) throw Error("MODALITY_NOT_PUBLISHED");
     if (serviceCode === "passenger") {
-      if (!["motorcycle", "bicitaxi", "tricycle", "light_car"].includes(vehicleCategory)) {
+      if (!["motorcycle", "bicitaxi", "tricycle", "light_car", "comfort"].includes(vehicleCategory)) {
         throw Error("PASSENGER_VEHICLE_CATEGORY_REQUIRED");
       }
       if (!allowed(serviceCode, vehicleCategory)) throw Error("MODALITY_NOT_PUBLISHED");
@@ -732,7 +772,7 @@ export async function handleRequest(request: Request): Promise<Response> {
   } catch (error) {
     const message = error instanceof Error
       ? error.message
-      : "MAP_GATEWAY_FAILED";
+      : error && typeof error === "object" && "message" in error && typeof error.message === "string" && /^COMFORT_[A-Z_]+$/.test(error.message) ? error.message : "MAP_GATEWAY_FAILED";
 
     // TUKTUK Cliente V8: structured domain error for an unknown session.
     // The client rejects the JSON error, starts a NEW verified session,

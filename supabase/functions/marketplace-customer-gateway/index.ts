@@ -123,12 +123,26 @@ Deno.serve(async (request) => {
         if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
             lat < 18 || lat > 24.5 || lon < -85.5 || lon > -73) return [];
         const live = v2 && row.available_now === true;
-        const grid = v2 && !live ? 0.01 : 0.003;
+        // Locations were already privacy-rounded by the protected RPC:
+        // active/updated coverage uses 0.003 degrees; older legacy records
+        // may still use 0.01 degrees. Do not snap them to ANOTHER grid.
+        // Refuse any unexpected finer-resolution position, so future RPC
+        // changes cannot silently disclose exact GPS to public clients.
+        const onGrid = (value: number, grid: number) =>
+          Math.abs(value / grid - Math.round(value / grid)) < 0.00001;
+        const coarse = (onGrid(lat, 0.003) && onGrid(lon, 0.003)) ||
+          (onGrid(lat, 0.01) && onGrid(lon, 0.01));
+        if (!coarse) return [];
         const point = {
-          latitude: Number((Math.round(lat / grid) * grid).toFixed(3)),
-          longitude: Number((Math.round(lon / grid) * grid).toFixed(3)),
+          latitude: Number(lat.toFixed(3)),
+          longitude: Number(lon.toFixed(3)),
         };
-        return [v2 ? { ...point, available_now: live } : point];
+        // Public vehicle modality only. Never forward IDs, timestamps or
+        // precise GPS from the protected SQL result.
+        const categoryCode = typeof row.category_code === "string" &&
+          ["light_car", "motorcycle", "tricycle", "bicitaxi", "bicycle"].includes(row.category_code)
+            ? row.category_code : null;
+        return [v2 ? { ...point, available_now: live, category_code: categoryCode } : point];
       }).sort((a, b) => a.latitude - b.latitude || a.longitude - b.longitude);
       return new Response(JSON.stringify({ data: points }), {
         headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -140,8 +154,15 @@ Deno.serve(async (request) => {
       const details = params.target_details;
       if (details != null && (typeof details !== "object" || Array.isArray(details))) throw new Error("REQUEST_DETAILS_INVALID");
       const serviceCode = String(params.target_service_code ?? "").trim();
+      const vehicleCategory = String(params.target_vehicle_category_code ?? "").trim();
+      // Confort cannot be created via this legacy, unsigned-route entrypoint,
+      // including a forged alias attached to a cargo/courier request.
+      if (vehicleCategory === "comfort") {
+        if (body.comfort_client_capable !== true) throw new Error("COMFORT_CLIENT_VERSION_REQUIRED");
+        if (serviceCode !== "passenger") throw new Error("COMFORT_NOT_AVAILABLE");
+        throw new Error("PASSENGER_ROUTE_VERIFICATION_REQUIRED");
+      }
       if (serviceCode === "passenger") {
-        const vehicleCategory = String(params.target_vehicle_category_code ?? "").trim();
         if (!["motorcycle", "bicitaxi", "tricycle", "light_car"].includes(vehicleCategory)) {
           throw new Error("PASSENGER_VEHICLE_CATEGORY_REQUIRED");
         }
@@ -190,7 +211,7 @@ Deno.serve(async (request) => {
       const sign = async (id: string | null) => { const asset = id ? byId.get(id) : null; if (!asset || asset.storage_bucket !== "marketplace-media") return null; const { data, error } = await supabase.storage.from(asset.storage_bucket).createSignedUrl(asset.storage_path, 900); if (error) throw error; return data.signedUrl; };
       return json({ data: { driver_photo_signed_url: await sign(job.driver_photo_asset_id), vehicle_photo_signed_url: await sign(job.vehicle_main_photo_asset_id), expires_at: new Date(Date.now() + 900000).toISOString() } });
     }
-    const rpc = ({ start_session: "start_marketplace_customer_session", services: "list_marketplace_customer_services", create_request: "create_marketplace_customer_request", publish: "publish_marketplace_customer_job_v2", get_job: "get_marketplace_customer_job", history: "list_marketplace_customer_history", cancel: "cancel_marketplace_customer_job", recover_cancelled: "recover_marketplace_customer_job", finish: "finish_marketplace_customer_job", get_rating: "get_marketplace_customer_rating", create_rating: "create_marketplace_customer_rating" } as Record<string, string>)[operation];
+    const rpc = operation === "publish" && body.comfort_client_capable === true ? "publish_marketplace_customer_job_v3" : ({ start_session: "start_marketplace_customer_session", services: "list_marketplace_customer_services", create_request: "create_marketplace_customer_request", publish: "publish_marketplace_customer_job_v2", get_job: "get_marketplace_customer_job", history: "list_marketplace_customer_history", cancel: "cancel_marketplace_customer_job", recover_cancelled: "recover_marketplace_customer_job", finish: "finish_marketplace_customer_job", get_rating: "get_marketplace_customer_rating", create_rating: "create_marketplace_customer_rating" } as Record<string, string>)[operation];
     if (!rpc) throw new Error("CUSTOMER_GATEWAY_OPERATION_INVALID");
     const { data, error } = await supabase.rpc(rpc, params); if (error) throw error;
     return json({ data });
