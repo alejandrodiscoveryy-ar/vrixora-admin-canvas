@@ -26,6 +26,9 @@ function actorSQL(actor, query) {
  return sql("begin; set local role authenticated; set local \"request.jwt.claim.sub\" = "+literal(actor,"text").replace("::text","")+"; "+query+"; commit;");
 }
 const signatures={
+ admin_marketplace_dispatch_references_ready:[["target_project_id","uuid"]],
+ admin_get_marketplace_dispatch_reference:[["target_project_id","uuid"],["target_entity_kind","text"],["target_entity_id","uuid"]],
+ admin_lookup_marketplace_dispatch_reference:[["target_project_id","uuid"],["target_reference","text"]],
  admin_marketplace_care_manual_price_ready:[["target_project_id","uuid"]],
  admin_marketplace_care_attested_confirmation_ready:[["target_project_id","uuid"]],
  admin_confirm_marketplace_care_quote_attested:[["target_project_id","uuid"],["target_quote_id","uuid"],["target_confirmation_channel","text"],["target_confirmation_evidence","text"],["target_confirmed_facts","boolean"]],
@@ -60,7 +63,7 @@ function gateway(actor, body) {
 }
 function bridge() {
  return {name:"care-disposable-postgres-bridge",configureServer(server){
-  sql("insert into public.projects values("+literal(project,"uuid")+",'tuktuk-control'); insert into public.project_members values("+literal(project,"uuid")+","+literal(owner,"uuid")+",'owner'),("+literal(project,"uuid")+","+literal(support,"uuid")+",'support'); insert into public.customers values("+literal(project,"uuid")+","+literal(customer,"uuid")+",'Cliente fixture','+5350000000'); insert into app_private.marketplace_care_immediate_v2_policy values("+literal(project,"uuid")+",true);");
+  sql("insert into public.projects values("+literal(project,"uuid")+",'tuktuk-control'); insert into public.project_members values("+literal(project,"uuid")+","+literal(owner,"uuid")+",'owner'),("+literal(project,"uuid")+","+literal(support,"uuid")+",'support'); insert into public.customers values("+literal(project,"uuid")+","+literal(customer,"uuid")+",'Cliente fixture','+5350000000'); insert into app_private.marketplace_care_immediate_v2_policy values("+literal(project,"uuid")+",true); insert into app_private.marketplace_dispatch_reference_policy values("+literal(project,"uuid")+",true);");
   server.middlewares.use("/__fixture",async(req,res)=>{
    res.setHeader("Content-Type","application/json");
    try{
@@ -84,7 +87,7 @@ function bridge() {
     if(name==="admin_marketplace_scheduled_assignments_ready"){res.end(JSON.stringify({data:false}));return;}
     if(!Object.hasOwn(signatures,name)) throw new Error("Unexpected fixture RPC "+name);
     const params=signatures[name].map(([key,type])=>literal(type==="jsonb" && args[key]!=null?JSON.stringify(args[key]):args[key],type)).join(",");
-    const result=actorSQL(actor,"select to_jsonb(public."+name+"("+params+"))");
+    const result=actorSQL(actor,"select coalesce(to_jsonb(public."+name+"("+params+")),\'null\'::jsonb)");
     res.end(JSON.stringify({data:JSON.parse(result)}));
    }catch(e){console.error("Fixture RPC/gateway failed:",e.stderr?.toString().trim()||e.message);res.end(JSON.stringify({error:{message:e.stderr?.toString().trim()||e.message}}));}
   });
@@ -103,7 +106,7 @@ export default defineConfig({
   {find:"@/features/admin/AdminWhatsAppOpenChooser",replacement:stub},
   {find:"@",replacement:resolve(root,"src")},
  ]},
- define:{"import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS":JSON.stringify("false"),"import.meta.env.VITE_ENABLE_OPEN_SCHEDULED_OFFERS":JSON.stringify("false"),"import.meta.env.VITE_ENABLE_CARE_IMMEDIATE_PASSENGERS":JSON.stringify("true")},
+ define:{"import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS":JSON.stringify("false"),"import.meta.env.VITE_ENABLE_OPEN_SCHEDULED_OFFERS":JSON.stringify("false"),"import.meta.env.VITE_ENABLE_CARE_IMMEDIATE_PASSENGERS":JSON.stringify("true"),"import.meta.env.VITE_ENABLE_MARKETPLACE_DISPATCH_REFERENCES":JSON.stringify("true")},
  server:{host:"127.0.0.1",port:4179,strictPort:true,fs:{allow:[root]}},
  cacheDir:resolve(root,"node_modules/.vite-care-fixture"),
 });
