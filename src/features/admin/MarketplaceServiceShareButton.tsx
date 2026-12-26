@@ -9,16 +9,17 @@ import { buildServiceShareMessage, cleanServiceShareComment, isDispatchReference
 import { readDispatchReferenceReadiness, readDispatchReference } from "@/lib/marketplace-dispatch-reference";
 
 async function loadPayload(projectId: string, jobId: string): Promise<ServiceSharePayload> {
+  const referenceReady = await readDispatchReferenceReadiness(projectId);
+  const reference = referenceReady ? await readDispatchReference(projectId, "job", jobId) : null;
+  if (referenceReady && !reference) throw new Error("DISPATCH_REFERENCE_INVALID");
+  // Availability must be the last authoritative read before copying.
   const { data, error } = await getSupabaseClient().rpc("admin_get_marketplace_job_whatsapp_payload", {
     target_project_id: projectId, target_job_id: jobId,
   });
   if (error) throw new Error(error.message);
   if (!data || typeof data !== "object" || !("serviceCode" in data)) throw new Error("JOB_NOT_SHAREABLE");
   const payload = data as unknown as ServiceSharePayload;
-  if (!await readDispatchReferenceReadiness(projectId)) return payload;
-  const reference = await readDispatchReference(projectId, "job", jobId);
-  if (!reference) throw new Error("DISPATCH_REFERENCE_INVALID");
-  return { ...payload, reference };
+  return reference ? { ...payload, reference } : payload;
 }
 
 async function loadOpenOfferPayload(projectId: string, offerId: string): Promise<ServiceSharePayload> {
