@@ -508,6 +508,7 @@ Deno.serve(async (request: Request) => {
         "test_lab_create_v3",
         "care_route_verify_v1",
         "care_scheduled_route_verify_v1",
+        "care_open_scheduled_route_verify_v1",
       ].includes(operation)
     ) {
       throw new Error("MAP_ADMIN_OPERATION_INVALID");
@@ -869,6 +870,69 @@ Deno.serve(async (request: Request) => {
       return reply({ ...payload, data: payload });
     }
 
+
+    if (operation === "care_open_scheduled_route_verify_v1") {
+      const { data: authData, error: authError } = await userClient.auth.getUser();
+      if (authError || !authData?.user?.id) throw new Error("CARE_AUTH_REQUIRED");
+      const { data: ready, error: readyError } = await userClient.rpc(
+        "admin_marketplace_open_scheduled_ready", { p_project_id: projectId },
+      );
+      if (readyError || ready !== true) throw new Error("OPEN_SCHEDULED_DISABLED");
+
+      const readPoint = (raw: unknown) => {
+        const row = asRecord(raw);
+        const label = typeof row.label === "string" ? row.label.trim() : "";
+        const lat = typeof row.lat === "number" ? row.lat : NaN;
+        const lon = typeof row.lon === "number" ? row.lon : NaN;
+        if (!label || label.length > 240 || !Number.isFinite(lat) || !Number.isFinite(lon)
+          || lat < 18 || lat > 24.5 || lon < -85.5 || lon > -73)
+          throw new Error("OPEN_SCHEDULED_ROUTE_INVALID");
+        return { lat, lon, label };
+      };
+      const origin = readPoint(body?.origin);
+      const destination = readPoint(body?.destination);
+      if (!Array.isArray(body?.waypoints) || body.waypoints.length > 20)
+        throw new Error("OPEN_SCHEDULED_ROUTE_INVALID");
+      const stops = body.waypoints.map(readPoint);
+      const points = [origin, ...stops, destination];
+      if (origin.lat === destination.lat && origin.lon === destination.lon
+        || points.some((point, index) => index > 0
+          && point.lat === points[index-1].lat && point.lon === points[index-1].lon))
+        throw new Error("OPEN_SCHEDULED_ROUTE_INVALID");
+      const pickup = typeof body?.pickup_at === "string" ? body.pickup_at : "";
+      const pickupMs = Date.parse(pickup);
+      const passengers = Number(body?.passenger_count);
+      const category = String(body?.vehicle_code ?? "");
+      if (!Number.isFinite(pickupMs) || pickupMs <= Date.now() + 120_000
+        || pickupMs > Date.now() + 180*86400_000
+        || !Number.isInteger(passengers) || passengers < 1 || passengers > 8
+        || !["motorcycle","bicitaxi","tricycle","light_car"].includes(category))
+        throw new Error("OPEN_SCHEDULED_FIELDS_INVALID");
+      const credential = await resolveOperationalRoutingCredential(serviceClient, projectId);
+      if (!credential) throw new Error("MAPBOX_ROUTING_CREDENTIAL_MISSING");
+      const coords = points.map(point => point.lon + "," + point.lat).join(";");
+      const params = new URLSearchParams({ overview:"false", steps:"false", access_token:credential });
+      const upstream = await fetch(
+        `https://api.mapbox.com/directions/v5/mapbox/driving/${coords}?${params}`,
+        { signal: AbortSignal.timeout(10000) },
+      );
+      if (!upstream.ok) throw new Error("OPEN_SCHEDULED_ROUTE_PROVIDER_UNAVAILABLE");
+      const route = (await upstream.json())?.routes?.[0];
+      const meters = Math.round(Number(route?.distance));
+      const seconds = Math.round(Number(route?.duration));
+      if (!Number.isSafeInteger(meters) || meters < 1 || meters > 500000
+        || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > 86400)
+        throw new Error("OPEN_SCHEDULED_ROUTE_INVALID");
+      const { data: proof, error: proofError } = await serviceClient.rpc(
+        "service_record_marketplace_open_scheduled_route", {
+          p_project_id:projectId,p_actor:authData.user.id,p_pickup_at:new Date(pickupMs).toISOString(),
+          p_vehicle_code:category,p_passenger_count:passengers,p_origin:origin,p_destination:destination,
+          p_waypoints:stops,p_distance_m:meters,p_duration_seconds:seconds,
+        },
+      );
+      if (proofError || !proof?.route_proof_id) throw proofError ?? new Error("OPEN_SCHEDULED_ROUTE_PROOF_FAILED");
+      return reply({ data: proof });
+    }
 
     if (operation === "care_scheduled_route_verify_v1") {
       const reservationId = String(body?.reservation_id ?? "");

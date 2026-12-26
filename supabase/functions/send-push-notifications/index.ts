@@ -32,12 +32,15 @@ const PROJECT_ID = "dfb41cea-a812-46f2-b511-7a60bd3d78af";
 // claimed or counted until this worker is explicitly opted in.
 const SCHEDULED_ASSIGNMENT_PUSH_ENABLED =
   Deno.env.get("TUKTUK_SCHEDULED_ASSIGNMENT_PUSH_ENABLED") === "true";
+const OPEN_SCHEDULED_WEB_PUSH_ENABLED = Deno.env.get("TUKTUK_OPEN_SCHEDULED_WEB_PUSH_ENABLED") === "true";
+const OPEN_SCHEDULED_KIND = "marketplace_scheduled_open_offer";
 const SCHEDULED_ASSIGNMENT_KINDS = [
   "marketplace_scheduled_assignment_offer",
   "marketplace_scheduled_assignment_reminder",
 ];
 const ALLOWED_KINDS = [
   ...(SCHEDULED_ASSIGNMENT_PUSH_ENABLED ? SCHEDULED_ASSIGNMENT_KINDS : []),
+  ...(OPEN_SCHEDULED_WEB_PUSH_ENABLED ? [OPEN_SCHEDULED_KIND] : []),
   "daily_exchange_rate",
   "exchange_rate_update",
   "app_announcement",
@@ -284,6 +287,22 @@ export default {
           return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
         }
       }
+      if (row.kind === OPEN_SCHEDULED_KIND) {
+        if (!OPEN_SCHEDULED_WEB_PUSH_ENABLED) return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
+        const { data: current, error: currentError } = await admin.rpc(
+          "marketplace_open_scheduled_push_current", {
+            p_project_id: row.project_id, p_notification_id: row.id, p_claim_id: row.claim_id,
+          },
+        );
+        if (currentError) {
+          await releaseForRetry(admin, row, "Could not verify open scheduled offer");
+          return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
+        }
+        if (current !== true) {
+          await finishRow(admin, row, "skipped", "Open scheduled offer no longer available");
+          return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
+        }
+      }
       const gpsRecovery = row.kind === "marketplace_gps_recovery";
       if (gpsRecovery) {
         const { data: current, error: gpsError } = await admin.rpc("tuktuk_gps_reminder_current_v1", {
@@ -311,9 +330,9 @@ export default {
           return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
         }
       }
-      const targetPlatform = row.kind === "admin_system_health" ? "web" : typeof row.data?.target_platform === "string" ? row.data.target_platform : null;
+      const targetPlatform = row.kind === "admin_system_health" || row.kind === OPEN_SCHEDULED_KIND ? "web" : typeof row.data?.target_platform === "string" ? row.data.target_platform : null;
       const requestedAudience = typeof row.data?.target_audience === "string" ? row.data.target_audience : null;
-      const targetAudience = gpsRecovery ? "client" : row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
+      const targetAudience = gpsRecovery || row.kind === OPEN_SCHEDULED_KIND ? "client" : row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
         ? requestedAudience
         : row.kind === "new_subscription"
           ? "admin"
@@ -328,7 +347,8 @@ export default {
         return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
       }
       const typedDevices = ((devices ?? []) as DeviceToken[]).filter(device =>
-        !gpsRecovery || device.platform === "android" || device.platform === "web"
+        (!gpsRecovery || device.platform === "android" || device.platform === "web") &&
+        (row.kind !== OPEN_SCHEDULED_KIND || device.platform === "web")
       );
       if (!typedDevices.length) {
         const platformText = targetPlatform ? ` ${targetPlatform}` : "";

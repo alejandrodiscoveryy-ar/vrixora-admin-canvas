@@ -103,6 +103,8 @@ export function buildFcmMessage(
 ): Record<string, unknown> {
   const message: Record<string, unknown> = { token, data };
   const gpsRecovery = notificationKind === "marketplace_gps_recovery";
+  const openScheduled = notificationKind === "marketplace_scheduled_open_offer";
+  if (openScheduled && platform !== "web") throw new Error("OPEN_SCHEDULED_WEB_ONLY");
   if (platform === "web") {
     const adminAlert = ADMIN_WEB_PUSH_KINDS.has(notificationKind);
     // Never change Conductor or Cliente push envelopes. Only Admin uses a
@@ -121,6 +123,12 @@ export function buildFcmMessage(
       },
     } : gpsRecovery ? {
       headers: { Urgency: "high", TTL: "300" },
+    } : openScheduled ? {
+      // Data-only, unique tag rendered by the WebApp, and no delayed notice
+      // after the claim window expires.
+      headers: { Urgency: "high", TTL: String(Math.max(0, Math.min(3600,
+        Number.isFinite(Date.parse(data.claim_deadline ?? ""))
+          ? Math.floor((Date.parse(data.claim_deadline) - Date.now()) / 1000) : 0))) },
     } : { headers: { Urgency: "high" } };
   } else {
     message.notification = { title, body };
