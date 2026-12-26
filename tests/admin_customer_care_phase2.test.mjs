@@ -54,7 +54,7 @@ const gateway = readFileSync(
 );
 
 test('carrera real exige ruta y precio certificados', () => {
-  assert.match(care,/operation: "care_route_verify_v1"/);
+  assert.match(care,/operation: useImmediateV2 \? "care_route_verify_v2" : "care_route_verify_v1"/);
   assert.match(care,/target_verified_route_id: proofId/);
   assert.match(care,/target_expected_price: verifiedPrice/);
   assert.match(sql,/marketplace_admin_care_verified_routes/);
