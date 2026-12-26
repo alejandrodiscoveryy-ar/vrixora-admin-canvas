@@ -92,10 +92,13 @@ jobs:
           curl --fail --silent http://127.0.0.1:4180/ >/dev/null
           node tests/admin_open_scheduled_browser.mjs
       - name: Compile production flags without publishing
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
         run: |
           set -euo pipefail
-          bun run build
+          bun run build:production-safe
           for rpc in admin_marketplace_scheduled_assignments_ready admin_marketplace_open_scheduled_ready admin_prepare_marketplace_open_scheduled_offer admin_publish_marketplace_open_scheduled_offer care_open_scheduled_route_verify_v1; do
-            grep -Rq --include='*.js' "$rpc" dist/assets || { echo "Missing expected production RPC: $rpc"; exit 1; }
+            grep -Rq --include='*.js' "$rpc" .output/public || { echo "Missing expected production RPC: $rpc"; exit 1; }
           done
           echo 'Private scheduled and open scheduled build paths present; no deployment'
