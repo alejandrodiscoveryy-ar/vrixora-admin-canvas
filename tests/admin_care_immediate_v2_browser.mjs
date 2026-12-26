@@ -87,7 +87,9 @@ try {
  assert.equal(await displayedServiceReference(),firstServiceRef);
  const clientQuote=await page.getByLabel("Texto de cotización para enviar al cliente").inputValue();
  assert.match(clientQuote,/Pasajeros: 4/);
- assert.ok(clientQuote.includes(corrected.id.slice(0,8).toUpperCase()));
+ assert.ok(!clientQuote.includes(corrected.id.slice(0,8).toUpperCase()),"private legacy quote ID must not be required from v2 client");
+ assert.match(clientQuote,/respondiendo ACEPTO a este mensaje/);
+ assert.match(clientQuote,/Si recibiste varias cotizaciones, indica también la ruta y el importe/);
  assert.ok(!clientQuote.includes(firstServiceRef),"driver-facing reference must not replace customer private acceptance reference");
  assert.ok(!clientQuote.includes("Cliente corrigió"),"operator evidence stays private");
  await gate(false);
@@ -110,7 +112,22 @@ try {
  await page.getByRole("button",{name:"Nueva solicitud",exact:true}).click();
  await fillRoute(3);
  assert.equal(await page.getByRole("radio",{name:"Precio calculado por la plataforma"}).isChecked(),true);
- await attest("in_person","Cliente confirma tres pasajeros y 1975 en persona.");
+ await eventually(()=>prepare().isEnabled(),"prepare unique v2 quote");
+ await prepare().click();
+ const naturalText=await page.getByLabel("Texto de cotización para enviar al cliente").inputValue();
+ assert.match(naturalText,/respondiendo ACEPTO a este mensaje/);
+ assert.doesNotMatch(naturalText,/Referencia:/);
+ assert.equal(await page.getByLabel("Respuesta de aceptación recibida en WhatsApp").count(),0);
+ await page.getByRole("button",{name:"He enviado la cotización",exact:true}).click();
+ await page.getByText("Esperando al cliente",{exact:true}).waitFor();
+ await page.getByLabel("Vía de confirmación").selectOption("whatsapp");
+ await page.getByLabel("Evidencia real (nota privada del operador)").fill("ACEPTO");
+ const confirmNatural=page.getByRole("button",{name:"Registrar confirmación del cliente",exact:true});
+ assert.equal(await confirmNatural.isDisabled(),true);
+ await page.locator("#care-confirmed-facts").check();
+ await confirmNatural.click();
+ await eventually(()=>publish().isEnabled(),"unique natural acceptance");
+ assert.ok((await status()).quotes.some(q=>q.status==="accepted"&&q.confirmation_evidence==="ACEPTO"&&q.confirmation_channel==="whatsapp"&&q.sent_at&&q.acceptance_excerpt===null));
  const secondServiceRef=await displayedServiceReference();assert.notEqual(secondServiceRef,firstServiceRef);
  await publish().click();
  await page.getByText("Carrera publicada correctamente",{exact:true}).waitFor();
@@ -145,5 +162,5 @@ try {
  assert.equal(db.requests.filter(r=>r.passenger_count===1).length,2);
  assert.deepEqual(external,[]);
  console.log("UI official fare + actual evidence; policy off retains fresh legacy, no v2 downgrade, support legacy allowed; no external requests");
- console.log("Real v2 correction 3→4 preserves public TUK reference, private quote ID and evidence isolated; published job matches; independent request differs");
+ console.log("Real v2 correction 3→4 preserves public TUK reference, private quote ID not in customer message, actual evidence isolated; published job matches; independent request differs");
 } finally {await browser.close();}
