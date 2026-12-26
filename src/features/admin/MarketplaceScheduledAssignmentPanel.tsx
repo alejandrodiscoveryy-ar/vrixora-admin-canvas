@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { MarketplaceDispatchReference } from "@/features/admin/MarketplaceDispatchReference";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -114,6 +115,7 @@ export default function MarketplaceScheduledAssignmentPanel({
   notes,
   onNextSegment,
   onOpenJob,
+  focusAssignmentId,
 }: {
   active: boolean;
   projectId: string;
@@ -125,6 +127,7 @@ export default function MarketplaceScheduledAssignmentPanel({
   notes: string;
   onNextSegment: () => void;
   onOpenJob: (jobId: string) => void;
+  focusAssignmentId?: string;
 }) {
   const queryClient = useQueryClient();
   const [pickup, setPickup] = useState("");
@@ -139,6 +142,7 @@ export default function MarketplaceScheduledAssignmentPanel({
   const [confirmationChannel, setConfirmationChannel] = useState("phone");
   const [saved, setSaved] = useState<{ fingerprint: string; id: string } | null>(null);
   const request = useRef(new Map<string, string>());
+  const focusedAssignment = useRef<string | null>(null);
   const listKey = ["care-scheduled-assignments", projectId] as const;
   const drivers = useQuery({
     queryKey: ["care-scheduled-drivers", projectId, vehicleCode],
@@ -162,6 +166,12 @@ export default function MarketplaceScheduledAssignmentPanel({
     refetchInterval: active ? 30_000 : false,
     refetchIntervalInBackground: false,
   });
+  useEffect(() => {
+    if (!active || !focusAssignmentId) { focusedAssignment.current = null; return; }
+    if (focusedAssignment.current === focusAssignmentId || !reservations.data?.some((item) => item.id === focusAssignmentId)) return;
+    focusedAssignment.current = focusAssignmentId;
+    document.getElementById("dispatch-assignment-"+focusAssignmentId)?.scrollIntoView({block:"center"});
+  }, [active, focusAssignmentId, reservations.data]);
   const reassignVehicle = reassignItem?.vehicle_code ?? null;
   const reassignmentDrivers = useQuery({
     queryKey: ["care-scheduled-drivers", projectId, reassignVehicle],
@@ -572,8 +582,8 @@ export default function MarketplaceScheduledAssignmentPanel({
         ) : null}
         {!!reservations.data?.length && (
           <ul className="divide-y divide-border/60">
-            {reservations.data.map((item) => (
-              <li key={item.id} className="space-y-1 py-2.5 text-sm">
+            {reservations.data.map((item,index) => (
+              <li key={item.id} id={"dispatch-assignment-"+item.id} className={"space-y-1 py-2.5 text-sm "+(focusAssignmentId===item.id?"rounded-lg ring-2 ring-cyan-400/40":"")}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong className="min-w-0 break-words">
                     {cubaPickup(item.pickup_at)} · {cup(item.price_cup)}
@@ -587,6 +597,7 @@ export default function MarketplaceScheduledAssignmentPanel({
                 <p className="break-words">
                   {item.origin_text} → {item.destination_text}
                 </p>
+                {(index<12 || item.id===focusAssignmentId || item.id===saved?.id) ? <MarketplaceDispatchReference projectId={projectId} kind="assignment" id={item.id} /> : null}
                 <p className="break-words text-xs text-muted-foreground">
                   {item.customer_display_name} · {item.driver_display_name}
                 </p>
