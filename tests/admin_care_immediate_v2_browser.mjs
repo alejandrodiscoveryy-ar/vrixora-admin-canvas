@@ -106,6 +106,7 @@ try {
  await fillRoute();
  assert.equal(await count().count(),0);
  await eventually(()=>publish().isEnabled(),"legacy support automatic publish");
+ assert.equal(await page.getByText(/No está disponible la verificación de solicitudes inmediatas/).count(),0,"enabled legacy support must not receive outage warning");
  await publish().click();
  await page.getByText("Carrera publicada correctamente",{exact:true}).waitFor();
  // Explicitly dormant policy for an owner also keeps fresh legacy operation.
@@ -115,6 +116,7 @@ try {
  await fillRoute();
  assert.equal(await count().count(),0);
  await eventually(()=>publish().isEnabled(),"legacy owner automatic publish with policy dormant");
+ assert.equal(await page.getByText(/No está disponible la verificación de solicitudes inmediatas/).count(),0,"explicit dormant policy must not show false outage warning");
  await publish().click();
  await page.getByText("Carrera publicada correctamente",{exact:true}).waitFor();
  db=await status();
