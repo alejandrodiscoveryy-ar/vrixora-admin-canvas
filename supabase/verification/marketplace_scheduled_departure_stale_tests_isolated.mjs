@@ -63,7 +63,7 @@ try {
   await q(`insert into public.jobs values
       ($1,$2,$3,'accepted',$4,'v',false,null),
       ($5,$2,null,'en_route',$4,'v',true,clock_timestamp()),
-      ($6,$2,null,'accepted',$4,'v',false,null)`, [target,project,request,driver,deletedTrial,broad]);
+      ($6,$2,null,'settled',$4,'v',false,null)`, [target,project,request,driver,deletedTrial,broad]);
 
   await assert.rejects(depart(), /SCHEDULED_DEPARTURE_DRIVER_OCCUPIED/, 'reproduce false blocker from soft-deleted test');
   await disable();
@@ -77,7 +77,7 @@ try {
     status:'en_route',is_test:true,deleted:true,
   }, 'does not touch old test record');
   await reset();
-  for (const status of ['en_route','pickup','in_progress','completed','incident']) {
+  for (const status of ['accepted','en_route','pickup','in_progress','completed','incident']) {
     await conflicts(status,false,false,'other-vehicle');
     await assert.rejects(depart(), /SCHEDULED_DEPARTURE_DRIVER_OCCUPIED/, 'real active work or unresolved incident blocks ' + status);
   }
@@ -85,6 +85,11 @@ try {
   await assert.rejects(depart(), /SCHEDULED_DEPARTURE_DRIVER_OCCUPIED/, 'a wrongly soft-deleted REAL row still blocks');
   await conflicts('en_route', true, false);
   await assert.rejects(depart(), /SCHEDULED_DEPARTURE_DRIVER_OCCUPIED/, 'live test is not silently ignored');
+  await conflicts('accepted', false, false);
+  await q("insert into app_private.marketplace_scheduled_commercial_links values($1,$2,$3,'v')", [project,separateJob,driver]);
+  assert.equal((await depart()).rows[0].status,'en_route','unstarted other private reservation does not claim availability');
+  await reset();
+  await q('delete from app_private.marketplace_scheduled_commercial_links where job_id=$1',[separateJob]);
   await conflicts('settled', false, false);
 
   await q("update public.service_requests set scheduled_for=clock_timestamp()+interval '1 hour'");
@@ -107,6 +112,7 @@ try {
   await q("update public.driver_vehicle_assignments set is_available=true");
   assert.equal((await depart()).rows[0].status,'en_route','normal working driver still proceeds when available');
   assert.deepEqual(await vehicle(), {is_available:false,accepting_jobs:true}, 'normal claim still marks busy');
+  await q("update public.jobs set status='accepted' where id=$1",[broad]);
   assert.equal((await depart(broad)).rows[0].status,'en_route','no touch to the ordinary trigger path without the private link');
   console.log('private scheduled departure: deleted test, resting, ownership, due time, conflicts, privacy boundary and unchanged radar verified');
 } finally {
