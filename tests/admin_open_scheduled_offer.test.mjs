@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {buildFcmMessage} from "../supabase/functions/send-push-notifications/core.ts";
+const sql=readFileSync("supabase/migrations/20261226150000_marketplace_open_scheduled_offers.sql","utf8");
+const ui=readFileSync("src/features/admin/MarketplaceCustomerCareWorkspace.tsx","utf8");
+const panel=readFileSync("src/features/admin/MarketplaceOpenScheduledOffersPanel.tsx","utf8");
+const gateway=readFileSync("supabase/functions/marketplace-map-admin-gateway/index.ts","utf8");
+const worker=readFileSync("supabase/functions/send-push-notifications/index.ts","utf8");
+test("open scheduling is a separate disabled-by-default gate; loss never exposes immediate publication",()=>{
+ assert.match(sql,/enabled boolean not null default false/);
+ assert.doesNotMatch(sql,/insert into app_private\.marketplace_open_scheduled_policy/);
+ assert.match(ui,/VITE_ENABLE_OPEN_SCHEDULED_OFFERS === "true"/);
+ assert.match(ui,/admin_marketplace_open_scheduled_ready/);
+ assert.match(ui,/const scheduledMode = privateScheduledMode \|\| openScheduledModeSelected/);
+ assert.match(ui,/No se enviará una carrera inmediata/);
+ assert.match(panel,/Programar y ofrecer/);
+ assert.doesNotMatch(panel,/admin_publish_marketplace_care_job|admin_publish_marketplace_whatsapp_accepted_job/);
+});
+test("route proof includes time, passenger count and ordered geocoded stops",()=>{
+ assert.match(gateway,/care_open_scheduled_route_verify_v1/);
+ assert.match(gateway,/admin_marketplace_open_scheduled_ready/);
+ assert.match(gateway,/points\.map\(point => point\.lon \+ "," \+ point\.lat\)/);
+ assert.match(gateway,/p_waypoints:stops/);
+ assert.match(gateway,/p_passenger_count:passengers/);
+ assert.match(sql,/app_private\.calculate_marketplace_customer_quote_smart_v1\(p_project_id,'passenger',p_vehicle_code,p_passenger_count,p_pickup_at/);
+ assert.match(sql,/o\.passenger_count,o\.vehicle_code,o\.notes,app_private\.open_scheduled_route_details/);
+ assert.match(sql,/'route_waypoints',p_waypoints/);
+ assert.match(panel,/stops\.every\(s=>s\.point!==null\)/);
+ assert.match(panel,/Precio manual autorizado/);
+ assert.match(panel,/p_accepted_price:row.price_cup,p_accepted_pickup:row.pickup_at/);
+});
+test("claim creates one private reservation, runs unchanged canonical acceptance, and does not debit or lock available",()=>{
+ assert.match(sql,/for update;/i);
+ assert.match(sql,/scheduled-assignment:driver:/);
+ assert.match(sql,/scheduled-assignment:customer:/);
+ assert.match(sql,/p\.status='open'|o\.status<>'open'/);
+ assert.match(sql,/accept_marketplace_job_core_v_schedule\(jid,p_vehicle_id,p_idempotency_key,a_id\)/);
+ assert.match(sql,/capture_marketplace_scheduled_wallet_snapshot\(jid\)/);
+ assert.doesNotMatch(sql,/update public\.driver_vehicle_assignments set is_available=false/i);
+ assert.doesNotMatch(sql,/insert into public\.wallet_transactions/i);
+ assert.doesNotMatch(sql,/create or replace function public\.accept_job/i);
+ assert.match(sql,/guard_private_against_open_booking/);
+ assert.match(sql,/SCHEDULED_USE_LINKED_JOB_CANCELLATION/);
+});
+test("driver offer projection publishes no exact route or client identity",()=>{
+ const projection=sql.slice(sql.indexOf("create function public.driver_list_marketplace_open_scheduled_offers()"),sql.indexOf("-- Only already-accepted"));
+ assert.match(projection,/'origin_area',o.origin_area,'destination_area',o.destination_area/);
+ assert.match(projection,/open_scheduled_actor_eligible/);
+ assert.doesNotMatch(projection,/customer_id|whatsapp_phone|origin_text|destination_text|p\.origin->|p\.destination->/);
+ assert.match(sql,/driver_list_my_open_scheduled_reservations\(\)/);
+});
+test("new offer push is data-only, web-only, bounded TTL and worker revalidates eligibility",()=>{
+ assert.match(worker,/TUKTUK_OPEN_SCHEDULED_WEB_PUSH_ENABLED/);
+ assert.match(worker,/marketplace_open_scheduled_push_current/);
+ assert.match(worker,/row\.kind !== OPEN_SCHEDULED_KIND \|\| device\.platform === "web"/);
+ assert.match(sql,/target_platform','web'/);
+ assert.match(sql,/on conflict\(project_id,user_id,kind,dedupe_key\) do nothing/);
+ const kind="marketplace_scheduled_open_offer",data={kind,open_scheduled_offer_id:"synthetic",claim_deadline:new Date(Date.now()+120000).toISOString()};
+ const message=buildFcmMessage("web","test-token","Título","Texto",data,kind);
+ assert.equal(message.notification,undefined);
+ assert.equal(message.webpush.notification,undefined);
+ assert.ok(Number(message.webpush.headers.TTL)<=120&&Number(message.webpush.headers.TTL)>0);
+ assert.throws(()=>buildFcmMessage("android","test-token","Título","Texto",data,kind),/OPEN_SCHEDULED_WEB_ONLY/);
+});

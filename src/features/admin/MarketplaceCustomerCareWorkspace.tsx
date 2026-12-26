@@ -16,6 +16,7 @@ import AdminWhatsAppOpenChooser from "@/features/admin/AdminWhatsAppOpenChooser"
 import { driverWhatsAppLinks } from "@/lib/driver-whatsapp";
 import { getMarketplaceOperationalMap } from "@/lib/marketplace-map";
 import MarketplaceScheduledAssignmentPanel from "@/features/admin/MarketplaceScheduledAssignmentPanel";
+import MarketplaceOpenScheduledOffersPanel from "@/features/admin/MarketplaceOpenScheduledOffersPanel";
 import MarketplaceLiteContactCard from "@/features/admin/MarketplaceLiteContactCard";
 import MarketplaceTestRouteMap, { type TestPoint } from "@/features/admin/MarketplaceTestRouteMap";
 import { interpretManualWhatsAppMessage } from "@/lib/marketplace-whatsapp-manual.mjs";
@@ -156,6 +157,7 @@ export default function MarketplaceCustomerCareWorkspace({
   const [published, setPublished] = useState<Published | null>(null);
   const [requestKey, setRequestKey] = useState<string>(() => crypto.randomUUID());
   const [scheduledModeSelected, setScheduledModeSelected] = useState(false);
+  const [openScheduledModeSelected, setOpenScheduledModeSelected] = useState(false);
   const mayConfigureScheduling = import.meta.env.VITE_ENABLE_SCHEDULED_ASSIGNMENTS === "true"
     && canManageMarketplace && canViewCustomers && !authLoading && !!schedulingActorId;
   const schedulingReadiness = useQuery({
@@ -173,9 +175,25 @@ export default function MarketplaceCustomerCareWorkspace({
     refetchOnWindowFocus: false,
   });
   const maySchedule = mayConfigureScheduling && schedulingReadiness.data === true && !schedulingReadiness.isError;
-  const scheduledMode = maySchedule && scheduledModeSelected;
+  const privateScheduledMode = maySchedule && scheduledModeSelected;
+  const mayConfigureOpenScheduling = import.meta.env.VITE_ENABLE_OPEN_SCHEDULED_OFFERS === "true"
+    && canManageMarketplace && canViewCustomers && !authLoading && !!schedulingActorId;
+  const openSchedulingReadiness = useQuery({
+    queryKey: ["care-open-scheduled-ready", projectId, schedulingActorId],
+    queryFn: () => readScheduledAssignmentReadiness({
+      actorId:schedulingActorId,
+      getSession:()=>getSupabaseClient().auth.getSession(),
+      checkReady:()=>rpc<boolean>("admin_marketplace_open_scheduled_ready",{p_project_id:projectId}),
+    }),
+    enabled:mayConfigureOpenScheduling,retry:false,staleTime:0,gcTime:0,refetchOnWindowFocus:false,
+  });
+  const mayOpenScheduling = mayConfigureOpenScheduling && openSchedulingReadiness.data===true && !openSchedulingReadiness.isError;
+  const openScheduledMode = mayOpenScheduling && openScheduledModeSelected;
+  // If open-readiness is lost, preserve future mode (never fallback to live)
+  // until the operator explicitly returns to the ordinary request.
+  const scheduledMode = privateScheduledMode || openScheduledModeSelected;
   useEffect(() => {
-    setScheduledModeSelected(false);
+    setScheduledModeSelected(false); setOpenScheduledModeSelected(false);
   }, [projectId, schedulingActorId]);
   const [careTab, setCareTab] = useState<"requests" | "lite-settings">("requests");
   const [whatsappMode, setWhatsappMode] = useState(false);
@@ -712,13 +730,23 @@ export default function MarketplaceCustomerCareWorkspace({
           {careTab === "requests" ? (
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
               {maySchedule ? (
-                <Button type="button" size="sm" variant={scheduledMode ? "default" : "outline"}
-                  aria-pressed={scheduledMode} onClick={() => {
-                    if (scheduledMode) setScheduledModeSelected(false);
-                    else setScheduledModeSelected(true);
+                <Button type="button" size="sm" variant={privateScheduledMode ? "default" : "outline"}
+                  aria-pressed={privateScheduledMode} onClick={() => {
+                    setOpenScheduledModeSelected(false);
+                    setScheduledModeSelected(!privateScheduledMode);
                   }} className="min-h-11 gap-2 sm:min-h-8">
                   <CalendarClock aria-hidden="true" className="size-4" />
-                  {scheduledMode ? "Volver a solicitud habitual" : "Programar y asignar"}
+                  {privateScheduledMode ? "Volver a solicitud habitual" : "Programar y asignar"}
+                </Button>
+              ) : null}
+              {mayOpenScheduling || openScheduledModeSelected ? (
+                <Button type="button" size="sm" variant={openScheduledModeSelected ? "default" : "outline"}
+                  aria-pressed={openScheduledModeSelected} onClick={() => {
+                    setScheduledModeSelected(false);
+                    setOpenScheduledModeSelected(!openScheduledModeSelected);
+                  }} className="min-h-11 gap-2 sm:min-h-8">
+                  <CalendarClock aria-hidden="true" className="size-4"/>
+                  {openScheduledModeSelected ? "Volver a solicitud habitual" : "Programar y ofrecer"}
                 </Button>
               ) : null}
               {!scheduledMode ? <Button size="sm" variant="outline" onClick={reset} className="min-h-11 gap-2 sm:min-h-8"><Plus className="h-4 w-4" /> Nueva solicitud</Button> : null}
@@ -917,13 +945,22 @@ export default function MarketplaceCustomerCareWorkspace({
           </section>
           {maySchedule ? (
             <MarketplaceScheduledAssignmentPanel
-              active={scheduledMode && careTab === "requests"}
+              active={privateScheduledMode && careTab === "requests"}
               projectId={projectId} customer={customer}
               origin={originPoint ? { ...originPoint, text: origin } : null}
               destination={destinationPoint ? { ...destinationPoint, text: destination } : null}
               vehicleCode={vehicle} vehicleLabel={VEHICLES.find((item) => item.value === vehicle)?.label ?? vehicle}
               notes={notes} onNextSegment={prepareNextSegment} onOpenJob={onOpenJob} />
           ) : null}
+          {mayOpenScheduling ? <MarketplaceOpenScheduledOffersPanel
+            key={projectId+":"+schedulingActorId}
+            active={openScheduledMode && careTab==="requests"}
+            projectId={projectId} customer={customer}
+            origin={originPoint ? {...originPoint,text:origin} : null}
+            destination={destinationPoint ? {...destinationPoint,text:destination} : null}
+            vehicleCode={vehicle} notes={notes}
+            onNextSegment={prepareNextSegment} onOpenJob={onOpenJob}/> : null}
+          {openScheduledModeSelected && !mayOpenScheduling ? <p role="alert" className="text-xs text-amber-200">No hay acceso a ofertas futuras. No se enviará una carrera inmediata; vuelve a solicitud habitual explícitamente.</p> : null}
           {!scheduledMode ? <section className="relative isolate overflow-hidden rounded-[22px] border border-emerald-400/25 bg-gradient-to-br from-emerald-500/[0.09] via-background to-background p-4 shadow-[0_18px_46px_-33px_rgba(16,185,129,0.42)] ring-1 ring-inset ring-white/[0.025] sm:p-3 admin-graphite-panel">
             <ShieldCheck aria-hidden="true" className="pointer-events-none absolute -right-2 top-3 h-24 w-24 text-emerald-300/[0.05] sm:h-32 sm:w-32" />
             <div className="relative z-10 mb-3 flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-emerald-300" /><h3 className="text-lg font-semibold tracking-tight text-foreground">Cotización del recorrido</h3></div>
@@ -935,7 +972,7 @@ export default function MarketplaceCustomerCareWorkspace({
             {quoteLoading ? <p className="mt-2 flex items-center gap-1 text-xs text-cyan-200"><Clock3 className="h-3.5 w-3.5" /> Calculando recorrido…</p> : null}
             {quoteError ? <p role="alert" className="mt-2 text-xs text-amber-200">{quoteError}</p> : null}
             <div className="relative z-10 mt-3 flex min-w-0 flex-wrap items-center gap-2 break-words text-sm text-muted-foreground"><Phone className="h-3.5 w-3.5" /> {customerName.trim() || "Sin identificar"} · {normalizedPhone || "Sin teléfono"}</div>
-            <p className="relative z-10 mt-2 text-xs leading-relaxed text-muted-foreground">El servidor vuelve a verificar la ruta y la tarifa de plataforma antes de publicar. Esta modalidad publica una carrera inmediata; para una recogida futura utiliza «Programar y asignar» cuando esté disponible.</p>
+            <p className="relative z-10 mt-2 text-xs leading-relaxed text-muted-foreground">El servidor vuelve a verificar la ruta y la tarifa de plataforma antes de publicar. Esta modalidad publica una carrera inmediata; para una recogida futura utiliza «Programar y asignar» o «Programar y ofrecer» cuando estén disponibles.</p>
             {maySetManualPrice ? (
               <fieldset className="relative z-10 mt-3 space-y-2 rounded-xl border border-emerald-400/25 bg-background/65 p-3">
                 <legend className="px-1 text-xs font-semibold text-foreground">Importe de esta carrera</legend>
