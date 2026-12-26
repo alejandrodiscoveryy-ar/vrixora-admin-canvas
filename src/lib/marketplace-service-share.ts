@@ -1,4 +1,5 @@
 export type ServiceSharePayload = {
+  reference?: string | null;
   serviceCode: string; origin: string; destination: string;
   vehicleCategory?: string | null; price?: number | null; currency?: string | null;
   scheduledFor?: string | null; distanceKm?: number | null; paymentMethod?: string | null;
@@ -7,6 +8,17 @@ export type ServiceSharePayload = {
   bodyType?: string | null; loadHelp?: boolean | null; unloadHelp?: boolean | null;
   urgent?: boolean | null; stopCount?: number | null; comment?: string | null;
 };
+
+const REFERENCE = /^TUK-[2-9A-HJ-NP-Z]{5}$/;
+export const isDispatchReference = (value: unknown): value is string =>
+  typeof value === "string" && REFERENCE.test(value);
+
+/** Accept exactly the displayed code or driver's reply; never search partial matches. */
+export function normalizeDispatchReference(value: string): string | null {
+  const normalized = value.trim().toUpperCase().replace(/^YO\s+/, "");
+  const candidate = normalized.startsWith("TUK-") ? normalized : "TUK-" + normalized;
+  return isDispatchReference(candidate) ? candidate : null;
+}
 
 const vehicleLabels: Record<string, string> = {
   motorcycle: "Moto", bicitaxi: "Bicitaxi", tricycle: "Triciclo",
@@ -66,6 +78,7 @@ export function buildServiceShareMessage(data: ServiceSharePayload, comment = da
     const safeComment = cleanServiceShareComment(comment);
     if (safeComment) lines.push("", "📝 *Comentario del cliente:*", safeComment);
   }
+  if (isDispatchReference(data.reference)) lines.push("", "🔖 Referencia: *" + data.reference + "*", "Si te interesa, responde por privado: *YO " + data.reference + "*");
   lines.push("", "📲 Entra en TukTuk Conductor y acepta el servicio.", "", "https://www.vrixora.com/tuktuk/app/");
   return lines.join("\n");
 }
