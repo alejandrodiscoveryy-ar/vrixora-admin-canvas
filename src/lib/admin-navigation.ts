@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  BookOpen,
   BadgeCheck,
   BarChart3,
   BriefcaseBusiness,
@@ -96,6 +97,7 @@ export const MARKETPLACE_WORKSPACE_VIEWS = [
 
 export const ADMIN_PROJECT_TABS = [
   { slug: "salud", label: "Salud del sistema", icon: Activity, permission: "settings.manage" },
+  { slug: "manual-procedimientos", label: "Manual de procedimientos", icon: BookOpen, permission: "settings.manage" },
   {
     slug: "trabajos",
     label: "Trabajos",
@@ -162,6 +164,7 @@ export function adminNavTone(section: string): AdminNavTone {
     case "comunicados":
     case "integraciones": return "administracion";
     case "auditoria": return "auditoria";
+    case "manual-procedimientos": return "auditoria";
     case "pagos":
     case "billeteras":
     case "recargas": return "finanzas";

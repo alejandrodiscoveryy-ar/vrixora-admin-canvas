@@ -37,6 +37,7 @@ import { ADMIN_PROJECT_TABS, MARKETPLACE_WORKSPACE_VIEWS, PRICING_WORKSPACE_VIEW
 import { SupabaseAuthProvider, useSupabaseAuth } from "@/lib/supabase-auth";
 import { useProject, useProjectPermissions, useUserProjects } from "@/hooks/useProjects";
 import type { ProjectPermission } from "@/lib/services";
+import { useTuktukManualAccess } from "@/features/admin/tuktuk-manual-access";
 import { projectIconVariantUrl } from "@/lib/project-icon-variants";
 
 const PRICING_VIEWS = PRICING_WORKSPACE_VIEWS;
@@ -252,8 +253,11 @@ function ProjectNavItem({
 
   const { data: permissions = [] } = useProjectPermissions(project.id);
 
+  const manualAllowed = useTuktukManualAccess(project.id, project.slug === "tuktuk-control" && permissions.includes("settings.manage"));
+
   const visibleTabs = ADMIN_PROJECT_TABS.reduce<AdminProjectNavItem[]>(
     (items, item) => {
+      if (item.slug === "manual-procedimientos" && !manualAllowed) return items;
       if (item.slug === "salud" && project.slug !== "tuktuk-control") return items;
       if (item.slug === "" && project.slug === "tuktuk-control" && permissions.includes("settings.manage")) {
         if (permissions.includes("project.view")) items.push({ ...item, slug: "panel-general" });
