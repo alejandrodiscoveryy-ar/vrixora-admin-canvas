@@ -70,6 +70,8 @@ declare j uuid;
 begin
  insert into public.jobs(project_id,status,final_price,recommended_price)
  values(pid,'published',expected,expected) returning id into j;
+ insert into public.marketplace_admin_care_jobs(project_id,customer_id,job_id,actor_user_id,idempotency_key,payload_hash)
+ values(pid,cid,j,auth.uid(),request_key,'fixture');
  return jsonb_build_object('job_id',j,'status','published','final_price',expected);
 end$$;
 \ir ../migrations/20261109233324_marketplace_care_whatsapp_manual_quote.sql
@@ -128,6 +130,13 @@ begin
   perform public.admin_publish_marketplace_care_manual_job(pid,qid,proof_id);
   raise exception 'unaccepted quote published';
  exception when insufficient_privilege then null; end;
+ -- Bypass attempt through the existing direct automatic entry point.
+ begin
+  perform public.admin_publish_marketplace_care_job(pid,cid,quote_key,'passenger','tricycle','Origen','Destino',
+    '{"lat":23.1,"lon":-82.4}','{"lat":23.11,"lon":-82.42}',3.8,660,1975,null,null,'phone',proof_id);
+  raise exception 'direct automatic publication crossed manual key';
+ exception when insufficient_privilege then null; end;
+ if (select count(*) from public.jobs)<>0 then raise exception 'blocked automatic job not rolled back'; end if;
  perform public.admin_mark_marketplace_whatsapp_quote_sent(pid,qid);
  perform public.admin_confirm_marketplace_whatsapp_quote(pid,qid,'ACEPTO 2500 y referencia');
  begin
