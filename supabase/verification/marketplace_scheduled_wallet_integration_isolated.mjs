@@ -81,10 +81,10 @@ try {
      create unique index fixture_driver_customer_rating_key
        on public.marketplace_driver_customer_ratings(project_id,driver_user_id,idempotency_key);
      create function app_private.marketplace_scheduled_pilot_driver_live(uuid,uuid)
-     returns boolean language sql stable as $
+     returns boolean language sql stable as $$
        select exists(select 1 from public.driver_profiles
         where project_id=$1 and user_id=$2 and status='active' and suspended_at is null)
-     $;`);
+     $$;`);
    await db.exec(read('supabase/migrations/20261226151200_marketplace_private_scheduled_manual_finish.sql'));
    await db.exec(read('supabase/verification/marketplace_scheduled_manual_finish_isolated.sql'));
    console.log('private manual finish passed in disposable PostgreSQL');
