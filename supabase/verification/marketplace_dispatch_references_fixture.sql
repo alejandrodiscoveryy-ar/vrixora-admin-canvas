@@ -212,4 +212,30 @@ insert into app_private.marketplace_open_scheduled_route_proofs values
 insert into app_private.marketplace_open_scheduled_offers(id,project_id,status,route_proof_id,pickup_at,claim_deadline,confirmed_at,origin_area,destination_area,vehicle_code,price_cup,passenger_count,notes) values
  ('70000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','open','60000000-0000-0000-0000-000000000002',
  now()+interval '3 hours',now()+interval '2 hours',now(),'Playa','Centro Habana','light_car',3000,4,'PRIVATE NOT TO SHARE');
+-- A closed/expired or disabled future offer cannot generate a group payload.
+begin;
+update app_private.marketplace_open_scheduled_offers
+ set claim_deadline=now()-interval '1 second' where id='70000000-0000-0000-0000-000000000002';
+do $begin
+ begin perform public.admin_get_marketplace_open_offer_whatsapp_payload('10000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000002');
+ raise exception 'EXPIRED_SHARE_ALLOWED';exception when invalid_parameter_value then null;end;
+end $;
+rollback;
+begin;
+update app_private.marketplace_dispatch_reference_policy set enabled=false
+ where project_id='10000000-0000-0000-0000-000000000001';
+select pg_temp.assert_true(not public.admin_marketplace_dispatch_references_ready('10000000-0000-0000-0000-000000000001')
+ and public.admin_get_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001','quote','30000000-0000-0000-0000-000000000001') is null
+ and public.admin_lookup_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001',(select ref from fixture_refs where label='historic')) is null,'emergency gate stops reads but preserves registry');
+do $begin
+ begin perform public.admin_get_marketplace_open_offer_whatsapp_payload('10000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000002');
+ raise exception 'DISABLED_SHARE_ALLOWED';exception when invalid_parameter_value then null;end;
+end $;
+rollback;
+select pg_temp.assert_true(public.admin_get_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001','quote','30000000-0000-0000-0000-000000000001')=(select ref from fixture_refs where label='historic'),'re-enable keeps code');
+begin;
+update public.marketplace_admin_whatsapp_quotes set superseded_by_quote_id='30000000-0000-0000-0000-000000000003'
+ where id='30000000-0000-0000-0000-000000000004';
+select pg_temp.assert_true(public.admin_get_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001','quote','30000000-0000-0000-0000-000000000004') is null,'correction cycle fails closed');
+rollback;
 select 'dispatch references SQL fixture passed' as result;
