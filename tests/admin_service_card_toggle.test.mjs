@@ -19,7 +19,7 @@ test('boton Plegar ficha cierra detalles sin cancelar servicio', () => {
   assert.match(panel, /aria-label="Plegar ficha del servicio"/);
   assert.match(panel, /onClick=\{\(\) => setCustomerDetailsJobId\(null\)\}/);
   assert.match(panel, /Plegar ficha/);
-  assert.match(panel, /selectedJob && customerDetailsJobId === selectedJob\.jobId/);
+  assert.match(panel, /selectedJob && selectedJob\.jobId === job\.jobId && customerDetailsJobId === job\.jobId/);
 });
 
 test('preserva mapa, ficha, seleccion, rutas y agenda', () => {
