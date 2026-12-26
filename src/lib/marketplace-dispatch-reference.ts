@@ -1,3 +1,5 @@
+import { isDispatchReference, normalizeDispatchReference } from "@/lib/marketplace-service-share";
+export { isDispatchReference, normalizeDispatchReference } from "@/lib/marketplace-service-share";
 import { getSupabaseClient } from "@/lib/supabase";
 import { readScheduledAssignmentReadiness } from "@/lib/marketplace-scheduled-readiness.mjs";
 
@@ -11,17 +13,7 @@ export type DispatchReferenceMatch = {
 
 export const dispatchReferencesBuildEnabled =
   import.meta.env.VITE_ENABLE_MARKETPLACE_DISPATCH_REFERENCES === "true";
-const REFERENCE = /^TUK-[2-9A-HJ-NP-Z]{5}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const isDispatchReference = (value: unknown): value is string =>
-  typeof value === "string" && REFERENCE.test(value);
-
-/** Accept exactly the displayed code or the driver's reply; never query partial matches. */
-export function normalizeDispatchReference(value: string): string | null {
-  const normalized = value.trim().toUpperCase().replace(/^YO\s+/, "");
-  const candidate = normalized.startsWith("TUK-") ? normalized : "TUK-" + normalized;
-  return isDispatchReference(candidate) ? candidate : null;
-}
 
 export async function readDispatchReferenceReadiness(projectId: string, actorId?: string | null): Promise<boolean> {
   if (!dispatchReferencesBuildEnabled) return false;
