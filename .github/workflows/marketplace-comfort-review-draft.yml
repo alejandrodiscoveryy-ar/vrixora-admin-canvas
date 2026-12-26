@@ -4,8 +4,18 @@ on:
     paths:
       - 'supabase/migrations/*marketplace_comfort*'
       - 'supabase/verification/marketplace_comfort*'
+      - 'supabase/verification/drafts/comfort-runtime/**'
       - '.github/workflows/marketplace-comfort-review-draft.yml'
       - 'tests/marketplace_comfort_admin.test.mjs'
+      - 'tests/admin_care_comfort*.mjs'
+      - 'tests/care-comfort-browser.vite.mjs'
+      - 'tests/fixtures/care-comfort-browser/**'
+      - 'src/lib/marketplace-care-comfort.*'
+      - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
+      - 'supabase/functions/marketplace-map-gateway/index.ts'
+      - 'supabase/functions/marketplace-customer-gateway/index.ts'
+      - 'supabase/functions/send-push-notifications/**'
+      - 'tests/security/comfort_gateway_runtime.test.mjs'
       - 'src/lib/marketplace-comfort.ts'
       - 'src/features/admin/*Comfort*.tsx'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
@@ -54,6 +64,10 @@ jobs:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
         run: bun run build:production-safe
+      - name: Verify Admin Care contracts and execute synthetic gateway proof
+        run: node --test tests/admin_care_comfort.test.mjs tests/admin_care_comfort_gateway.test.mjs tests/admin_whatsapp_manual_parser.test.mjs tests/admin_care_immediate_v2.test.mjs tests/admin_customer_care_phase2.test.mjs tests/admin_whatsapp_care_workflow.test.mjs
+      - name: Verify public gateway capability and existing security boundaries
+        run: node --experimental-vm-modules --test tests/security/public_gateway_ip_boundary.test.mjs tests/security/comfort_gateway_runtime.test.mjs
       - name: Install pinned Playwright in temporary directory
         run: npm install --prefix "$RUNNER_TEMP/comfort-browser" playwright@1.55.0 --no-audit --no-fund
       - name: Verify synthetic Admin visual-review and tariff flows
@@ -74,3 +88,47 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4186 >/dev/null
           node tests/comfort-admin-browser.test.mjs
+      - name: Verify actual Admin Asistencia entry with isolated backend fixture
+        run: |
+          set -euo pipefail
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/comfort-browser/node_modules/playwright"
+          export CHROMIUM_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROMIUM_PATH" ]; then
+            unset CHROMIUM_PATH
+            "$RUNNER_TEMP/comfort-browser/node_modules/.bin/playwright" install --with-deps chromium
+          fi
+          bunx vite --config tests/care-comfort-browser.vite.mjs > "$RUNNER_TEMP/care-comfort-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true; cat "$RUNNER_TEMP/care-comfort-vite.log"' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4187 >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4187 >/dev/null
+          node tests/admin_care_comfort_browser.mjs
+
+  runtime-draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: comfort_runtime_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.20.0'
+      - name: Execute isolated foundational PostgreSQL runtime checks
+        run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work postgres:17 psql -h 127.0.0.1 -U postgres -d comfort_runtime_fixture -v ON_ERROR_STOP=1 -f supabase/verification/drafts/comfort-runtime/foundation-fixture.sql
+      - name: Install pinned isolated PGlite
+        run: npm install --prefix "$RUNNER_TEMP/comfort-pglite" @electric-sql/pglite@0.3.14 --no-audit --no-fund
+      - name: Execute exact reviewed list/accept and customer quote bodies
+        run: |
+          export PGLITE_MODULE="$RUNNER_TEMP/comfort-pglite/node_modules/@electric-sql/pglite/dist/index.js"
+          node supabase/verification/drafts/comfort-runtime/list-accept-fixture.mjs
+          node supabase/verification/drafts/comfort-runtime/customer-fixture.mjs

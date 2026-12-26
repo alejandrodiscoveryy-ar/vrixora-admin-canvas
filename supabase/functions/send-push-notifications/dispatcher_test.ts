@@ -21,6 +21,7 @@ function setup(events = kinds, healthEligible = true) {
     claim_id: "claim-" + index, attempt_count: 1, delivery_status: "processing",
   }));
   db.tables.jobs = [{
+    service_request: { vehicle_category_code: null },
     id: "12345678-1234-4123-8123-123456789012", project_id: "dfb41cea-a812-46f2-b511-7a60bd3d78af",
     status: "published", assigned_driver_user_id: null, expires_at: null, test_deleted_at: null,
   }];
@@ -294,4 +295,70 @@ Deno.test("GPS: transient availability error defers delivery without sending", a
     equal(messages.length, 0);
     equal(db.tables.notification_outbox[0].delivery_status, "pending");
   } finally { globalThis.fetch = originalFetch; }
+});
+
+Deno.test("Confort: authoritative original and reminder never reach any unversioned token", async () => {
+  const { db, messages } = setup(["marketplace_job_available", "marketplace_job_available"]);
+  db.tables.jobs[0].pricing_vehicle_category_code = "comfort";
+  db.tables.notification_outbox[0].data.commercial_tier = "ordinary";
+  db.tables.notification_outbox[0].data.test_broadcast = true;
+  db.tables.notification_outbox[1].data.reminder_index = 1;
+  db.tables.notification_outbox[1].data.reminder_expires_at = new Date(Date.now() + 60_000).toISOString();
+  db.tables.push_device_tokens.push({
+    ...db.tables.push_device_tokens[1], id: "web", token: "synthetic-web", platform: "web",
+  });
+  try {
+    const summary = await (await run(db)).json();
+    equal(summary.sent, 0);
+    equal(summary.skipped, 2);
+    equal(messages.length, 0);
+    equal(db.tables.notification_outbox.map(row => row.delivery_status), ["skipped", "skipped"]);
+    ok(db.calls.every(call => call.table !== "push_device_tokens"));
+    ok(db.calls.every(call => call.rpc !== "marketplace_reminder_recipient_eligible"));
+    ok(db.tables.push_device_tokens.every(token => token.enabled === true));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+Deno.test("Confort: ordinary Auto is not suppressed by untrusted outbox tier", async () => {
+  const { db, messages } = setup(["marketplace_job_available"]);
+  db.tables.jobs[0].pricing_vehicle_category_code = "light_car";
+  db.tables.notification_outbox[0].data.commercial_tier = "comfort";
+  try {
+    const summary = await (await run(db)).json();
+    equal(summary.sent, 1);
+    equal(messages.length, 1);
+    equal(messages[0].token, "synthetic-client");
+    equal(db.tables.notification_outbox[0].delivery_status, "sent");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+Deno.test("Confort: either authoritative alias suppresses original and reminder without extra queries", async () => {
+  for (const [price, request] of [["light_car", "comfort"], ["comfort", "light_car"], ["comfort", "comfort"]]) {
+    const { db, messages } = setup(["marketplace_job_available", "marketplace_job_available"]);
+    db.tables.jobs[0].pricing_vehicle_category_code = price;
+    db.tables.jobs[0].service_request = { vehicle_category_code: request };
+    db.tables.notification_outbox[1].data.reminder_index = 1;
+    try {
+      const summary = await (await run(db)).json();
+      equal(summary.skipped, 2);
+      equal(messages.length, 0);
+      equal(db.calls.filter(c => c.table === "jobs").length, 2);
+      ok(db.calls.every(c => c.table !== "service_requests" && c.table !== "push_device_tokens"));
+    } finally { globalThis.fetch = originalFetch; }
+  }
+});
+Deno.test("Confort: missing or malformed authoritative request category defers rather than pushes", async () => {
+  for (const request of [undefined, null, [], {}, { vehicle_category_code: 42 }]) {
+    const { db, messages } = setup(["marketplace_job_available"]);
+    db.tables.jobs[0].pricing_vehicle_category_code = "light_car";
+    db.tables.jobs[0].service_request = request;
+    try {
+      const summary = await (await run(db)).json();
+      equal(summary.failed, 1);
+      equal(messages.length, 0);
+      equal(db.tables.notification_outbox[0].delivery_status, "pending");
+      equal(db.calls.filter(c => c.table === "jobs").length, 1);
+      ok(db.calls.every(c => c.table !== "service_requests" && c.table !== "push_device_tokens"));
+    } finally { globalThis.fetch = originalFetch; }
+  }
 });

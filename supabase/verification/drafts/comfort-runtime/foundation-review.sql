@@ -101,7 +101,7 @@ $$;
 
 CREATE FUNCTION app_private.marketplace_comfort_job_is_comfort(p_project uuid,p_job uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT EXISTS(SELECT 1 FROM public.jobs j JOIN public.service_requests r
+ SELECT EXISTS(SELECT 1 FROM app_private.marketplace_comfort_runtime_policy p WHERE p.project_id=p_project) AND EXISTS(SELECT 1 FROM public.jobs j JOIN public.service_requests r
   ON r.project_id=j.project_id AND r.id=j.service_request_id
   WHERE j.project_id=p_project AND j.id=p_job
     AND (j.pricing_vehicle_category_code='comfort' OR r.vehicle_category_code='comfort'))
@@ -252,16 +252,18 @@ BEGIN
     ORDER BY a.priority,a.code
   LOOP
     n:=n+1;
+    IF cardinality(r.weekdays) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'COMFORT_SOURCE_PRICING_CHANGED' USING ERRCODE='22023'; END IF;
     -- Guard source value, slot identity, local windows, stacking and airport facts.
     IF r.code='airport_destination_auto' THEN
       IF r.rule_kind IS DISTINCT FROM 'special_zone' OR r.adjustment_type IS DISTINCT FROM 'fixed_usd'
        OR r.adjustment_value<>35 OR r.priority<>10 OR r.stack_group IS DISTINCT FROM 'destination_special_zone'
-       OR NOT (r.condition_config @> '{"direction":"destination","radius_km":3,"zone_name":"Aeropuerto Internacional José Martí","cap_exempt":true,"destination_lat":22.99737,"destination_lon":-82.40746}'::jsonb)
+       OR r.local_time_start IS NOT NULL OR r.local_time_end IS NOT NULL
+       OR r.condition_config IS DISTINCT FROM '{"direction":"destination","radius_km":3,"zone_name":"Aeropuerto Internacional José Martí","cap_exempt":true,"destination_lat":22.99737,"destination_lon":-82.40746}'::jsonb
        THEN RAISE EXCEPTION 'COMFORT_SOURCE_PRICING_CHANGED' USING ERRCODE='22023'; END IF;
       new_amount:=45.50;
     ELSE
       IF r.adjustment_type IS DISTINCT FROM 'percent'
-       OR NOT (r.condition_config @> '{"max_combined_pct":35}'::jsonb)
+       OR r.condition_config IS DISTINCT FROM (CASE WHEN r.code='tuktuk_temporal_v3_passenger_holiday' THEN '{"dates":["2026-12-25","2026-12-31","2027-01-01","2027-01-02","2027-03-26","2027-05-01","2027-07-25","2027-07-26","2027-07-27","2027-10-10","2027-10-11","2027-12-25","2027-12-31"],"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'::jsonb ELSE '{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'::jsonb END)
        OR COALESCE(CASE r.code
        WHEN 'tuktuk_temporal_v3_passenger_evening' THEN NOT (r.rule_kind='peak_hour' AND r.adjustment_value=.1
             AND r.priority=30 AND r.stack_group='temporal_v3_time_window' AND r.local_time_start='18:00'::time AND r.local_time_end='22:00'::time)
@@ -270,9 +272,9 @@ BEGIN
        WHEN 'tuktuk_temporal_v3_passenger_dawn' THEN NOT (r.rule_kind='late_night' AND r.adjustment_value=.2
             AND r.priority=32 AND r.stack_group='temporal_v3_time_window' AND r.local_time_start='00:00'::time AND r.local_time_end='06:00'::time)
        WHEN 'tuktuk_temporal_v3_passenger_weekend' THEN NOT (r.rule_kind='weekend' AND r.adjustment_value=.05
-            AND r.priority=40 AND r.stack_group='temporal_v3_weekend')
+            AND r.priority=40 AND r.stack_group='temporal_v3_weekend' AND r.local_time_start IS NULL AND r.local_time_end IS NULL)
        WHEN 'tuktuk_temporal_v3_passenger_holiday' THEN NOT (r.rule_kind='holiday' AND r.adjustment_value=.1
-            AND r.priority=41 AND r.stack_group='temporal_v3_holiday' AND jsonb_typeof(r.condition_config->'dates')='array')
+            AND r.priority=41 AND r.stack_group='temporal_v3_holiday' AND r.local_time_start IS NULL AND r.local_time_end IS NULL)
        ELSE true END,true)
        THEN RAISE EXCEPTION 'COMFORT_SOURCE_PRICING_CHANGED' USING ERRCODE='22023'; END IF;
       new_amount:=r.adjustment_value;

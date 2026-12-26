@@ -87,15 +87,28 @@ INSERT INTO public.service_types VALUES ('00000000-0000-4000-8000-000000000001',
 INSERT INTO app_private.marketplace_passenger_distance_curve_settings VALUES ('00000000-0000-4000-8000-000000000001','light_car',true,5,9,12,.18,now());
 INSERT INTO public.marketplace_pricing_adjustments(project_id,code,version,name,rule_kind,status,service_code,vehicle_category_codes,adjustment_type,adjustment_value,priority,stack_group,weekdays,local_time_start,local_time_end,effective_from,condition_config)
 VALUES
- ('00000000-0000-4000-8000-000000000001','airport_destination_auto',1,'Airport','special_zone','active','passenger',ARRAY['light_car'],'fixed_usd',35,10,'destination_special_zone',NULL,NULL,NULL,now()-interval '1 day','{"direction":"destination","radius_km":3,"zone_name":"Aeropuerto Internacional José Martí","cap_exempt":true,"destination_lat":22.99737,"destination_lon":-82.40746}'),
- ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_evening',1,'Evening','peak_hour','active','passenger',ARRAY['light_car'],'percent',.1,30,'temporal_v3_time_window',NULL,'18:00','22:00',now()-interval '1 day','{"max_combined_pct":35}'),
- ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_night',1,'Night','night','active','passenger',ARRAY['light_car'],'percent',.15,31,'temporal_v3_time_window',NULL,'22:00','00:00',now()-interval '1 day','{"max_combined_pct":35}'),
- ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_dawn',1,'Dawn','late_night','active','passenger',ARRAY['light_car'],'percent',.2,32,'temporal_v3_time_window',NULL,'00:00','06:00',now()-interval '1 day','{"max_combined_pct":35}'),
- ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_weekend',1,'Weekend','weekend','active','passenger',ARRAY['light_car'],'percent',.05,40,'temporal_v3_weekend',ARRAY[0,6],NULL,NULL,now()-interval '1 day','{"max_combined_pct":35}'),
- ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_holiday',1,'Holiday','holiday','active','passenger',ARRAY['light_car'],'percent',.1,41,'temporal_v3_holiday',NULL,NULL,NULL,now()-interval '1 day','{"max_combined_pct":35,"dates":["2026-12-25"]}');
+ ('00000000-0000-4000-8000-000000000001','airport_destination_auto',1,'Airport','special_zone','active','passenger',ARRAY['light_car'],'fixed_usd',35,10,'destination_special_zone',ARRAY[]::integer[],NULL,NULL,now()-interval '1 day','{"direction":"destination","radius_km":3,"zone_name":"Aeropuerto Internacional José Martí","cap_exempt":true,"destination_lat":22.99737,"destination_lon":-82.40746}'),
+ ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_evening',1,'Evening','peak_hour','active','passenger',ARRAY['light_car'],'percent',.1,30,'temporal_v3_time_window',ARRAY[]::integer[],'18:00','22:00',now()-interval '1 day','{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'),
+ ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_night',1,'Night','night','active','passenger',ARRAY['light_car'],'percent',.15,31,'temporal_v3_time_window',ARRAY[]::integer[],'22:00','00:00',now()-interval '1 day','{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'),
+ ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_dawn',1,'Dawn','late_night','active','passenger',ARRAY['light_car'],'percent',.2,32,'temporal_v3_time_window',ARRAY[]::integer[],'00:00','06:00',now()-interval '1 day','{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'),
+ ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_weekend',1,'Weekend','weekend','active','passenger',ARRAY['light_car'],'percent',.05,40,'temporal_v3_weekend',ARRAY[]::integer[],NULL,NULL,now()-interval '1 day','{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'),
+ ('00000000-0000-4000-8000-000000000001','tuktuk_temporal_v3_passenger_holiday',1,'Holiday','holiday','active','passenger',ARRAY['light_car'],'percent',.1,41,'temporal_v3_holiday',ARRAY[]::integer[],NULL,NULL,now()-interval '1 day','{"dates":["2026-12-25","2026-12-31","2027-01-01","2027-01-02","2027-03-26","2027-05-01","2027-07-25","2027-07-26","2027-07-27","2027-10-10","2027-10-11","2027-12-25","2027-12-31"],"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}');
 SET ROLE authenticated;
 SET "request.jwt.claim.sub"='00000000-0000-4000-8000-000000000011';
 SELECT public.admin_set_marketplace_vehicle_comfort('00000000-0000-4000-8000-000000000001','car',true,jsonb_build_object('evidence_type','visual_review','photo_reviewed',true,'model_year_reviewed',true,'visually_good_condition',true,'expected_brand','Synthetic','expected_model','Model A','expected_year',2020,'expected_photo_asset_id','00000000-0000-4000-8000-000000000031','expected_owner_user_id','00000000-0000-4000-8000-000000000021'),'synthetic reviewed');
+RESET ROLE;
+UPDATE public.marketplace_pricing_adjustments SET condition_config=condition_config||'{"fixture_unapproved_extra":true}'::jsonb
+ WHERE code='tuktuk_temporal_v3_passenger_evening';
+SET ROLE authenticated;
+SET "request.jwt.claim.sub"='00000000-0000-4000-8000-000000000011';
+DO $$ BEGIN
+ BEGIN PERFORM public.admin_publish_marketplace_comfort_tariff('00000000-0000-4000-8000-000000000001',.8879,2.47,.832,0,0); RAISE EXCEPTION 'changed source was accepted';
+ EXCEPTION WHEN SQLSTATE '22023' THEN IF SQLERRM<>'COMFORT_SOURCE_PRICING_CHANGED' THEN RAISE; END IF; END;
+END $$;
+RESET ROLE;
+UPDATE public.marketplace_pricing_adjustments SET condition_config=condition_config-'fixture_unapproved_extra' WHERE code='tuktuk_temporal_v3_passenger_evening';
+SET ROLE authenticated;
+SET "request.jwt.claim.sub"='00000000-0000-4000-8000-000000000011';
 SELECT public.admin_publish_marketplace_comfort_tariff('00000000-0000-4000-8000-000000000001',.8879,2.47,.832,0,0);
 RESET ROLE;
 

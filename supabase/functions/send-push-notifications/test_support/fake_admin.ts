@@ -36,7 +36,10 @@ class Query {
         table.push(row); rows = [row];
       } else if (this.operation === "update") rows.forEach(row => Object.assign(row, this.values));
       const data = rows.map(row => this.fields === "*" ? { ...row } :
-        Object.fromEntries(this.fields.split(",").map(key => [key, row[key]])));
+        Object.fromEntries(this.fields.split(",").map(key => {
+          const alias = key.match(/^([a-z_]+):[a-z_!]+\([a-z_]+\)$/i)?.[1];
+          return [alias ?? key, row[alias ?? key]];
+        })));
       return { data: this.head ? null : this.single ? data[0] ?? null : data, error: null, count: rows.length };
     }).then(resolve, reject);
   }

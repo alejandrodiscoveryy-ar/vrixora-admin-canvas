@@ -140,8 +140,15 @@ Deno.serve(async (request) => {
       const details = params.target_details;
       if (details != null && (typeof details !== "object" || Array.isArray(details))) throw new Error("REQUEST_DETAILS_INVALID");
       const serviceCode = String(params.target_service_code ?? "").trim();
+      const vehicleCategory = String(params.target_vehicle_category_code ?? "").trim();
+      // Confort cannot be created via this legacy, unsigned-route entrypoint,
+      // including a forged alias attached to a cargo/courier request.
+      if (vehicleCategory === "comfort") {
+        if (body.comfort_client_capable !== true) throw new Error("COMFORT_CLIENT_VERSION_REQUIRED");
+        if (serviceCode !== "passenger") throw new Error("COMFORT_NOT_AVAILABLE");
+        throw new Error("PASSENGER_ROUTE_VERIFICATION_REQUIRED");
+      }
       if (serviceCode === "passenger") {
-        const vehicleCategory = String(params.target_vehicle_category_code ?? "").trim();
         if (!["motorcycle", "bicitaxi", "tricycle", "light_car"].includes(vehicleCategory)) {
           throw new Error("PASSENGER_VEHICLE_CATEGORY_REQUIRED");
         }

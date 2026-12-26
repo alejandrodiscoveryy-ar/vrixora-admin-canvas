@@ -42,7 +42,15 @@ BEGIN
    RAISE EXCEPTION 'COMFORT_RUNTIME_CONTRACT_DRIFT: publish_marketplace_customer_job'; END IF;
  IF md5(pg_get_functiondef('public.publish_marketplace_customer_job_protected(uuid,text,uuid,numeric,boolean,uuid)'::regprocedure)) IS DISTINCT FROM 'db3fc8ec1f409c748eca9308c4b53801' THEN
    RAISE EXCEPTION 'COMFORT_RUNTIME_CONTRACT_DRIFT: publish_marketplace_customer_job_protected'; END IF;
- END;
+  IF md5(pg_get_functiondef('public.admin_apply_marketplace_global_adjustment(uuid,text,integer,text)'::regprocedure)) IS DISTINCT FROM '6ec593be61c042ce066d6f6af62dfaa8' THEN
+   RAISE EXCEPTION 'COMFORT_RUNTIME_CONTRACT_DRIFT: admin_apply_marketplace_global_adjustment'; END IF;
+ IF md5(pg_get_functiondef('public.admin_publish_marketplace_pricing_adjustment(uuid,text,numeric,boolean)'::regprocedure)) IS DISTINCT FROM '351747e9e7a4c53548b335e3b7521ef9' THEN
+   RAISE EXCEPTION 'COMFORT_RUNTIME_CONTRACT_DRIFT: admin_publish_marketplace_pricing_adjustment'; END IF;
+ IF md5(pg_get_functiondef('public.admin_publish_marketplace_pricing_tariff(uuid,text,text,numeric,numeric,numeric,numeric,numeric)'::regprocedure)) IS DISTINCT FROM 'e06491865207274a9ced59ff705a9501' THEN
+   RAISE EXCEPTION 'COMFORT_RUNTIME_CONTRACT_DRIFT: admin_publish_marketplace_pricing_tariff'; END IF;
+ IF md5(pg_get_functiondef('public.admin_revert_marketplace_global_adjustment(uuid,uuid)'::regprocedure)) IS DISTINCT FROM 'af89748fcbd24ebb4ee1dfab8c317824' THEN
+   RAISE EXCEPTION 'COMFORT_RUNTIME_CONTRACT_DRIFT: admin_revert_marketplace_global_adjustment'; END IF;
+END;
 $preflight$;
 -- REVIEW DRAFT ONLY UNTIL runtime fixtures, gateway tests and all call paths
 -- pass. Stage 1 review catalog must exist. Nothing is enabled by migration.
@@ -147,7 +155,7 @@ $$;
 
 CREATE FUNCTION app_private.marketplace_comfort_job_is_comfort(p_project uuid,p_job uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT EXISTS(SELECT 1 FROM public.jobs j JOIN public.service_requests r
+ SELECT EXISTS(SELECT 1 FROM app_private.marketplace_comfort_runtime_policy p WHERE p.project_id=p_project) AND EXISTS(SELECT 1 FROM public.jobs j JOIN public.service_requests r
   ON r.project_id=j.project_id AND r.id=j.service_request_id
   WHERE j.project_id=p_project AND j.id=p_job
     AND (j.pricing_vehicle_category_code='comfort' OR r.vehicle_category_code='comfort'))
@@ -298,16 +306,18 @@ BEGIN
     ORDER BY a.priority,a.code
   LOOP
     n:=n+1;
+    IF cardinality(r.weekdays) IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'COMFORT_SOURCE_PRICING_CHANGED' USING ERRCODE='22023'; END IF;
     -- Guard source value, slot identity, local windows, stacking and airport facts.
     IF r.code='airport_destination_auto' THEN
       IF r.rule_kind IS DISTINCT FROM 'special_zone' OR r.adjustment_type IS DISTINCT FROM 'fixed_usd'
        OR r.adjustment_value<>35 OR r.priority<>10 OR r.stack_group IS DISTINCT FROM 'destination_special_zone'
-       OR NOT (r.condition_config @> '{"direction":"destination","radius_km":3,"zone_name":"Aeropuerto Internacional José Martí","cap_exempt":true,"destination_lat":22.99737,"destination_lon":-82.40746}'::jsonb)
+       OR r.local_time_start IS NOT NULL OR r.local_time_end IS NOT NULL
+       OR r.condition_config IS DISTINCT FROM '{"direction":"destination","radius_km":3,"zone_name":"Aeropuerto Internacional José Martí","cap_exempt":true,"destination_lat":22.99737,"destination_lon":-82.40746}'::jsonb
        THEN RAISE EXCEPTION 'COMFORT_SOURCE_PRICING_CHANGED' USING ERRCODE='22023'; END IF;
       new_amount:=45.50;
     ELSE
       IF r.adjustment_type IS DISTINCT FROM 'percent'
-       OR NOT (r.condition_config @> '{"max_combined_pct":35}'::jsonb)
+       OR r.condition_config IS DISTINCT FROM (CASE WHEN r.code='tuktuk_temporal_v3_passenger_holiday' THEN '{"dates":["2026-12-25","2026-12-31","2027-01-01","2027-01-02","2027-03-26","2027-05-01","2027-07-25","2027-07-26","2027-07-27","2027-10-10","2027-10-11","2027-12-25","2027-12-31"],"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'::jsonb ELSE '{"source":"published_from_existing_temporal_v3_drafts","max_combined_pct":35}'::jsonb END)
        OR COALESCE(CASE r.code
        WHEN 'tuktuk_temporal_v3_passenger_evening' THEN NOT (r.rule_kind='peak_hour' AND r.adjustment_value=.1
             AND r.priority=30 AND r.stack_group='temporal_v3_time_window' AND r.local_time_start='18:00'::time AND r.local_time_end='22:00'::time)
@@ -316,9 +326,9 @@ BEGIN
        WHEN 'tuktuk_temporal_v3_passenger_dawn' THEN NOT (r.rule_kind='late_night' AND r.adjustment_value=.2
             AND r.priority=32 AND r.stack_group='temporal_v3_time_window' AND r.local_time_start='00:00'::time AND r.local_time_end='06:00'::time)
        WHEN 'tuktuk_temporal_v3_passenger_weekend' THEN NOT (r.rule_kind='weekend' AND r.adjustment_value=.05
-            AND r.priority=40 AND r.stack_group='temporal_v3_weekend')
+            AND r.priority=40 AND r.stack_group='temporal_v3_weekend' AND r.local_time_start IS NULL AND r.local_time_end IS NULL)
        WHEN 'tuktuk_temporal_v3_passenger_holiday' THEN NOT (r.rule_kind='holiday' AND r.adjustment_value=.1
-            AND r.priority=41 AND r.stack_group='temporal_v3_holiday' AND jsonb_typeof(r.condition_config->'dates')='array')
+            AND r.priority=41 AND r.stack_group='temporal_v3_holiday' AND r.local_time_start IS NULL AND r.local_time_end IS NULL)
        ELSE true END,true)
        THEN RAISE EXCEPTION 'COMFORT_SOURCE_PRICING_CHANGED' USING ERRCODE='22023'; END IF;
       new_amount:=r.adjustment_value;
@@ -1693,7 +1703,9 @@ AS $function$
         AND a.priority_until>now()
         AND app_private.marketplace_promo_preferred_eligible(a.job_id,a.driver_user_id,a.source_code)
     ) ELSE b.allowed OR (b.policy_enabled AND b.eligible_from IS NOT NULL AND b.eligible_from <= now() + make_interval(secs => coalesce(t.acceleration_seconds,0))) END,
-    b.distance_km,b.radius_stage,b.radius_limit_km,b.rating_average,b.rating_count,b.rating_preferred,case when b.policy_enabled and b.eligible_from is not null then greatest(coalesce(j.published_at,j.created_at),b.eligible_from - make_interval(secs => coalesce(t.acceleration_seconds,0))) else b.eligible_from end,b.rating_score,b.tie_breaker
+    b.distance_km,b.radius_stage,b.radius_limit_km,b.rating_average,b.rating_count,b.rating_preferred,case when app_private.marketplace_comfort_job_is_comfort(target_project_id,target_job_id)
+      AND NOT app_private.marketplace_comfort_job_eligible(target_project_id,target_driver_user_id,target_vehicle_id,target_job_id) THEN NULL::timestamptz
+      WHEN b.policy_enabled and b.eligible_from is not null then greatest(coalesce(j.published_at,j.created_at),b.eligible_from - make_interval(secs => coalesce(t.acceleration_seconds,0))) else b.eligible_from end,b.rating_score,b.tie_breaker
   FROM app_private.marketplace_promo_base_candidate_state(target_project_id,target_driver_user_id,target_vehicle_id,target_job_id) b
   LEFT JOIN public.jobs j ON j.project_id=target_project_id AND j.id=target_job_id
   LEFT JOIN public.project_marketplace_dispatch_settings cfg ON cfg.project_id=j.project_id
@@ -1735,7 +1747,13 @@ begin
   from public.jobs j
   where j.id = target_job_id
     and j.status = 'published'
-    AND j.pricing_vehicle_category_code IS DISTINCT FROM 'comfort'
+    AND NOT (
+      (j.pricing_vehicle_category_code IS NOT DISTINCT FROM 'comfort' OR EXISTS (
+        SELECT 1 FROM public.service_requests comfort_request
+        WHERE comfort_request.project_id=j.project_id AND comfort_request.id=j.service_request_id
+          AND comfort_request.vehicle_category_code='comfort'))
+      AND EXISTS (SELECT 1 FROM app_private.marketplace_comfort_runtime_policy p WHERE p.project_id=j.project_id)
+    )
     and j.test_deleted_at is null
     and (j.expires_at is null or j.expires_at > now());
 
@@ -1995,7 +2013,13 @@ begin
       on settings.project_id = j.project_id
      and settings.enabled
     where j.status = 'published'
-      AND j.pricing_vehicle_category_code IS DISTINCT FROM 'comfort'
+      AND NOT (
+        (j.pricing_vehicle_category_code IS NOT DISTINCT FROM 'comfort' OR EXISTS (
+          SELECT 1 FROM public.service_requests comfort_request
+          WHERE comfort_request.project_id=j.project_id AND comfort_request.id=j.service_request_id
+            AND comfort_request.vehicle_category_code='comfort'))
+        AND EXISTS (SELECT 1 FROM app_private.marketplace_comfort_runtime_policy p WHERE p.project_id=j.project_id)
+      )
       and j.test_deleted_at is null
       and (j.expires_at is null or j.expires_at > now())
       and (
@@ -2084,7 +2108,13 @@ begin
       secs=>cfg.max_reminders*cfg.interval_seconds + 45
     )
     and j.status='published' and j.assigned_driver_user_id is null
-    AND j.pricing_vehicle_category_code IS DISTINCT FROM 'comfort'
+    AND NOT (
+      (j.pricing_vehicle_category_code IS NOT DISTINCT FROM 'comfort' OR EXISTS (
+        SELECT 1 FROM public.service_requests comfort_request
+        WHERE comfort_request.project_id=j.project_id AND comfort_request.id=j.service_request_id
+          AND comfort_request.vehicle_category_code='comfort'))
+      AND EXISTS (SELECT 1 FROM app_private.marketplace_comfort_runtime_policy p WHERE p.project_id=j.project_id)
+    )
     and not exists (
       select 1 from public.job_assignments ja
       where ja.project_id=j.project_id and ja.job_id=j.id
@@ -2159,7 +2189,13 @@ AS $function$
     where j.project_id=target_project_id
       and j.id=target_job_id
       and j.status='published'
-      AND j.pricing_vehicle_category_code IS DISTINCT FROM 'comfort'
+      AND NOT (
+        (j.pricing_vehicle_category_code IS NOT DISTINCT FROM 'comfort' OR EXISTS (
+          SELECT 1 FROM public.service_requests comfort_request
+          WHERE comfort_request.project_id=j.project_id AND comfort_request.id=j.service_request_id
+            AND comfort_request.vehicle_category_code='comfort'))
+        AND EXISTS (SELECT 1 FROM app_private.marketplace_comfort_runtime_policy p WHERE p.project_id=j.project_id)
+      )
       and j.assigned_driver_user_id is null
       and not j.is_test
       and j.test_deleted_at is null
@@ -2193,7 +2229,7 @@ AS $function$
     from public.marketplace_pricing_tariffs t
     where t.project_id = target_project_id
       and t.status = 'active'
-      AND t.vehicle_category_code IS DISTINCT FROM 'comfort'
+      AND (t.vehicle_category_code IS DISTINCT FROM 'comfort' OR NOT EXISTS(SELECT 1 FROM public.projects p WHERE p.id=target_project_id AND p.slug='tuktuk-control'))
       and t.effective_from <= clock_timestamp()
       and (t.effective_to is null or t.effective_to > clock_timestamp())
       and t.service_code in ('passenger','cargo','courier')
@@ -3331,4 +3367,324 @@ GRANT EXECUTE ON FUNCTION public.list_my_marketplace_available_jobs_with_details
  public.accept_job_v2(uuid,text,uuid),
  public.accept_and_start_my_marketplace_job_v2(uuid,text,uuid)
  TO authenticated;
+-- Generic pricing writers leave the dedicated Confort tier intact.
+CREATE OR REPLACE FUNCTION public.admin_apply_marketplace_global_adjustment(target_project_id uuid, target_scope text, target_reduction_percent integer, expected_fingerprint text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  actor uuid;
+  batch_id uuid := gen_random_uuid();
+  current_row public.marketplace_pricing_tariffs%rowtype;
+  new_id uuid;
+  effective_at timestamptz;
+  snapshot jsonb;
+  affected integer := 0;
+begin
+  actor := app_private.require_project_permission(target_project_id,'marketplace.pricing.manage');
+  if target_scope not in ('all','passenger','cargo','courier') or target_scope is null
+     or target_reduction_percent is null or target_reduction_percent < 1 or target_reduction_percent > 40
+     or (target_reduction_percent % 5) <> 0
+     or expected_fingerprint is null or expected_fingerprint !~ '^[0-9a-f]{32}$' then
+    raise exception 'GLOBAL_PRICING_INVALID_INPUT' using errcode='22023';
+  end if;
+
+  -- Bloqueo breve de escritura de tarifas, sin bloquear las lecturas de cotizaciones.
+  perform pg_catalog.set_config('lock_timeout','5000',true);
+  lock table public.marketplace_pricing_tariffs in share row exclusive mode;
+  snapshot := app_private.marketplace_global_pricing_snapshot(target_project_id,target_scope);
+  if (snapshot->>'count')::integer = 0 then
+    raise exception 'GLOBAL_PRICING_NO_ACTIVE_TARIFFS' using errcode='P0002';
+  end if;
+  if snapshot->>'fingerprint' is distinct from expected_fingerprint then
+    raise exception 'GLOBAL_PRICING_STALE_PREVIEW' using errcode='40001';
+  end if;
+
+  effective_at := clock_timestamp();
+  for current_row in
+    select * from public.marketplace_pricing_tariffs t
+    where t.project_id=target_project_id and t.status='active'
+      AND (t.vehicle_category_code IS DISTINCT FROM 'comfort' OR NOT EXISTS(SELECT 1 FROM public.projects p WHERE p.id=target_project_id AND p.slug='tuktuk-control'))
+      and t.effective_from<=clock_timestamp() and (t.effective_to is null or t.effective_to>clock_timestamp())
+      and t.service_code in ('passenger','cargo','courier')
+      and (target_scope='all' or t.service_code=target_scope)
+    order by t.service_code,t.vehicle_category_code for update
+  loop
+    if current_row.base_price_usd is null or current_row.minimum_price_usd is null
+       or current_row.per_km_price_usd is null or current_row.per_extra_passenger_price_usd is null
+       or current_row.per_stop_price_usd is null then
+      raise exception 'GLOBAL_PRICING_TARIFF_INCOMPLETE' using errcode='22023';
+    end if;
+    update public.marketplace_pricing_tariffs
+      set status='retired',effective_to=effective_at,
+          updated_at=effective_at,updated_by=actor
+    where id=current_row.id;
+
+    insert into public.marketplace_pricing_tariffs(
+      project_id,service_code,vehicle_category_code,version,status,currency,
+      base_price_usd,minimum_price_usd,per_km_price_usd,
+      per_extra_passenger_price_usd,per_stop_price_usd,
+      effective_from,effective_to,metadata,created_by,updated_by
+    ) values (
+      target_project_id,current_row.service_code,current_row.vehicle_category_code,
+      'global-'||batch_id::text,'active','USD',
+      round(current_row.base_price_usd*(100-target_reduction_percent)/100,6),
+      round(current_row.minimum_price_usd*(100-target_reduction_percent)/100,6),
+      round(current_row.per_km_price_usd*(100-target_reduction_percent)/100,6),
+      round(current_row.per_extra_passenger_price_usd*(100-target_reduction_percent)/100,6),
+      round(current_row.per_stop_price_usd*(100-target_reduction_percent)/100,6),
+      effective_at,null,
+      coalesce(current_row.metadata,'{}'::jsonb) || jsonb_build_object(
+        'global_batch_id',batch_id::text,'global_action','apply',
+        'global_previous_tariff_id',current_row.id::text,
+        'global_reduction_percent',target_reduction_percent),
+      actor,actor
+    ) returning id into new_id;
+    affected := affected + 1;
+  end loop;
+  if affected <> (snapshot->>'count')::integer then
+    raise exception 'GLOBAL_PRICING_COUNT_MISMATCH' using errcode='40001';
+  end if;
+  insert into public.audit_events(project_id,actor_id,action,entity_type,entity_id,metadata)
+  values(target_project_id,actor,'marketplace_global_apply','marketplace_pricing_batch',batch_id::text,
+    jsonb_build_object('scope',target_scope,'reduction_percent',target_reduction_percent,
+      'count',affected,'fingerprint_before',expected_fingerprint));
+  return jsonb_build_object('batch_id',batch_id,'count',affected,'action','apply');
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.admin_publish_marketplace_pricing_adjustment(target_project_id uuid, target_code text, target_adjustment_value numeric, target_enabled boolean)
+ RETURNS marketplace_pricing_adjustments
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare actor uuid; previous public.marketplace_pricing_adjustments%rowtype; result public.marketplace_pricing_adjustments%rowtype; effective_at timestamptz;
+begin
+  actor := app_private.require_project_permission(target_project_id, 'marketplace.pricing.manage');
+  if target_adjustment_value is null or target_adjustment_value < 0 then raise exception 'INVALID_USD_ADJUSTMENT_VALUE' using errcode='22023'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('smart-pricing-adjustment:' || target_project_id::text || ':' || target_code, 0));
+  select * into previous from public.marketplace_pricing_adjustments where project_id=target_project_id and code=target_code order by version desc limit 1 for update;
+  if not found then raise exception 'MARKETPLACE_PRICING_ADJUSTMENT_NOT_FOUND' using errcode='P0002'; end if;
+  IF (previous.code LIKE 'comfort_initial_%' OR 'comfort'=ANY(previous.vehicle_category_codes)) AND EXISTS(SELECT 1 FROM public.projects p WHERE p.id=target_project_id AND p.slug='tuktuk-control') THEN RAISE EXCEPTION 'COMFORT_DEDICATED_PRICING_REQUIRED' USING ERRCODE='22023'; END IF;
+  effective_at := now();
+  update public.marketplace_pricing_adjustments set status='retired',effective_to=effective_at,updated_by=actor,updated_at=effective_at where project_id=target_project_id and code=target_code and status='active' and effective_from<=effective_at and (effective_to is null or effective_to>effective_at);
+  insert into public.marketplace_pricing_adjustments(project_id,code,version,name,rule_kind,status,service_code,vehicle_category_codes,adjustment_type,adjustment_value,priority,stack_group,weekdays,local_time_start,local_time_end,effective_from,effective_to,condition_config,created_by,updated_by)
+  values(target_project_id,previous.code,previous.version+1,previous.name,previous.rule_kind,case when target_enabled then 'active' else 'retired' end,previous.service_code,previous.vehicle_category_codes,previous.adjustment_type,target_adjustment_value,previous.priority,previous.stack_group,previous.weekdays,previous.local_time_start,previous.local_time_end,effective_at,null,previous.condition_config,actor,actor) returning * into result;
+  return result;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.admin_publish_marketplace_pricing_tariff(target_project_id uuid, target_service_code text, target_vehicle_category_code text, target_base_price_usd numeric, target_minimum_price_usd numeric, target_per_km_price_usd numeric, target_per_extra_passenger_price_usd numeric, target_per_stop_price_usd numeric)
+ RETURNS marketplace_pricing_tariffs
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  actor uuid;
+  previous public.marketplace_pricing_tariffs%rowtype;
+  result public.marketplace_pricing_tariffs%rowtype;
+  effective_at timestamptz;
+  next_version text;
+  normalized_extra_passenger numeric;
+begin
+  actor := app_private.require_project_permission(target_project_id, 'marketplace.pricing.manage');
+  IF target_vehicle_category_code='comfort' AND EXISTS(SELECT 1 FROM public.projects p WHERE p.id=target_project_id AND p.slug='tuktuk-control') THEN RAISE EXCEPTION 'COMFORT_DEDICATED_PRICING_REQUIRED' USING ERRCODE='22023'; END IF;
+
+  if target_service_code not in ('passenger','cargo','courier') then
+    raise exception 'MARKETPLACE_PRICING_SERVICE_UNSUPPORTED' using errcode='22023';
+  end if;
+
+  normalized_extra_passenger :=
+    case when target_service_code='passenger'
+      then target_per_extra_passenger_price_usd
+      else 0
+    end;
+
+  if target_base_price_usd is null
+     or target_minimum_price_usd is null
+     or target_per_km_price_usd is null
+     or normalized_extra_passenger is null
+     or target_per_stop_price_usd is null
+     or target_base_price_usd < 0
+     or target_minimum_price_usd < 0
+     or target_per_km_price_usd < 0
+     or normalized_extra_passenger < 0
+     or target_per_stop_price_usd < 0 then
+    raise exception 'INVALID_USD_TARIFF_AMOUNT' using errcode='22023';
+  end if;
+
+  if not exists(
+    select 1
+    from public.service_types
+    where project_id=target_project_id
+      and code=target_service_code
+      and active
+  ) then
+    raise exception 'MARKETPLACE_SERVICE_NOT_FOUND' using errcode='P0002';
+  end if;
+
+  if not exists(
+    select 1
+    from public.vehicle_categories
+    where project_id=target_project_id
+      and code=target_vehicle_category_code
+      and active
+  ) then
+    raise exception 'VEHICLE_CATEGORY_NOT_FOUND' using errcode='P0002';
+  end if;
+
+  if target_service_code='passenger'
+     and target_vehicle_category_code not in ('motorcycle','bicitaxi','tricycle','light_car') then
+    raise exception 'PASSENGER_VEHICLE_CATEGORY_INVALID' using errcode='22023';
+  end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'smart-pricing-tariff:'||target_project_id::text||':'||target_service_code||':'||target_vehicle_category_code,
+      0
+    )
+  );
+
+  effective_at := now();
+
+  select * into previous
+  from public.marketplace_pricing_tariffs
+  where project_id=target_project_id
+    and service_code=target_service_code
+    and vehicle_category_code=target_vehicle_category_code
+    and status='active'
+    and effective_from<=effective_at
+    and (effective_to is null or effective_to>effective_at)
+  order by effective_from desc,created_at desc
+  limit 1
+  for update;
+
+  if found then
+    update public.marketplace_pricing_tariffs
+    set status='retired',
+        effective_to=effective_at,
+        updated_by=actor,
+        updated_at=effective_at
+    where id=previous.id;
+  end if;
+
+  next_version := 'admin-' || to_char(effective_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS');
+
+  insert into public.marketplace_pricing_tariffs(
+    project_id,service_code,vehicle_category_code,version,status,currency,
+    base_price_usd,minimum_price_usd,per_km_price_usd,
+    per_extra_passenger_price_usd,per_stop_price_usd,
+    effective_from,effective_to,metadata,created_by,updated_by
+  )
+  values(
+    target_project_id,target_service_code,target_vehicle_category_code,
+    next_version,'active','USD',
+    target_base_price_usd,target_minimum_price_usd,target_per_km_price_usd,
+    normalized_extra_passenger,target_per_stop_price_usd,
+    effective_at,null,
+    coalesce(previous.metadata,'{}'::jsonb)||jsonb_build_object('admin_origin','vrixora_admin'),
+    actor,actor
+  )
+  returning * into result;
+
+  return result;
+end;
+$function$
+;
+
+CREATE OR REPLACE FUNCTION public.admin_revert_marketplace_global_adjustment(target_project_id uuid, target_batch_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  actor uuid;
+  summary_event public.audit_events%rowtype;
+  adjustment public.marketplace_pricing_tariffs%rowtype;
+  original public.marketplace_pricing_tariffs%rowtype;
+  current_id uuid;
+  affected integer := 0;
+  effective_at timestamptz;
+begin
+  actor := app_private.require_project_permission(target_project_id,'marketplace.pricing.manage');
+  if target_batch_id is null then
+    raise exception 'GLOBAL_PRICING_INVALID_BATCH' using errcode='22023';
+  end if;
+  perform pg_catalog.set_config('lock_timeout','5000',true);
+  lock table public.marketplace_pricing_tariffs in share row exclusive mode;
+  select * into summary_event from public.audit_events
+    where project_id=target_project_id and entity_type='marketplace_pricing_batch'
+      and entity_id=target_batch_id::text and action='marketplace_global_apply'
+    order by id desc limit 1;
+  if not found then raise exception 'GLOBAL_PRICING_BATCH_NOT_FOUND' using errcode='P0002'; end if;
+  if exists(select 1 from public.audit_events
+    where project_id=target_project_id and entity_type='marketplace_pricing_batch'
+      and entity_id=target_batch_id::text and action='marketplace_global_revert') then
+    raise exception 'GLOBAL_PRICING_ALREADY_REVERTED' using errcode='22023';
+  end if;
+  effective_at := clock_timestamp();
+  for adjustment in
+    select * from public.marketplace_pricing_tariffs t
+    where t.project_id=target_project_id and t.metadata->>'global_batch_id'=target_batch_id::text
+      AND (t.vehicle_category_code IS DISTINCT FROM 'comfort' OR NOT EXISTS(SELECT 1 FROM public.projects p WHERE p.id=target_project_id AND p.slug='tuktuk-control'))
+      and t.metadata->>'global_action'='apply'
+      and t.version='global-'||target_batch_id::text
+    order by t.service_code,t.vehicle_category_code
+  loop
+    select t.id into current_id from public.marketplace_pricing_tariffs t
+    where t.project_id=target_project_id and t.service_code=adjustment.service_code
+      and t.vehicle_category_code=adjustment.vehicle_category_code
+      and t.status='active' and t.effective_from<=now()
+      and (t.effective_to is null or t.effective_to>now())
+    order by t.effective_from desc limit 1 for update;
+    if current_id is distinct from adjustment.id then
+      raise exception 'GLOBAL_PRICING_REVERT_CONFLICT' using errcode='40001';
+    end if;
+    select * into original from public.marketplace_pricing_tariffs
+      where id=(adjustment.metadata->>'global_previous_tariff_id')::uuid
+        and project_id=target_project_id and service_code=adjustment.service_code
+        and vehicle_category_code=adjustment.vehicle_category_code;
+    if not found then
+      raise exception 'GLOBAL_PRICING_ORIGINAL_NOT_FOUND' using errcode='P0002';
+    end if;
+    update public.marketplace_pricing_tariffs
+      set status='retired',effective_to=effective_at,
+          updated_at=effective_at,updated_by=actor
+    where id=adjustment.id;
+    insert into public.marketplace_pricing_tariffs(
+      project_id,service_code,vehicle_category_code,version,status,currency,
+      base_price_usd,minimum_price_usd,per_km_price_usd,
+      per_extra_passenger_price_usd,per_stop_price_usd,
+      effective_from,effective_to,metadata,created_by,updated_by
+    ) values (
+      target_project_id,original.service_code,original.vehicle_category_code,
+      'revert-'||target_batch_id::text,'active','USD',
+      original.base_price_usd,original.minimum_price_usd,original.per_km_price_usd,
+      original.per_extra_passenger_price_usd,original.per_stop_price_usd,
+      effective_at,null,
+      coalesce(original.metadata,'{}'::jsonb) - 'global_batch_id' - 'global_action'
+        - 'global_previous_tariff_id' - 'global_reduction_percent'
+        || jsonb_build_object('global_reversal_of',target_batch_id::text),
+      actor,actor
+    );
+    affected := affected+1;
+  end loop;
+  if affected=0 or affected<>(summary_event.metadata->>'count')::integer then
+    raise exception 'GLOBAL_PRICING_REVERT_COUNT_MISMATCH' using errcode='40001';
+  end if;
+  insert into public.audit_events(project_id,actor_id,action,entity_type,entity_id,metadata)
+  values(target_project_id,actor,'marketplace_global_revert','marketplace_pricing_batch',target_batch_id::text,
+    jsonb_build_object('count',affected,'applied_event_id',summary_event.id));
+  return jsonb_build_object('batch_id',target_batch_id,'count',affected,'action','revert');
+end;
+$function$
+;
+
 COMMIT;
