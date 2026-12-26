@@ -2,6 +2,14 @@ import assert from "node:assert/strict";import {createRequire} from "node:module
 await page.getByRole("region",{name:"Operaciones fixture"}).getByRole("button",{name:"Ver oferta en mapa"}).click();
 await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"].features.length===0 && document.querySelectorAll("[data-open-offer-id]").length===3);
 assert.deepEqual((await snapshot()).points,[]);assert.equal(await page.getByText("Programadas sin asignar · 1").count(),1);assert.equal(await page.getByText(/No hay línea de recorrido almacenada/).count(),1);assert.equal(await page.evaluate(()=>window.__mapFixture.pins.filter(x=>!x.dataset.openOfferId).length),0);
+await page.evaluate(()=>window.switchFixtureActor("support-fixture"));
+await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"].features.length===4 && document.querySelectorAll("[data-open-offer-id]").length===0);
+assert.equal(await page.getByText("Publicada · programada").count(),0);
+assert.equal(await page.evaluate(()=>window.fixtureSupportReads),0);
+await page.evaluate(()=>window.switchFixtureActor("admin-fixture"));await page.getByRole("region",{name:"Operaciones fixture"}).getByText("Publicada · programada").waitFor();
+await page.getByRole("region",{name:"Operaciones fixture"}).getByRole("button",{name:"Ver oferta en mapa"}).click();
+await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"].features.length===0 && document.querySelectorAll("[data-open-offer-id]").length===3);
+console.log("PASS switching admin to support clears cached exact points/card and makes zero support read RPCs");
 await page.evaluate(()=>window.claimFixtureOffer());await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"].features.length===4 && document.querySelectorAll("[data-open-offer-id]").length===0);
 assert.equal(await page.getByText("Publicada · programada").count(),0);console.log("PASS shared offer read and card -> focused map with three verified points/no job line -> claim removes offer and restores existing jobs");
 }finally{await browser.close();}
