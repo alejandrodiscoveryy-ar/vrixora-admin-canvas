@@ -229,6 +229,8 @@ declare
   v_token_hash text;
   v_session_id uuid;
   v_ttl integer;
+  v_publish_key uuid:=gen_random_uuid();
+  v_publish_digest text;
 begin
   v_actor:=app_private.require_marketplace_care_manual_admin(target_project_id);
   select * into v_quote from public.marketplace_admin_whatsapp_quotes q
@@ -325,10 +327,21 @@ begin
   insert into public.job_events(project_id,job_id,from_status,to_status,action,actor_kind,actor_user_id,
     customer_id,operation_idempotency_key,metadata)
   values(target_project_id,v_job.id,'requested','published','publish','admin',v_actor,
-    v_quote.customer_id,gen_random_uuid(),
+    v_quote.customer_id,v_publish_key,
     jsonb_build_object('price_mode','manual','quote_id',v_quote.id,
       'recommended_price',v_job.recommended_price,'final_price',v_job.final_price,'currency','CUP',
-      'pricing_version',v_job.pricing_version));
+      'pricing_version',v_job.pricing_version,
+      'pricing_engine_version',v_job.pricing_engine_version,
+      'pricing_vehicle_category_code',v_job.pricing_vehicle_category_code,
+      'price_warning_required',false,'price_warning_acknowledged',v_job.price_warning_acknowledged));
+  -- Conserva también el mismo registro de operación que genera el publicador
+  -- común; su clave coincide con job_events y queda dentro de la transacción.
+  v_publish_digest:=encode(extensions.digest(convert_to(jsonb_build_object(
+    'job_id',v_job.id,'final_price',v_job.final_price,
+    'price_warning_acknowledged',false)::text,'UTF8'),'sha256'),'hex');
+  insert into public.marketplace_customer_request_operations(
+    project_id,customer_id,operation_kind,idempotency_key,payload_hash,job_id)
+    values(target_project_id,v_quote.customer_id,'publish_job',v_publish_key,v_publish_digest,v_job.id);
   update public.marketplace_customer_sessions set status='revoked'
     where id=v_session_id and project_id=target_project_id;
   v_digest:=encode(extensions.digest(convert_to(jsonb_build_object('manual_quote_id',v_quote.id,
