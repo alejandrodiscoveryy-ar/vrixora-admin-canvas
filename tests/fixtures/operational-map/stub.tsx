@@ -9,6 +9,9 @@ export async function getMarketplaceOperationalDriverAvatars(){return {};}
 export async function getMarketplaceJobNotificationRecipients(){return [];}
 export function useDriverVerifications(){return {data:{}};}
 export const supabaseServices={marketplace:{getCustomer360:async()=>({customer:null})}};
-export function getSupabaseClient(){return {rpc:async()=>({data:null})};}
+export function getSupabaseClient(){return {rpc:async(name:string)=>{
+ if(name==="admin_marketplace_open_scheduled_ready") return {data:true};
+ if(name==="admin_list_marketplace_operational_open_scheduled_offers") return {data:(window as any).__offerClaimed?[]:[{id:"offer-fixture",pickup_at:new Date(Date.now()+3600000).toISOString(),pickup_local:"2026-12-26 19:00",claim_deadline:new Date(Date.now()+1800000).toISOString(),deadline_local:"2026-12-26 18:30",price_cup:3000,passenger_count:4,vehicle_code:"tricycle",origin_area:"Centro Habana",destination_area:"Cerro",origin:{lat:23.1,lon:-82.4},destination:{lat:23.12,lon:-82.42},waypoints:[{lat:23.11,lon:-82.41}],distance_km:3.8,duration_minutes:15}]};
+ return {data:null};}};}
 export function MarketplaceDispatchReference(){return null;}
 export default function External(){return null;}
