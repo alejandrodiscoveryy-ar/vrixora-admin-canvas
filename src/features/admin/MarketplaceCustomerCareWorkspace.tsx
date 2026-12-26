@@ -764,9 +764,12 @@ export default function MarketplaceCustomerCareWorkspace({
     onError: (err) => toast.error(message(err)),
   });
   const validConfirmationEvidence = confirmationEvidence.trim().length >= 5 && confirmationEvidence.trim().length <= 240;
+  // This client-side hint never substitutes the server’s same-contact ambiguity check.
+  const bareConfirmation = confirmationEvidence.toUpperCase().replace(/[^\p{L}\p{N}]/gu, "") === "ACEPTO";
+  const bareConfirmationNeedsSent = bareConfirmation && (confirmationChannel !== "whatsapp" || whatsappQuote?.status !== "sent");
   const canAttest = useImmediateV2 && !!whatsappQuote && quoteMatchesCurrent && !priorQuoteId
     && (whatsappQuote.status === "quoted" || whatsappQuote.status === "sent")
-    && confirmedFacts && validConfirmationEvidence;
+    && confirmedFacts && validConfirmationEvidence && !bareConfirmationNeedsSent;
   const confirmAttestedQuote = useMutation({
     mutationFn: async () => {
       if (!canAttest || !whatsappQuote) throw new Error("Confirma los datos y documenta la aceptación real del cliente.");
@@ -1322,6 +1325,7 @@ export default function MarketplaceCustomerCareWorkspace({
                         <Textarea id="care-confirmation-evidence" rows={3} maxLength={240} value={confirmationEvidence}
                           onChange={(event) => { setConfirmationEvidence(event.target.value); setConfirmedFacts(false); }}
                           placeholder={confirmationChannel === "whatsapp" ? "ACEPTO (solo una cotización enviada y vigente), o describe la respuesta exacta que identifica esta oferta." : "Resume qué confirmó realmente el cliente, incluida la corrección si la hubo."} />
+                        {bareConfirmationNeedsSent ? <p role="status" className="text-xs text-amber-200">Si solo anotaste ACEPTO, primero marca el envío real por WhatsApp y comprueba la respuesta del cliente. Para otra vía, describe lo que confirmó.</p> : null}
                         <div className="rounded-lg border border-border/50 bg-background/70 p-2 text-xs">
                           <p><strong>Ruta:</strong> {whatsappQuote.origin_text} → {whatsappQuote.destination_text}</p>
                           {whatsappQuote.service_code === "passenger" ? <p><strong>Pasajeros:</strong> {savedPassengerCount(whatsappQuote)}</p> : null}
