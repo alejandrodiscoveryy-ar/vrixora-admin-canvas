@@ -51,7 +51,7 @@ test("live quote and real-radar publish are isolated from permission-gated booki
   );
   assert.match(
     view,
-    /if \(scheduledMode \|\| !originPoint \|\| !destinationPoint\) \{ setQuoteLoading\(false\); return; \}/,
+    /if \(scheduledMode \|\| !immediateFeatureAvailable \|\| !validPassengers \|\| !originPoint \|\| !destinationPoint\) \{ setQuoteLoading\(false\); return; \}/,
   );
   assert.match(view, /const canPublish = !scheduledMode &&/);
   assert.match(view, /const canPrepareWhatsAppQuote = !scheduledMode &&/);
