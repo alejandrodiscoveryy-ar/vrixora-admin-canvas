@@ -205,4 +205,11 @@ do $begin
     raise exception 'DUPLICATE_CODE_ACCEPTED';
   exception when unique_violation then null;end;
 end $;
+-- Browser fixture: a separate still-open offer, safe coarse payload and no PII.
+insert into app_private.marketplace_open_scheduled_route_proofs values
+ ('60000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',3100,'[{"area":"private intermediate"}]',
+ '{"private":"Exact location"}','{"private":"Exact destination"}');
+insert into app_private.marketplace_open_scheduled_offers(id,project_id,status,route_proof_id,pickup_at,claim_deadline,confirmed_at,origin_area,destination_area,vehicle_code,price_cup,passenger_count,notes) values
+ ('70000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','open','60000000-0000-0000-0000-000000000002',
+ now()+interval '3 hours',now()+interval '2 hours',now(),'Playa','Centro Habana','light_car',3000,4,'PRIVATE NOT TO SHARE');
 select 'dispatch references SQL fixture passed' as result;
