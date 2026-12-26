@@ -48,6 +48,7 @@ try{
  assert.equal(await page.getByRole("radio",{name:"Precio calculado por la plataforma"}).isChecked(),true);
  await fillRoute();
  await page.getByRole("radio",{name:"Precio manual autorizado"}).check();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth+2),true,"mobile page should not overflow");
  await page.getByLabel("Precio total (CUP sin centavos)").fill("2500.5");
  await page.getByLabel("Motivo del precio manual (privado)").fill("Acuerdo especial fixture");
  assert.equal(await page.getByRole("button",{name:"Preparar cotización para WhatsApp"}).isDisabled(),true);
@@ -69,7 +70,9 @@ try{
  assert.equal(db.quotes.filter(q=>q.status==="published" && q.price_mode==="manual").length,1);
  console.log("Manual UI → real SQL fixture: 2500 CUP, official 1975, commission snapshot preserved");
 
+ await page.setViewportSize({width:1440,height:900});
  await page.getByRole("button",{name:"Nueva solicitud",exact:true}).click();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth+2),true,"desktop page should not overflow");
  assert.equal(await page.getByRole("radio",{name:"Precio calculado por la plataforma"}).isChecked(),true);
  await fillRoute();
  await acceptQuote(1975);
