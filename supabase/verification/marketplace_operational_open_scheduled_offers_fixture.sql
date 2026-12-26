@@ -1,6 +1,11 @@
 \set ON_ERROR_STOP on
 -- Run after marketplace_open_scheduled_offers_fixture.sql in a disposable database only,
 -- before the concurrent claim/browser exercises consume the open fixture.
+-- The previous open fixture omits the unrelated care quote table. Supply its
+-- minimal columns for the real dispatch-reference migration and use that
+-- exact registry instead of a simulated lookup.
+create table public.marketplace_admin_whatsapp_quotes(id uuid primary key,project_id uuid not null,job_id uuid);
+\ir ../migrations/20261226164500_marketplace_dispatch_references.sql
 \ir ../migrations/20261226194500_marketplace_operational_open_scheduled_offers.sql
 begin;
 do $test$
@@ -18,8 +23,9 @@ begin
   raise exception 'Operational map should include only open confirmed unclaimed fixture';
  end if;
  row_data:=rows_data->0;
+ if row_data->'dispatch_reference' is distinct from 'null'::jsonb then raise exception 'Reference unexpectedly allocated';end if;
  if (select array_agg(k order by k) from jsonb_object_keys(row_data) k) is distinct from
-  array['claim_deadline','deadline_local','destination','destination_area','distance_km','duration_minutes','id','origin','origin_area','passenger_count','pickup_at','pickup_local','price_cup','vehicle_code','waypoints']::text[]
+  array['claim_deadline','deadline_local','destination','destination_area','dispatch_reference','distance_km','duration_minutes','id','origin','origin_area','passenger_count','pickup_at','pickup_local','price_cup','vehicle_code','waypoints']::text[]
  then raise exception 'Unexpected operational payload keys %',row_data;end if;
  if row_data->'origin'<>'{"lat":23.1,"lon":-82.4}'::jsonb
  or row_data->'destination'<>'{"lat":23.12,"lon":-82.42}'::jsonb
@@ -30,6 +36,21 @@ begin
  or (row_data->>'distance_km')::numeric<>3.8 or row_data->>'duration_minutes'<>'20'
  then raise exception 'Operational coordinates/summary mismatch %',row_data;end if;
  if row_data::text like '%privada%' or row_data::text like '%ACEPTO%' then raise exception 'Private labels/evidence leaked';end if;
+
+ -- Even enabled, the read must not allocate historical references.
+ insert into app_private.marketplace_dispatch_reference_policy(project_id,enabled) values(p,true);
+ rows_data:=public.admin_list_marketplace_operational_open_scheduled_offers(p);
+ if rows_data->0->'dispatch_reference' is distinct from 'null'::jsonb
+ or exists(select 1 from app_private.marketplace_dispatch_references) then raise exception 'Read allocated reference';end if;
+ insert into app_private.marketplace_dispatch_references(project_id,entity_kind,entity_id,reference)
+ values(p,'open_offer',open_id,'TUK-ABCDE');
+ rows_data:=public.admin_list_marketplace_operational_open_scheduled_offers(p);
+ if rows_data->0->>'dispatch_reference'<>'TUK-ABCDE'
+ or (select count(*) from app_private.marketplace_dispatch_references)<>1 then raise exception 'Existing reference missing or new allocation';end if;
+ update app_private.marketplace_dispatch_reference_policy set enabled=false where project_id=p;
+ rows_data:=public.admin_list_marketplace_operational_open_scheduled_offers(p);
+ if rows_data->0->'dispatch_reference' is distinct from 'null'::jsonb
+ or (select count(*) from app_private.marketplace_dispatch_references)<>1 then raise exception 'Disabled reference gate ignored';end if;
 
  -- Support, driver, anonymous and cross-project actors cannot enumerate coordinates.
  perform set_config('request.jwt.claim.sub',support::text,true);
