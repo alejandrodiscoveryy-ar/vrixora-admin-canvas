@@ -6,6 +6,7 @@ import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { useProject, useProjectPermissions } from "@/hooks/useProjects";
 import type { ProjectPermission } from "@/lib/services";
 
+const TuktukManualSection = lazy(() => import("@/features/admin/TuktukManualSection"));
 const SystemHealthSection = lazy(() => import("@/features/admin/SystemHealthSection"));
 const GeneralSummary = lazy(() => import("./admin.proyectos.$id.index").then(m => ({ default: m.ResumenPage })));
 const ClientesSection = lazy(() => import("@/features/admin/ClientesSection"));
@@ -26,6 +27,7 @@ import { Card, CardContent } from "@/components/ui/card";
 
 const SECTION_PERMISSION: Record<string, ProjectPermission> = {
   salud: "settings.manage",
+  "manual-procedimientos": "settings.manage",
   "panel-general": "project.view",
   clientes: "customers.view",
   comercial: "commercial.view",
@@ -108,6 +110,8 @@ function SectionPage() {
 
   const content = (() => {
     switch (section) {
+    case "manual-procedimientos":
+      return project.slug === "tuktuk-control" ? <TuktukManualSection projectId={id} /> : <div>Sección no disponible.</div>;
     case "salud":
       return project.slug === "tuktuk-control" ? <SystemHealthSection /> : null;
     case "panel-general":
