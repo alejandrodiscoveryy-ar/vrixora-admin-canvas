@@ -72,9 +72,9 @@ function bridge() {
     if(name==="admin_marketplace_scheduled_assignments_ready"){res.end(JSON.stringify({data:false}));return;}
     if(!Object.hasOwn(signatures,name)) throw new Error("Unexpected fixture RPC "+name);
     const params=signatures[name].map(([key,type])=>literal(args[key],type)).join(",");
-    const result=actorSQL(actor,"select public."+name+"("+params+")");
+    const result=actorSQL(actor,"select to_jsonb(public."+name+"("+params+"))");
     res.end(JSON.stringify({data:JSON.parse(result)}));
-   }catch(e){res.end(JSON.stringify({error:{message:e.stderr?.toString().trim()||e.message}}));}
+   }catch(e){console.error("Fixture RPC/gateway failed:",e.stderr?.toString().trim()||e.message);res.end(JSON.stringify({error:{message:e.stderr?.toString().trim()||e.message}}));}
   });
  }};
 }
