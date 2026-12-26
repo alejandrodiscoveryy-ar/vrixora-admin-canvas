@@ -9,7 +9,7 @@ declare
  owner_id constant uuid:='00000000-0000-4000-8000-000000000010';
  support constant uuid:='00000000-0000-4000-8000-000000000011';
  driver_id constant uuid:='00000000-0000-4000-8000-000000000030';
- open_id uuid; rows_data jsonb; row_data jsonb; v_count integer;
+ open_id uuid; rows_data jsonb; row_data jsonb; dummy_job uuid;
 begin
  select id into strict open_id from public.fixture_offer_ids where name='concurrent';
  perform set_config('request.jwt.claim.sub',owner_id::text,true);
@@ -27,7 +27,7 @@ begin
  or row_data->>'origin_area'<>'Centro Habana'
  or row_data->>'destination_area'<>'Plaza de la Revolución'
  or row_data->>'price_cup'<>'1975' or row_data->>'passenger_count'<>'3'
- or row_data->>'distance_km'<>'3.80' or row_data->>'duration_minutes'<>'20'
+ or (row_data->>'distance_km')::numeric<>3.8 or row_data->>'duration_minutes'<>'20'
  then raise exception 'Operational coordinates/summary mismatch %',row_data;end if;
  if row_data::text like '%privada%' or row_data::text like '%ACEPTO%' then raise exception 'Private labels/evidence leaked';end if;
 
@@ -54,8 +54,8 @@ begin
  if jsonb_array_length(public.admin_list_marketplace_operational_open_scheduled_offers(p))<>0 then raise exception 'Draft offer returned';end if;
  update app_private.marketplace_open_scheduled_offers set status='open' where id=open_id;
  -- Defensive no-job filter, even if persisted status is malformed.
- update app_private.marketplace_open_scheduled_offers set job_id=(select id from public.jobs limit 1)
- where id=open_id;
+ insert into public.jobs(project_id,status) values(p,'published') returning id into dummy_job;
+ update app_private.marketplace_open_scheduled_offers set job_id=dummy_job where id=open_id;
  if jsonb_array_length(public.admin_list_marketplace_operational_open_scheduled_offers(p))<>0 then raise exception 'Materialized job returned';end if;
  update app_private.marketplace_open_scheduled_offers set job_id=null where id=open_id;
 end
