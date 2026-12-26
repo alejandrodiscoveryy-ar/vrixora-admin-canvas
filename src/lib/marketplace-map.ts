@@ -534,6 +534,7 @@ export interface MarketplaceDirectoryDriverMedia {
   avatarUrl: string | null;
   googleAvatarUrl: string | null;
   vehiclePhotos: Record<string, string>;
+  vehiclePhotoAssetIds: Record<string, string | null>;
 }
 
 const DRIVER_DIRECTORY_MEDIA_BATCH_SIZE = 25;
@@ -578,16 +579,21 @@ export async function getMarketplaceDirectoryDriverMedia(
           const driver = record(item);
           const vehicles = Array.isArray(driver.vehicles) ? driver.vehicles as unknown[] : [];
           const vehiclePhotos: Record<string, string> = {};
+          const vehiclePhotoAssetIds: Record<string, string | null> = {};
           for (const item of vehicles) {
             const vehicle = record(item);
             const vehicleId = String(vehicle.vehicle_id ?? "").trim();
             const photoUrl = nullableString(vehicle.photo_url);
-            if (vehicleId && photoUrl) vehiclePhotos[vehicleId] = photoUrl;
+            if (vehicleId && photoUrl) {
+              vehiclePhotos[vehicleId] = photoUrl;
+              vehiclePhotoAssetIds[vehicleId] = nullableString(vehicle.photo_asset_id);
+            }
           }
           return [String(driver.driver_user_id ?? ""), {
             avatarUrl: nullableString(driver.avatar_url),
             googleAvatarUrl: nullableString(driver.google_avatar_url),
             vehiclePhotos,
+            vehiclePhotoAssetIds,
           } satisfies MarketplaceDirectoryDriverMedia];
         }));
       }),

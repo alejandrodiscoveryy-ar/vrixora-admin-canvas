@@ -26,7 +26,8 @@ export type ProjectPermission =
   | "audit.view"
   | "marketplace.view"
   | "marketplace.map.manage"
-  | "marketplace.manage";
+  | "marketplace.manage"
+  | "marketplace.pricing.manage";
 
 export interface ProjectSettings {
   notifyLicenseExpiry: boolean;

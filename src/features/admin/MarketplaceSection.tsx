@@ -1772,10 +1772,19 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     const selected = selectedDriverMedia.data?.[userId];
     const directory = driverMedia.data?.[userId];
     if (!selected && !directory) return null;
+    const vehiclePhotos = { ...directory?.vehiclePhotos, ...selected?.vehiclePhotos };
+    const vehiclePhotoAssetIds = Object.fromEntries(Object.keys(vehiclePhotos).map((vehicleId) => [
+      vehicleId,
+      // Never pair a fresh URL from one response with an older asset ID from another.
+      selected?.vehiclePhotos[vehicleId] !== undefined
+        ? selected.vehiclePhotoAssetIds?.[vehicleId] ?? null
+        : directory?.vehiclePhotoAssetIds?.[vehicleId] ?? null,
+    ]));
     return {
       avatarUrl: selected?.avatarUrl ?? directory?.avatarUrl ?? null,
       googleAvatarUrl: selected?.googleAvatarUrl ?? directory?.googleAvatarUrl ?? null,
-      vehiclePhotos: { ...directory?.vehiclePhotos, ...selected?.vehiclePhotos },
+      vehiclePhotos,
+      vehiclePhotoAssetIds,
     } satisfies MarketplaceDirectoryDriverMedia;
   }, [driver360Id, selectedDriverMedia.data, driverMedia.data]);
   const customerRows = rows(customers);
