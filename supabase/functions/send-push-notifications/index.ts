@@ -214,11 +214,16 @@ export default {
           return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
         }
         const { data: liveJob, error: liveJobError } = await admin.from("jobs")
-          .select("status,assigned_driver_user_id,expires_at,test_deleted_at,is_test,pricing_breakdown")
+          .select("status,assigned_driver_user_id,expires_at,test_deleted_at,is_test,pricing_breakdown,pricing_vehicle_category_code")
           .eq("project_id", row.project_id).eq("id", jobId).maybeSingle();
         if (liveJobError) {
           await releaseForRetry(admin, row, "Could not verify current marketplace job status");
           return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
+        }
+        // WebApp-only Confort launch: never notify an unversioned device.
+        if (liveJob?.pricing_vehicle_category_code === "comfort") {
+          await finishRow(admin,row,"skipped","Comfort device capability not verified");
+          return { sent:0,failed:0,skipped:1,invalid:0 };
         }
         // Para pruebas difusivas, una primera aceptacion no anula los avisos al resto.
         // Exige prueba real verificada en BD y marca explicita en el outbox.

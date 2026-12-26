@@ -99,3 +99,12 @@ test('no confunde notas vacías y no extrae un teléfono desde URL o GPS',()=>{
   assert.equal(parsed.destination,'Vedado');
   assert.ok(parsed.hints.includes('Falta teléfono del cliente.'));
 });
+
+test('Auto Confort explícito nunca se interpreta como Auto estándar',()=>{
+  for(const raw of ["Servicio: Auto Confort", "Vehículo: Confort", "Quiero un auto confort desde Vedado hasta Centro Habana"]) {
+    const result=parse(raw);
+    assert.equal(result.vehicle,"comfort");
+    assert.equal(result.service,"passenger");
+  }
+  assert.equal(parse("Necesito un auto desde Vedado hasta Centro Habana").vehicle,"light_car");
+});
