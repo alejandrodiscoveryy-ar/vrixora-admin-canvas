@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { MarketplaceDispatchReference, useDispatchReferenceReady } from "@/features/admin/MarketplaceDispatchReference";
+import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CheckCircle2, Plus, Route, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -72,11 +74,13 @@ function WaypointField({stop,index,onChange,onRemove}:{stop:Stop;index:number;on
    className="block w-full rounded border border-border/60 p-2 text-left text-xs" onClick={()=>{onChange(point.label,point);setMatches([]);}}>{point.label}</button>)}</div>:null}
  </div>;
 }
-export default function MarketplaceOpenScheduledOffersPanel({active,projectId,customer,origin,destination,vehicleCode,notes,onOpenJob,onNextSegment}:{
+export default function MarketplaceOpenScheduledOffersPanel({active,projectId,customer,origin,destination,vehicleCode,notes,onOpenJob,onNextSegment,focusOfferId}:{
  active:boolean;projectId:string;customer:Customer|null;origin:Endpoint|null;destination:Endpoint|null;vehicleCode:string;notes:string;
- onOpenJob:(id:string)=>void;onNextSegment:()=>void;
+ onOpenJob:(id:string)=>void;onNextSegment:()=>void;focusOfferId?:string;
 }){
  const client=useQueryClient();
+ const referencesReady=useDispatchReferenceReady(projectId,active);
+ const focusedOffer=useRef<string|null>(null);
  const [pickup,setPickup]=useState("");
  const [passengers,setPassengers]=useState("1");
  const [stops,setStops]=useState<Stop[]>([]);
@@ -115,6 +119,12 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
  const listKey=["care-open-scheduled-offers",projectId];
  const offers=useQuery({queryKey:listKey,queryFn:()=>rpc<Offer[]>("admin_list_marketplace_open_scheduled_offers",{p_project_id:projectId}),
  enabled:active,refetchInterval:active?30_000:false,refetchIntervalInBackground:false});
+ useEffect(()=>{
+  if(!active||!focusOfferId){focusedOffer.current=null;return;}
+  if(focusedOffer.current===focusOfferId||!offers.data?.some(row=>row.id===focusOfferId))return;
+  focusedOffer.current=focusOfferId;
+  document.getElementById("dispatch-open-offer-"+focusOfferId)?.scrollIntoView({block:"center"});
+ },[active,focusOfferId,offers.data]);
  const verify=useMutation({
   mutationFn:async()=>{
    if(!routeInput||!routeFingerprint)throw new Error("Completa ruta, hora y pasajeros.");
@@ -210,7 +220,8 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
     const key=request?.fingerprint===fingerprint?request.key:crypto.randomUUID();setRequest({key,fingerprint});prepare.mutate({key,currentFingerprint:fingerprint});
   }}>{prepare.isPending?"Guardando…":"Preparar cotización programada"}</Button>
   {draft?<div className="space-y-2 rounded-xl border border-emerald-400/30 p-3">
-    <p className="text-sm font-semibold">Referencia {draft.id.slice(0,8).toUpperCase()} · {formatCUP(draft.price_cup)}</p>
+    <p className="text-sm font-semibold">Referencia de cotización {draft.id.slice(0,8).toUpperCase()} · {formatCUP(draft.price_cup)}</p>
+    <MarketplaceDispatchReference projectId={projectId} kind="open_offer" id={draft.id} />
     {!draftCurrent?<p role="alert" className="text-xs text-amber-200">El formulario cambió. Recupera esta cotización guardada desde la lista o cancélala antes de preparar otra.</p>:null}
     <Textarea aria-label="Cotización programada para el cliente" readOnly rows={8} value={quoteText}/>
     <Button type="button" variant="outline" size="sm" onClick={async()=>{try{await navigator.clipboard.writeText(quoteText);toast.success("Cotización copiada.");}catch{toast.error("Selecciona el texto para copiarlo.");}}}>Copiar cotización</Button>
@@ -227,9 +238,11 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
   <div className="space-y-2 border-t border-border pt-3"><h4 className="font-semibold">Ofertas programadas</h4>
    <Button type="button" variant="outline" size="sm" onClick={()=>void offers.refetch()}>Actualizar ofertas</Button>
    {offers.isError?<p role="alert" className="text-xs text-amber-200">No se pudieron cargar las ofertas.</p>:null}
-   {(offers.data??[]).map(row=><article key={row.id} className="space-y-1 rounded-lg border border-border/60 p-2 text-xs">
+   {(offers.data??[]).map((row,index)=><article key={row.id} id={"dispatch-open-offer-"+row.id} className={"space-y-1 rounded-lg border p-2 text-xs "+(row.id===focusOfferId?"border-cyan-400 ring-2 ring-cyan-400/40":"border-border/60")}>
     <p className="font-semibold">{row.pickup_local} · {formatCUP(row.price_cup)} · {statusLabels[row.status]??row.status}</p>
     <p>{row.customer_name} · {row.origin_text} → {row.destination_text} ({row.passenger_count} pasajeros)</p>
+    {(index<12 || row.id===focusOfferId) ? <MarketplaceDispatchReference projectId={projectId} kind="open_offer" id={row.id} /> : null}
+    {row.status==="open" && referencesReady ? <MarketplaceServiceShareButton projectId={projectId} offerId={row.id} /> : null}
     {row.status==="draft"?<Button type="button" variant="outline" size="sm" onClick={()=>{setSelectedDraft({row,fingerprint:null});setExcerpt("");setReviewed(false);}}>Recuperar cotización</Button>:null}
     {row.status==="open"?<Button type="button" variant="ghost" size="sm" disabled={cancel.isPending} onClick={()=>{if(window.confirm("¿Retirar esta oferta antes de asignar?"))cancel.mutate(row.id);}}>Retirar oferta</Button>:null}
     {row.job_id?<Button type="button" variant="outline" size="sm" onClick={()=>onOpenJob(row.job_id!)}><CheckCircle2 className="mr-1 h-4 w-4"/>Ver carrera asignada</Button>:null}
