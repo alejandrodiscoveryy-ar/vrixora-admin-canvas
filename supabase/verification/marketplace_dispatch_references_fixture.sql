@@ -49,7 +49,7 @@ end $$;
 create function app_private.open_scheduled_valid_area(p text) returns boolean language sql immutable as
 $$select coalesce(p in ('Centro Habana','Playa'),false)$$;
 
-\ir ../migrations/20261226163000_marketplace_dispatch_references.sql
+\ir ../migrations/20261226164500_marketplace_dispatch_references.sql
 create function pg_temp.assert_true(ok boolean,description text) returns void language plpgsql as
 $$ begin if ok is distinct from true then raise exception 'ASSERTION: %',description;end if;end $$;
 insert into public.projects values
@@ -198,13 +198,13 @@ select set_config('request.jwt.claim.sub','20000000-0000-0000-0000-000000000001'
 
 -- Seed 300...009 was created dormant; leave it unallocated for race test.
 select pg_temp.assert_true(not exists(select 1 from app_private.marketplace_dispatch_references where entity_id='30000000-0000-0000-0000-000000000009'),'deferred historical race seed unallocated');
-do $begin
+do $$begin
   begin
     insert into app_private.marketplace_dispatch_references(project_id,entity_kind,entity_id,reference)
     values('10000000-0000-0000-0000-000000000002','quote','30000000-0000-0000-0000-000000000010',(select ref from fixture_refs where label='historic'));
     raise exception 'DUPLICATE_CODE_ACCEPTED';
   exception when unique_violation then null;end;
-end $;
+end $$;
 -- Browser fixture: a separate still-open offer, safe coarse payload and no PII.
 insert into app_private.marketplace_open_scheduled_route_proofs values
  ('60000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001',3100,'[{"area":"private intermediate"}]',
@@ -216,10 +216,10 @@ insert into app_private.marketplace_open_scheduled_offers(id,project_id,status,r
 begin;
 update app_private.marketplace_open_scheduled_offers
  set claim_deadline=now()-interval '1 second' where id='70000000-0000-0000-0000-000000000002';
-do $begin
+do $$begin
  begin perform public.admin_get_marketplace_open_offer_whatsapp_payload('10000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000002');
  raise exception 'EXPIRED_SHARE_ALLOWED';exception when invalid_parameter_value then null;end;
-end $;
+end $$;
 rollback;
 begin;
 update app_private.marketplace_dispatch_reference_policy set enabled=false
@@ -227,10 +227,10 @@ update app_private.marketplace_dispatch_reference_policy set enabled=false
 select pg_temp.assert_true(not public.admin_marketplace_dispatch_references_ready('10000000-0000-0000-0000-000000000001')
  and public.admin_get_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001','quote','30000000-0000-0000-0000-000000000001') is null
  and public.admin_lookup_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001',(select ref from fixture_refs where label='historic')) is null,'emergency gate stops reads but preserves registry');
-do $begin
+do $$begin
  begin perform public.admin_get_marketplace_open_offer_whatsapp_payload('10000000-0000-0000-0000-000000000001','70000000-0000-0000-0000-000000000002');
  raise exception 'DISABLED_SHARE_ALLOWED';exception when invalid_parameter_value then null;end;
-end $;
+end $$;
 rollback;
 select pg_temp.assert_true(public.admin_get_marketplace_dispatch_reference('10000000-0000-0000-0000-000000000001','quote','30000000-0000-0000-0000-000000000001')=(select ref from fixture_refs where label='historic'),'re-enable keeps code');
 begin;
