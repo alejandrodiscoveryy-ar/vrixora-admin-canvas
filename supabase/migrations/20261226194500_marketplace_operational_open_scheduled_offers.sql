@@ -6,6 +6,7 @@ begin
  return coalesce((
   select jsonb_agg(jsonb_build_object(
    'id',o.id,
+   'dispatch_reference',ref.reference,
    'pickup_at',o.pickup_at,
    'pickup_local',to_char(app_private.marketplace_havana_official_time(o.pickup_at,'America/Havana'),'YYYY-MM-DD HH24:MI'),
    'claim_deadline',o.claim_deadline,
@@ -32,6 +33,9 @@ begin
   ) o
   join app_private.marketplace_open_scheduled_route_proofs p
    on p.project_id=o.project_id and p.id=o.route_proof_id
+  left join app_private.marketplace_dispatch_references ref
+   on ref.project_id=o.project_id and ref.entity_kind='open_offer' and ref.entity_id=o.id
+    and app_private.dispatch_references_live(o.project_id)
  ),'[]'::jsonb);
 end
 $$;
