@@ -70,6 +70,25 @@ try {
  console.log("Actual canonical cancellation fixture passed for driver/customer/Admin");
 
  }
+ if(process.env.MARKETPLACE_SCHEDULED_MANUAL_FINISH_ISOLATED==='1') {
+   await db.exec(`alter table app_private.marketplace_scheduled_assignments
+       add column duration_minutes integer not null default 30 check(duration_minutes between 5 and 720);
+     alter table public.marketplace_driver_customer_ratings
+       add column customer_id uuid, add column stars smallint, add column internal_note text,
+       add column idempotency_key uuid;
+     create unique index fixture_driver_customer_rating_job
+       on public.marketplace_driver_customer_ratings(project_id,job_id);
+     create unique index fixture_driver_customer_rating_key
+       on public.marketplace_driver_customer_ratings(project_id,driver_user_id,idempotency_key);
+     create function app_private.marketplace_scheduled_pilot_driver_live(uuid,uuid)
+     returns boolean language sql stable as $
+       select exists(select 1 from public.driver_profiles
+        where project_id=$1 and user_id=$2 and status='active' and suspended_at is null)
+     $;`);
+   await db.exec(read('supabase/migrations/20261226151200_marketplace_private_scheduled_manual_finish.sql'));
+   await db.exec(read('supabase/verification/marketplace_scheduled_manual_finish_isolated.sql'));
+   console.log('private manual finish passed in disposable PostgreSQL');
+ }
  if(process.env.MARKETPLACE_WALLET_TRANSFER_ISOLATED==='1') {
    await db.exec(read('supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql'));
    await db.exec(read('supabase/verification/marketplace_wallet_account_transfer_isolated.sql'));
