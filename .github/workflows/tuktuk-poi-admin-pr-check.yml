@@ -19,6 +19,9 @@ on:
       - '.github/workflows/tuktuk-poi-*.yml'
       - 'tests/marketplace_territorial_poi.test.mjs'
       - 'tests/admin_mobile_map_compact.test.mjs'
+      - 'tests/fixtures/operational-map/**'
+      - 'tests/admin_operational_map_focus_browser.mjs'
+      - 'tests/operational-map-browser.vite.mjs'
       - 'tests/admin_map_hidden_polling.test.mjs'
       - 'tests/admin_sidebar_collapse.test.mjs'
       - 'tests/admin_workspace_sidebar_navigation.test.mjs'
@@ -62,3 +65,17 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
+
+      - name: Exercise actual operational map component with isolated Mapbox/data adapters
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/map-playwright" --no-audit --no-fund --ignore-scripts playwright@1.51.1
+          node "$RUNNER_TEMP/map-playwright/node_modules/playwright/cli.js" install --with-deps chromium
+          export CARE_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/map-playwright/package.json"
+          ./node_modules/.bin/vite --config tests/operational-map-browser.vite.mjs > "$RUNNER_TEMP/map-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/map-vite.log"' EXIT
+          for attempt in $(seq 1 30); do if curl --fail --silent http://127.0.0.1:4180/ >/dev/null; then break; fi; sleep 1; done
+          curl --fail --silent http://127.0.0.1:4180/ >/dev/null
+          node tests/admin_operational_map_focus_browser.mjs
+          node --test tests/admin_service_card_toggle.test.mjs tests/admin_map_coverage_v3.test.mjs tests/marketplace_route_visual_style.test.mjs
