@@ -1,0 +1,36 @@
+name: Care manual price isolated
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261226140000_marketplace_care_manual_price.sql'
+      - 'supabase/verification/marketplace_care_manual_price_fixture.sql'
+      - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
+      - 'tests/admin_care_manual_price.test.mjs'
+      - '.github/workflows/care-manual-price-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: care_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d care_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test admin workspace contracts
+        run: node --test tests/admin_care_manual_price.test.mjs tests/admin_customer_care_phase2.test.mjs tests/admin_whatsapp_care_workflow.test.mjs
+      - name: Test actual SQL functions on disposable PostgreSQL
+        run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d care_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_care_manual_price_fixture.sql
