@@ -135,3 +135,4 @@ jobs:
           node supabase/verification/drafts/comfort-runtime/list-accept-fixture.mjs
           node supabase/verification/drafts/comfort-runtime/customer-fixture.mjs
           node supabase/verification/drafts/comfort-runtime/dispatch-candidate-fixture.mjs
+          node supabase/verification/drafts/comfort-runtime/certification-fixture.mjs
