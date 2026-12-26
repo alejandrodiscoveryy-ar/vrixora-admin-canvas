@@ -1129,7 +1129,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
   const paymentDestination = useTopupPaymentDestination(projectId, canManagePayments && tab === "recargas");
 
   const queryClient = useQueryClient();
-  const operationalOffers = useOperationalOpenOffers(projectId, canManageMarketplace && (tab === "trabajos" || tab === "mapa"));
+  const operationalOffers = useOperationalOpenOffers(projectId, canManageMarketplace && canCustomers && (tab === "trabajos" || tab === "mapa"));
   const visibleOperationalOffers = (!status || status === "published") && (!service || service === "passenger") ? operationalOffers.rows : [];
 
   // Mantener montado el mapa al alternar vistas, pero no cargarlo hasta abrir Mapa.
