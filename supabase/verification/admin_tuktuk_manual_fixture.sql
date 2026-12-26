@@ -11,8 +11,8 @@ INSERT INTO public.projects VALUES ('00000000-0000-0000-0000-000000000001','tukt
 INSERT INTO public.project_members VALUES ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000012','admin'), ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000013','support');
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 -- Same authorization predicates as the observed production helpers; fixture data only.
-CREATE FUNCTION app_private.is_project_owner(target_project_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $ SELECT (SELECT auth.uid()) IS NOT NULL AND EXISTS (SELECT 1 FROM public.projects WHERE id = target_project_id AND owner_id = (SELECT auth.uid())) $;
-CREATE FUNCTION app_private.is_project_administrator(target_project_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $ SELECT (SELECT auth.uid()) IS NOT NULL AND EXISTS (SELECT 1 FROM public.project_members m WHERE m.project_id = target_project_id AND m.user_id = (SELECT auth.uid()) AND m.role = 'admin') $;
+CREATE FUNCTION app_private.is_project_owner(target_project_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$ SELECT (SELECT auth.uid()) IS NOT NULL AND EXISTS (SELECT 1 FROM public.projects WHERE id = target_project_id AND owner_id = (SELECT auth.uid())) $$;
+CREATE FUNCTION app_private.is_project_administrator(target_project_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$ SELECT (SELECT auth.uid()) IS NOT NULL AND EXISTS (SELECT 1 FROM public.project_members m WHERE m.project_id = target_project_id AND m.user_id = (SELECT auth.uid()) AND m.role = 'admin') $$;
 REVOKE ALL ON FUNCTION app_private.is_project_administrator(uuid) FROM PUBLIC,anon,authenticated;
 \ir ../migrations/20261226181000_admin_tuktuk_procedure_manual.sql
 DO $$ BEGIN
