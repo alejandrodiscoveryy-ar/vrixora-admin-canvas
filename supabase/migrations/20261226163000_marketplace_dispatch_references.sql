@@ -44,7 +44,7 @@ $$;
 -- inserts below resolve after all those links exist, avoiding orphan aliases.
 create function app_private.resolve_marketplace_dispatch_reference(
   p_project uuid,p_kind text,p_id uuid
-) returns table(canonical_kind text,canonical_id uuid,resolved_job_id uuid)
+) returns table(canonical_kind text,canonical_id uuid,resolved_job_id uuid,actionable_entity_id uuid)
 language plpgsql stable set search_path to ''
 as $$
 declare
@@ -59,6 +59,7 @@ declare
   v_seen uuid[]:='{}'::uuid[];
   v_open uuid;
   v_candidate uuid;
+  v_actionable uuid;
 begin
   if p_project is null or p_id is null or p_kind is null then return; end if;
   if v_kind not in ('job','request','quote','open_offer','assignment') then return; end if;
@@ -68,7 +69,7 @@ begin
       then return; end if;
     select j.id into v_job from public.jobs j where j.project_id=p_project and j.service_request_id=v_id;
     if v_job is null then
-      return query select 'request'::text,v_id,null::uuid;
+      return query select 'request'::text,v_id,null::uuid,v_id;
       return;
     end if;
     v_kind:='job'; v_id:=v_job;
@@ -91,7 +92,7 @@ begin
         select l.assignment_id into v_candidate from app_private.marketplace_scheduled_commercial_links l
         where l.project_id=p_project and l.job_id=v_job;
         if found then v_kind:='assignment'; v_id:=v_candidate;
-        else return query select 'request'::text,v_request,v_job; return;
+        else return query select 'request'::text,v_request,v_job,v_request; return;
         end if;
       end if;
     end if;
@@ -125,6 +126,7 @@ begin
       exit when v_next is null;
       v_current:=v_next;
     end loop;
+    v_actionable:=v_current;
     if v_job is null then v_job:=v_candidate;
     elsif v_candidate is distinct from v_job then return;
     end if;
@@ -143,7 +145,7 @@ begin
       exit when v_previous is null;
       v_id:=v_previous;
     end loop;
-    if v_kind='assignment' and v_job is null then
+    if v_kind='assignment' then
       with recursive descendants as (
         select a.id,a.created_at,array[a.id] path from app_private.marketplace_scheduled_assignments a
         where a.project_id=p_project and a.id=v_id
@@ -152,9 +154,10 @@ begin
         join descendants d on a.reassigned_from_id=d.id
         where a.project_id=p_project and not a.id=any(d.path) and cardinality(d.path)<64
       )
-      select l.job_id into v_job from descendants d
-      join app_private.marketplace_scheduled_commercial_links l on l.project_id=p_project and l.assignment_id=d.id
+      select d.id,l.job_id into v_actionable,v_candidate from descendants d
+      left join app_private.marketplace_scheduled_commercial_links l on l.project_id=p_project and l.assignment_id=d.id
       order by d.created_at desc,d.id desc limit 1;
+      if v_job is null then v_job:=v_candidate; end if;
     end if;
   end if;
 
@@ -168,7 +171,7 @@ begin
   if v_job is not null and not exists(select 1 from public.jobs j
     where j.project_id=p_project and j.id=v_job and not j.is_test and j.test_deleted_at is null)
     then return; end if;
-  return query select v_kind,v_id,v_job;
+  return query select v_kind,v_id,v_job,coalesce(v_actionable,v_id);
 end
 $$;
 
@@ -234,7 +237,7 @@ begin
   if not found or v_source.canonical_kind is distinct from v_entry.entity_kind
     or v_source.canonical_id is distinct from v_entry.entity_id then return null; end if;
   return jsonb_build_object('reference',v_entry.reference,'entity_kind',v_entry.entity_kind,
-    'entity_id',v_entry.entity_id,'job_id',v_source.resolved_job_id);
+    'entity_id',v_source.actionable_entity_id,'job_id',v_source.resolved_job_id);
 end
 $$;
 
