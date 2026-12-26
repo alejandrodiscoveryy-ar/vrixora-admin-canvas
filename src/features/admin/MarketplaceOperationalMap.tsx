@@ -810,6 +810,7 @@ export default function MarketplaceOperationalMap({
   const [agendaCollapsed, setAgendaCollapsed] = useState(true);
   const panelOpen = !agendaCollapsed;
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [focusedJobId, setFocusedJobId] = useState<string | null>(null);
   const [customerDetailsJobId, setCustomerDetailsJobId] = useState<string | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapInitNonce, setMapInitNonce] = useState(0);
@@ -826,6 +827,7 @@ export default function MarketplaceOperationalMap({
   const coverageClusterMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const mapInitRetryRef = useRef(0);
   const lastFocusedJobIdRef = useRef<string | null>(null);
+  const fleetCameraRef = useRef<{center: mapboxgl.LngLat; zoom: number; bearing: number; pitch: number} | null>(null);
   const featureSignatureRef = useRef({ points: "", routes: "" });
 
   // Move the desktop toolbar only when the map is active and the header has room.
@@ -1009,7 +1011,7 @@ export default function MarketplaceOperationalMap({
   const staticFallback = useQuery({
     queryKey: ["marketplace-operational-map-static-fallback", projectId, routeKey],
     queryFn: () => getMarketplaceOperationalStaticMap(projectId, { showRoutes: layers.routes }),
-    enabled: isVisible && Boolean(operational.data && mapConfig.isError),
+    enabled: isVisible && !focusedJobId && Boolean(operational.data && mapConfig.isError),
     staleTime: 20_000,
   });
 
@@ -1017,6 +1019,43 @@ export default function MarketplaceOperationalMap({
     () => operational.data?.jobs.find((job) => job.jobId === selectedJobId) ?? null,
     [operational.data?.jobs, selectedJobId],
   );
+
+  const focusedJob = useMemo(
+    () => operational.data?.jobs.find((job) => job.jobId === focusedJobId) ?? null,
+    [operational.data?.jobs, focusedJobId],
+  );
+  const focusedDriver = useMemo(() => focusedJob?.driverUserId && focusedJob.vehicleId
+    ? operational.data?.drivers.find((driver) =>
+        driver.driverUserId === focusedJob.driverUserId &&
+        driver.vehicleId === focusedJob.vehicleId &&
+        driver.locationFresh &&
+        mapPositionAgeMs(driver.capturedAt) != null &&
+        mapPositionAgeMs(driver.capturedAt)! <= Math.min(300, driver.freshnessSeconds || 300) * 1000 &&
+        driverCoordinate(driver) != null &&
+        driver.lastLocationSource !== "coverage" && driver.lastLocationSource !== "retained_gps") ?? null
+    : null, [operational.data?.drivers, focusedJob]);
+  const mapJobs = useMemo(() => focusedJobId
+    ? (focusedJob ? [focusedJob] : [])
+    : operational.data?.jobs ?? [], [focusedJobId, focusedJob, operational.data?.jobs]);
+  const enterServiceFocus = useCallback((jobId: string) => {
+    const map = mapRef.current;
+    if (!focusedJobId && map && mapLoaded) {
+      fleetCameraRef.current = {center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch()};
+    }
+    setFocusedJobId(jobId);
+    setMapViewMode("operations");
+    jobHoverPopupRef.current?.remove();
+  }, [focusedJobId, mapLoaded]);
+  const clearServiceFocus = useCallback(() => {
+    setFocusedJobId(null);
+    lastFocusedJobIdRef.current = null;
+    jobHoverPopupRef.current?.remove();
+    if (fleetCameraRef.current && mapRef.current) mapRef.current.jumpTo(fleetCameraRef.current);
+    fleetCameraRef.current = null;
+  }, []);
+  useEffect(() => {
+    if (focusedJobId && operational.data && !focusedJob) clearServiceFocus();
+  }, [focusedJobId, focusedJob, operational.data, clearServiceFocus]);
 
   const customerDetailsJob = useMemo(
     () => operational.data?.jobs.find((job) => job.jobId === customerDetailsJobId) ?? null,
@@ -1445,7 +1484,8 @@ export default function MarketplaceOperationalMap({
 
     if (layers.drivers || mapViewMode === "coverage") {
       for (const driver of operational.data?.drivers ?? []) {
-        if (mapViewMode === "operations" && !showAllFleetInOperations && !driver.acceptingJobs && !driver.activeJobId) continue;
+        if (focusedJobId && driver !== focusedDriver) continue;
+        if (!focusedJobId && mapViewMode === "operations" && !showAllFleetInOperations && !driver.acceptingJobs && !driver.activeJobId) continue;
         if (mapViewMode === "coverage" && !coverageDriverIds.has(driver.driverUserId)) continue;
 
         const coordinate = driverCoordinate(driver);
@@ -1544,6 +1584,7 @@ export default function MarketplaceOperationalMap({
           ? (event) => {
               event.stopPropagation();
               setSelectedJobId(driver.activeJobId);
+              enterServiceFocus(driver.activeJobId);
               setCustomerDetailsJobId(driver.activeJobId);
               setAgendaTab("services");
               setAgendaCollapsed(false);
@@ -1566,7 +1607,7 @@ export default function MarketplaceOperationalMap({
         markers.delete(driverUserId);
       }
     }
-  }, [operational.data?.drivers, layers.drivers, mapLoaded, mapViewMode, coverageDriverIds, showAllFleetInOperations]);
+  }, [operational.data?.drivers, layers.drivers, mapLoaded, mapViewMode, coverageDriverIds, showAllFleetInOperations, focusedJobId, focusedDriver, enterServiceFocus]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1722,6 +1763,7 @@ export default function MarketplaceOperationalMap({
       element.onclick = (event) => {
         event.stopPropagation();
         setSelectedJobId(job.jobId);
+        enterServiceFocus(job.jobId);
         setCustomerDetailsJobId(job.jobId);
         setAgendaTab("services");
         setAgendaCollapsed(false);
@@ -1775,7 +1817,7 @@ export default function MarketplaceOperationalMap({
       };
     };
 
-    for (const job of operational.data?.jobs ?? []) {
+    for (const job of mapJobs) {
       renderMarker(job, "pickup", jobCoordinate(job, "origin"));
 
       renderMarker(job, "destination", jobCoordinate(job, "destination"));
@@ -1788,7 +1830,8 @@ export default function MarketplaceOperationalMap({
       }
     }
   }, [
-    operational.data?.jobs,
+    mapJobs,
+    enterServiceFocus,
     layers.pickups,
     layers.destinations,
     mapLoaded,
@@ -1800,7 +1843,7 @@ export default function MarketplaceOperationalMap({
     if (!data) return [];
     const features: Array<Record<string, unknown>> = [];
 
-    for (const job of data.jobs) {
+    for (const job of mapJobs) {
       const origin = jobCoordinate(job, "origin");
       const destination = jobCoordinate(job, "destination");
       if (origin) {
@@ -1837,7 +1880,7 @@ export default function MarketplaceOperationalMap({
     }
 
     return features;
-  }, [operational.data, selectedJobId]);
+  }, [operational.data, mapJobs, selectedJobId]);
 
   // Evitar decodificar polilineas de Mapbox con cada actualizacion del GPS.
   const decodedRoutes = useMemo(
@@ -1850,7 +1893,7 @@ export default function MarketplaceOperationalMap({
   );
 
   const routeFeatures = useMemo(() => {
-    const jobs = operational.data?.jobs ?? [];
+    const jobs = mapJobs;
     const drivers = operational.data?.drivers ?? [];
 
     const activeJobIds = new Set(jobs.map((job) => job.jobId));
@@ -1881,14 +1924,16 @@ export default function MarketplaceOperationalMap({
         endAnchor = jobCoordinate(job, "destination");
       }
 
+      // In focused mode display only provider geometry, never fabricate a GPS trail or straight connector.
+      if (focusedJobId && route.segment === "pickup" && !focusedDriver) return [];
       const anchoredCoordinates = [...coordinates];
 
-      if (startAnchor && !coordinatesAlmostEqual(startAnchor, anchoredCoordinates[0])) {
+      if (!focusedJobId && startAnchor && !coordinatesAlmostEqual(startAnchor, anchoredCoordinates[0])) {
         anchoredCoordinates.unshift(startAnchor);
       }
 
       if (
-        endAnchor &&
+        !focusedJobId && endAnchor &&
         !coordinatesAlmostEqual(endAnchor, anchoredCoordinates[anchoredCoordinates.length - 1])
       ) {
         anchoredCoordinates.push(endAnchor);
@@ -1909,7 +1954,7 @@ export default function MarketplaceOperationalMap({
         },
       ];
     });
-  }, [operational.data?.drivers, operational.data?.jobs, decodedRoutes, selectedJobId]);
+  }, [operational.data?.drivers, mapJobs, decodedRoutes, selectedJobId, focusedJobId, focusedDriver]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1973,6 +2018,7 @@ export default function MarketplaceOperationalMap({
 
       if (jobId) {
         setSelectedJobId(jobId);
+        enterServiceFocus(jobId);
         setCustomerDetailsJobId(jobId);
         setAgendaTab("services");
         setAgendaCollapsed(false);
@@ -2000,12 +2046,14 @@ export default function MarketplaceOperationalMap({
         map.off("mouseleave", layer, clearPointer);
       }
     };
-  }, [mapLoaded]);
+  }, [mapLoaded, enterServiceFocus]);
 
   const focusJob = useCallback(
     (job: MarketplaceOperationalJob | null) => {
       const map = mapRef.current;
-      if (!map || !job) return;
+      if (!job) return;
+      enterServiceFocus(job.jobId);
+      if (!map) return;
 
       // No devolver el mapa al centro en cada actualizacion periodica de datos.
       lastFocusedJobIdRef.current = job.jobId;
@@ -2016,12 +2064,12 @@ export default function MarketplaceOperationalMap({
       if (destination) bounds.extend(destination);
 
       const driver = operational.data?.drivers.find(
-        (item) => item.driverUserId === job.driverUserId,
+        (item) => job.vehicleId && item.vehicleId === job.vehicleId && item.driverUserId === job.driverUserId && item.locationFresh && mapPositionAgeMs(item.capturedAt) != null && mapPositionAgeMs(item.capturedAt)! <= Math.min(300, item.freshnessSeconds || 300) * 1000 && item.lastLocationSource !== "coverage" && item.lastLocationSource !== "retained_gps",
       );
       const driverPoint = driver ? driverCoordinate(driver) : null;
       if (driverPoint) bounds.extend(driverPoint);
 
-      const jobRoutes = routes.data?.filter((item) => item.jobId === job.jobId) ?? [];
+      const jobRoutes = routes.data?.filter((item) => item.jobId === job.jobId && (item.segment !== "pickup" || driverPoint)) ?? [];
 
       for (const route of jobRoutes) {
         for (const coordinate of decodePolyline(route.polyline)) {
@@ -2042,13 +2090,13 @@ export default function MarketplaceOperationalMap({
         });
       }
     },
-    [expanded, panelOpen, operational.data?.drivers, routes.data],
+    [expanded, panelOpen, operational.data?.drivers, routes.data, enterServiceFocus],
   );
 
   useEffect(() => {
-    if (!mapLoaded || !selectedJob || lastFocusedJobIdRef.current === selectedJob.jobId) return;
-    focusJob(selectedJob);
-  }, [selectedJob, focusJob, mapLoaded]);
+    if (!mapLoaded || !focusedJob || lastFocusedJobIdRef.current === focusedJob.jobId) return;
+    focusJob(focusedJob);
+  }, [focusedJob, focusJob, mapLoaded]);
 
   if (operational.isLoading) {
     return (
@@ -2315,7 +2363,7 @@ export default function MarketplaceOperationalMap({
                     key={mode}
                     type="button"
                     aria-pressed={mapViewMode === mode}
-                    onClick={() => setMapViewMode(mode)}
+                    onClick={() => { if (mode === "coverage") clearServiceFocus(); setMapViewMode(mode); }}
                     className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition-colors sm:rounded-xl sm:px-3.5 sm:py-2 sm:text-xs ${mapViewMode === mode ? "bg-cyan-600 text-white" : "text-slate-200 hover:bg-white/10"}`}
                   >
                     {label}
@@ -2344,13 +2392,14 @@ export default function MarketplaceOperationalMap({
                   )}
                   <button
                     type="button"
-                    aria-pressed={layers.drivers && showAllFleetInOperations}
+                    aria-pressed={!focusedJobId && layers.drivers && showAllFleetInOperations}
                     title="Muestra toda la flota con ubicación conocida en Operaciones, sin cambiar los filtros de Cobertura."
                     onClick={() => {
-                      setShowAllFleetInOperations((current) => !current);
+                      if (focusedJobId) { clearServiceFocus(); setShowAllFleetInOperations(true); }
+                      else setShowAllFleetInOperations((current) => !current);
                       setLayers((current) => ({ ...current, drivers: true }));
                     }}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-[11px] font-semibold transition-colors ${layers.drivers && showAllFleetInOperations ? "border-sky-400/60 bg-sky-500/25 text-sky-100" : "border-white/10 bg-background/25 text-muted-foreground hover:bg-background/40"}`}
+                    className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-[11px] font-semibold transition-colors ${!focusedJobId && layers.drivers && showAllFleetInOperations ? "border-sky-400/60 bg-sky-500/25 text-sky-100" : "border-white/10 bg-background/25 text-muted-foreground hover:bg-background/40"}`}
                   >
                     <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
                     Toda la flota
@@ -2411,7 +2460,8 @@ export default function MarketplaceOperationalMap({
                   ))}
                 </div>
               )}
-              {mapViewMode === "operations" &&
+              {focusedJobId ? (<div role="status" className="max-w-md rounded-xl border border-cyan-400/30 bg-slate-950/85 px-3 py-2 text-[11px] text-slate-100 shadow-lg"><strong>Servicio seleccionado</strong><p>Recogida y destino · rutas calculadas: azul hacia cliente, amarillo hacia destino. No es una trayectoria GPS recorrida. Las paradas no están disponibles en estos datos.</p><p>{focusedDriver ? "GPS reciente del conductor asignado." : "Sin GPS reciente del conductor asignado."}</p><button type="button" className="mt-1 underline text-cyan-200" onClick={() => { clearServiceFocus(); setShowAllFleetInOperations(true); setLayers((current) => ({...current, drivers: true})); }}>Volver a toda la flota</button></div>) : null}
+              {!focusedJobId && mapViewMode === "operations" &&
               layers.drivers &&
               staleWorkingDriversWithLocation > 0 &&
               !(operational.data?.drivers ?? []).some(
@@ -2467,7 +2517,7 @@ export default function MarketplaceOperationalMap({
               <div className="flex h-full min-h-[420px] items-center justify-center">
                 <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
-            ) : staticFallback.data ? (
+            ) : staticFallback.data && !focusedJobId ? (
               <img
                 src={staticFallback.data.dataUrl}
                 alt="Mapa operativo de TukTuk Marketplace"
