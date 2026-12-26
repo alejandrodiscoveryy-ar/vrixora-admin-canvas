@@ -15,6 +15,25 @@ alter table public.marketplace_admin_whatsapp_quotes
       and manual_reason is not null and char_length(btrim(manual_reason)) between 3 and 240)
   );
 
+-- Una clave ya vinculada a cotización manual no puede convertirse en una
+-- publicación directa de tarifa oficial. La verificación ocurre en el mismo
+-- commit que crea el trabajo; cualquier carrera previa se revierte si falla.
+create or replace function app_private.guard_care_manual_quote_job_link()
+returns trigger language plpgsql security invoker set search_path to '' as $fn$
+begin
+  if exists(select 1 from public.marketplace_admin_whatsapp_quotes q
+    where q.project_id=new.project_id and q.request_key=new.idempotency_key
+      and q.price_mode='manual'
+      and (q.status<>'published' or q.job_id is distinct from new.job_id)) then
+    raise exception 'CARE_MANUAL_PRICE_REQUIRES_ADMIN_PUBLICATION' using errcode='42501';
+  end if;
+  return new;
+end;
+$fn$;
+revoke all on function app_private.guard_care_manual_quote_job_link() from public,anon,authenticated;
+create trigger guard_care_manual_quote_job_link before insert on public.marketplace_admin_care_jobs
+  for each row execute function app_private.guard_care_manual_quote_job_link();
+
 -- marketplace.manage también lo tiene soporte; para fijar un precio excepcional
 -- se exige expresamente owner/admin del proyecto, no metadata del navegador.
 create or replace function app_private.require_marketplace_care_manual_admin(target_project_id uuid)
@@ -98,6 +117,10 @@ begin
     where tc.project_id=target_project_id and tc.customer_id=target_customer_id) then
     raise exception 'CARE_CUSTOMER_NOT_FOUND' using errcode='P0002';
   end if;
+  -- Comparte el candado de la publicación directa. Se toma antes de la prueba
+  -- de ruta para que preparar y publicar no puedan competir por la misma clave.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'care:publish:'||target_project_id::text||':'||target_request_key::text,0));
   select * into v_proof from public.marketplace_admin_care_verified_routes r
     where r.id=target_verified_route_id and r.project_id=target_project_id for update;
   if not found or v_proof.actor_user_id<>v_actor
@@ -125,6 +148,10 @@ begin
       raise exception 'WHATSAPP_QUOTE_IDEMPOTENCY_CONFLICT' using errcode='22023';
     end if;
     return to_jsonb(v_previous);
+  end if;
+  if exists(select 1 from public.marketplace_admin_care_jobs c
+    where c.project_id=target_project_id and c.idempotency_key=target_request_key) then
+    raise exception 'CARE_IDEMPOTENCY_REUSED' using errcode='22023';
   end if;
   insert into public.marketplace_admin_whatsapp_quotes(
     project_id,customer_id,request_key,prepared_by,
@@ -234,8 +261,12 @@ declare
 begin
   v_actor:=app_private.require_marketplace_care_manual_admin(target_project_id);
   select * into v_quote from public.marketplace_admin_whatsapp_quotes q
-    where q.project_id=target_project_id and q.id=target_quote_id for update;
+    where q.project_id=target_project_id and q.id=target_quote_id;
   if not found then raise exception 'WHATSAPP_QUOTE_NOT_FOUND' using errcode='P0002'; end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'care:publish:'||target_project_id::text||':'||v_quote.request_key::text,0));
+  select * into strict v_quote from public.marketplace_admin_whatsapp_quotes q
+    where q.project_id=target_project_id and q.id=target_quote_id for update;
   if v_quote.price_mode<>'manual' then
     raise exception 'CARE_MANUAL_QUOTE_REQUIRED' using errcode='22023';
   end if;
@@ -260,8 +291,6 @@ begin
     where tc.project_id=target_project_id and tc.customer_id=v_quote.customer_id) then
     raise exception 'CARE_CUSTOMER_NOT_FOUND' using errcode='P0002';
   end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-    'care:publish:'||target_project_id::text||':'||v_quote.request_key::text,0));
   if exists(select 1 from public.marketplace_admin_care_jobs c where
     c.project_id=target_project_id and c.idempotency_key=v_quote.request_key) then
     raise exception 'CARE_IDEMPOTENCY_REUSED' using errcode='22023';
@@ -347,11 +376,13 @@ begin
   v_digest:=encode(extensions.digest(convert_to(jsonb_build_object('manual_quote_id',v_quote.id,
     'expected_price',v_quote.expected_price,'platform_price',v_quote.platform_price,
     'manual_reason',v_quote.manual_reason)::text,'UTF8'),'sha256'),'hex');
+  -- El enlace manual se registra en la cotización antes de insertar la
+  -- trazabilidad común. El trigger valida ambos; todo vive en una transacción.
+  update public.marketplace_admin_whatsapp_quotes q set status='published',published_at=now(),job_id=v_job.id
+    where q.project_id=target_project_id and q.id=v_quote.id;
   insert into public.marketplace_admin_care_jobs(project_id,customer_id,job_id,actor_user_id,idempotency_key,payload_hash)
     values(target_project_id,v_quote.customer_id,v_job.id,v_actor,v_quote.request_key,v_digest);
   update public.marketplace_admin_care_verified_routes set consumed_at=now() where id=target_verified_route_id;
-  update public.marketplace_admin_whatsapp_quotes q set status='published',published_at=now(),job_id=v_job.id
-    where q.project_id=target_project_id and q.id=v_quote.id;
   return jsonb_build_object('job_id',v_job.id,'customer_id',v_quote.customer_id,'quote_id',v_quote.id,
     'status',v_job.status,'recommended_price',v_job.recommended_price,
     'final_price',v_job.final_price,'expires_at',v_job.expires_at,'repeated',false);
