@@ -827,6 +827,7 @@ export default function MarketplaceOperationalMap({
   const coverageClusterMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const mapInitRetryRef = useRef(0);
   const lastFocusedJobIdRef = useRef<string | null>(null);
+  const fittedRouteJobIdRef = useRef<string | null>(null);
   const fleetCameraRef = useRef<{center: mapboxgl.LngLat; zoom: number; bearing: number; pitch: number} | null>(null);
   const featureSignatureRef = useRef({ points: "", routes: "" });
 
@@ -1042,13 +1043,16 @@ export default function MarketplaceOperationalMap({
     if (!focusedJobId && map && mapLoaded) {
       fleetCameraRef.current = {center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch()};
     }
+    if (jobId !== focusedJobId) fittedRouteJobIdRef.current = null;
     setFocusedJobId(jobId);
+    setLayers((current) => ({ ...current, drivers: true, pickups: true, destinations: true, routes: true }));
     setMapViewMode("operations");
     jobHoverPopupRef.current?.remove();
   }, [focusedJobId, mapLoaded]);
   const clearServiceFocus = useCallback(() => {
     setFocusedJobId(null);
     lastFocusedJobIdRef.current = null;
+    fittedRouteJobIdRef.current = null;
     jobHoverPopupRef.current?.remove();
     if (fleetCameraRef.current && mapRef.current) mapRef.current.jumpTo(fleetCameraRef.current);
     fleetCameraRef.current = null;
@@ -2071,6 +2075,7 @@ export default function MarketplaceOperationalMap({
 
       const jobRoutes = routes.data?.filter((item) => item.jobId === job.jobId && (item.segment !== "pickup" || driverPoint)) ?? [];
 
+      if (jobRoutes.length) fittedRouteJobIdRef.current = job.jobId;
       for (const route of jobRoutes) {
         for (const coordinate of decodePolyline(route.polyline)) {
           bounds.extend(coordinate);
@@ -2094,9 +2099,12 @@ export default function MarketplaceOperationalMap({
   );
 
   useEffect(() => {
-    if (!mapLoaded || !focusedJob || lastFocusedJobIdRef.current === focusedJob.jobId) return;
+    if (!mapLoaded || !focusedJob) return;
+    const routeArrived = fittedRouteJobIdRef.current !== focusedJob.jobId &&
+      (routes.data ?? []).some((route) => route.jobId === focusedJob.jobId && (route.segment === "trip" || focusedDriver));
+    if (lastFocusedJobIdRef.current === focusedJob.jobId && !routeArrived) return;
     focusJob(focusedJob);
-  }, [focusedJob, focusJob, mapLoaded]);
+  }, [focusedJob, focusJob, mapLoaded, routes.data, focusedDriver]);
 
   if (operational.isLoading) {
     return (
@@ -2528,7 +2536,7 @@ export default function MarketplaceOperationalMap({
                 <MapPin className="h-10 w-10 text-orange-300" />
                 <p className="mt-3 font-semibold text-foreground">Mapa interactivo no disponible</p>
                 <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                  Los datos operativos siguen visibles en el panel lateral.
+                  {focusedJobId ? "El mapa estático de toda la flota no se muestra durante el enfoque. Los detalles del servicio siguen disponibles." : "Los datos operativos siguen visibles en el panel lateral."}
                 </p>
               </div>
             )}
