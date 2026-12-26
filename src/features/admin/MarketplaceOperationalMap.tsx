@@ -608,6 +608,18 @@ function driverCoordinate(driver: MarketplaceOperationalDriver): Coordinate | nu
   return lon == null || lat == null ? null : [lon, lat];
 }
 
+function focusedJobDriver(job: MarketplaceOperationalJob, drivers: MarketplaceOperationalDriver[]): MarketplaceOperationalDriver | null {
+  if (!job.driverUserId || !job.vehicleId) return null;
+  return drivers.find((driver) => {
+    const age = mapPositionAgeMs(driver.capturedAt);
+    const limit = Math.min(300, driver.freshnessSeconds);
+    return driver.driverUserId === job.driverUserId && driver.vehicleId === job.vehicleId &&
+      driver.locationFresh && age != null && age >= 0 && Number.isFinite(limit) && limit > 0 && age <= limit * 1000 &&
+      validCoordinate(driver.latitude, -90, 90) != null && validCoordinate(driver.longitude, -180, 180) != null &&
+      driver.lastLocationSource !== "coverage" && driver.lastLocationSource !== "retained_gps";
+  }) ?? null;
+}
+
 function hasHistoricalDriverCoordinate(driver: MarketplaceOperationalDriver): boolean {
   const age = mapPositionAgeMs(driver.capturedAt);
   return age != null && age > MAP_LAST_POSITION_MAX_AGE_MS && driverCoordinate(driver) != null;
@@ -1025,15 +1037,8 @@ export default function MarketplaceOperationalMap({
     () => operational.data?.jobs.find((job) => job.jobId === focusedJobId) ?? null,
     [operational.data?.jobs, focusedJobId],
   );
-  const focusedDriver = useMemo(() => focusedJob?.driverUserId && focusedJob.vehicleId
-    ? operational.data?.drivers.find((driver) =>
-        driver.driverUserId === focusedJob.driverUserId &&
-        driver.vehicleId === focusedJob.vehicleId &&
-        driver.locationFresh &&
-        mapPositionAgeMs(driver.capturedAt) != null &&
-        mapPositionAgeMs(driver.capturedAt)! <= Math.min(300, driver.freshnessSeconds || 300) * 1000 &&
-        driverCoordinate(driver) != null &&
-        driver.lastLocationSource !== "coverage" && driver.lastLocationSource !== "retained_gps") ?? null
+  const focusedDriver = useMemo(() => focusedJob
+    ? focusedJobDriver(focusedJob, operational.data?.drivers ?? [])
     : null, [operational.data?.drivers, focusedJob]);
   const mapJobs = useMemo(() => focusedJobId
     ? (focusedJob ? [focusedJob] : [])
@@ -2067,9 +2072,7 @@ export default function MarketplaceOperationalMap({
       if (origin) bounds.extend(origin);
       if (destination) bounds.extend(destination);
 
-      const driver = operational.data?.drivers.find(
-        (item) => job.vehicleId && item.vehicleId === job.vehicleId && item.driverUserId === job.driverUserId && item.locationFresh && mapPositionAgeMs(item.capturedAt) != null && mapPositionAgeMs(item.capturedAt)! <= Math.min(300, item.freshnessSeconds || 300) * 1000 && item.lastLocationSource !== "coverage" && item.lastLocationSource !== "retained_gps",
-      );
+      const driver = focusedJobDriver(job, operational.data?.drivers ?? []);
       const driverPoint = driver ? driverCoordinate(driver) : null;
       if (driverPoint) bounds.extend(driverPoint);
 
