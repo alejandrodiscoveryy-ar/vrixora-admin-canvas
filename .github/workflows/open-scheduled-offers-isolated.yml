@@ -5,6 +5,9 @@ on:
     paths:
       - 'supabase/migrations/20261226150000_marketplace_open_scheduled_offers.sql'
       - 'supabase/verification/marketplace_open_scheduled_offers_fixture.sql'
+      - 'supabase/migrations/20261226194500_marketplace_operational_open_scheduled_offers.sql'
+      - 'supabase/verification/marketplace_operational_open_scheduled_offers_fixture.sql'
+      - 'src/features/admin/MarketplaceOperationalOpenOffers.tsx'
       - 'src/features/admin/MarketplaceOpenScheduledOffersPanel.tsx'
       - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
@@ -45,6 +48,8 @@ jobs:
         run: node --test tests/admin_open_scheduled_offer.test.mjs tests/admin_marketplace_scheduled_assignment.test.mjs
       - name: Execute SQL in disposable PostgreSQL
         run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d open_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_open_scheduled_offers_fixture.sql
+      - name: Verify minimal operational open-offer projection and authorization
+        run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d open_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_operational_open_scheduled_offers_fixture.sql
       - name: Two concurrent drivers claim the same scheduled offer
         env:
           OPEN_PG_CONTAINER: ${{ job.services.postgres.id }}

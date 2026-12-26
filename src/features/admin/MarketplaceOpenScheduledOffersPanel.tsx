@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MarketplaceDispatchReference, useDispatchReferenceReady } from "@/features/admin/MarketplaceDispatchReference";
+import { operationalOpenOffersKey } from "@/features/admin/MarketplaceOperationalOpenOffers";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CheckCircle2, Plus, Route, ShieldCheck, Trash2 } from "lucide-react";
@@ -157,13 +158,13 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
    p_channel:channel,p_acceptance_excerpt:excerpt.trim(),
   }),
   onSuccess:()=>{setSelectedDraft(null);setRequest(null);setExcerpt("");setReviewed(false);setProofState(null);
-   void client.invalidateQueries({queryKey:listKey});toast.success("Oferta programada publicada para conductores compatibles. Aún no asignada.");},
+   void client.invalidateQueries({queryKey:listKey});void client.invalidateQueries({queryKey:operationalOpenOffersKey(projectId)});toast.success("Oferta programada publicada para conductores compatibles. Aún no asignada.");},
   onError:error=>toast.error(errorMessage(error)),
  });
  const cancel=useMutation({
   mutationFn:(id:string)=>rpc<Offer>("admin_cancel_marketplace_open_scheduled_offer",{p_project_id:projectId,p_offer_id:id}),
   onSuccess:row=>{if(selectedDraft?.row.id===row.id)setSelectedDraft(null);
-   void client.invalidateQueries({queryKey:listKey});toast.success("Oferta cancelada.");},
+   void client.invalidateQueries({queryKey:listKey});void client.invalidateQueries({queryKey:operationalOpenOffersKey(projectId)});toast.success("Oferta cancelada.");},
   onError:error=>toast.error(errorMessage(error)),
  });
  const draft=selectedDraft?.row??null;

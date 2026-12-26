@@ -70,7 +70,7 @@ test("Operaciones muestra jornadas abiertas con GPS antiguo sin mezclar descansa
 
 test("Toda la flota es una capa de Operaciones independiente de Cobertura", () => {
   assert.match(source, /const \[showAllFleetInOperations, setShowAllFleetInOperations\] = useState\(false\)/);
-  assert.match(source, /aria-pressed=\{!focusedJobId && layers\.drivers && showAllFleetInOperations\}/);
+  assert.match(source, /aria-pressed=\{!focusedJobId && !focusedOfferId && layers\.drivers && showAllFleetInOperations\}/);
   assert.match(source, /setShowAllFleetInOperations\(false\);\s*setLayers\(\(current\) => \(\{ \.\.\.current, drivers: showAllFleetInOperations \|\| !current\.drivers \}\)\)/);
   assert.match(source, /if \(mapViewMode === "coverage" && !coverageDriverIds\.has\(driver\.driverUserId\)\) continue;/);
   assert.match(source, /if \(mapViewMode !== "coverage"\) return;/);
