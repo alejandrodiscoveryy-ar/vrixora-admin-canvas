@@ -73,8 +73,8 @@ try {
  await eventually(()=>publish().isEnabled(),"recovered accepted quote");
  assert.equal(await count().inputValue(),"4");
  await gate(false);
- await publish().click();
- await page.getByText(/Acceso a la confirmación de solicitudes cambió/).waitFor();
+ await Promise.all([page.waitForResponse(r=>r.url().includes("/__fixture/rpc") && r.request().postData()?.includes("admin_marketplace_care_attested_confirmation_ready")),publish().click()]);
+ await eventually(()=>publish().isEnabled(),"failed readiness returned without publish");
  assert.equal((await status()).jobs.length,0,"started v2 must not fall back to one passenger");
  await gate(true);
  await publish().click();
