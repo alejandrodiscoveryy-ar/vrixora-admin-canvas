@@ -4,6 +4,7 @@ on:
     paths:
       - 'docs/MANUAL_VRIXORA_PROCEDIMIENTOS.md'
       - 'supabase/migrations/*admin_tuktuk_procedure_manual*'
+      - 'supabase/migrations/*admin_tuktuk_ia_manual_catalog*'
       - 'supabase/verification/admin_tuktuk_manual_fixture.sql'
       - 'src/features/admin/TuktukManualSection.tsx'
       - 'src/features/admin/tuktuk-manual-access.ts'
