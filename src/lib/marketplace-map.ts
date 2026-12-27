@@ -542,6 +542,7 @@ const DRIVER_DIRECTORY_MEDIA_BATCH_SIZE = 25;
 export async function getMarketplaceDirectoryDriverMedia(
   projectId: string,
   driverUserIds: string[],
+  options: { portraitsOnly?: boolean } = {},
 ): Promise<Record<string, MarketplaceDirectoryDriverMedia>> {
   if (driverUserIds.length === 0) return {};
 
@@ -568,6 +569,7 @@ export async function getMarketplaceDirectoryDriverMedia(
               operation: "driver_directory_media",
               project_id: projectId,
               driver_user_ids: ids,
+              ...(options.portraitsOnly ? { portraits_only: true } : {}),
             },
           },
         );

@@ -580,10 +580,13 @@ Deno.serve(async (request: Request) => {
         throw new Error("DRIVER_MEDIA_ID_INVALID");
       }
 
-      // The authenticated RPC checks marketplace.view and that every driver belongs to this project.
+      // Finance lists can retain wallets for accounts without a driver profile.
+      // For portraits only, the permission-checked RPC may safely return the
+      // matching project drivers; omitted IDs never receive media or signed URLs.
+      const portraitsOnly = body?.portraits_only === true;
       // Never trust arbitrary client-supplied asset paths or use the service role before the check.
       const { data: mediaRows, error: mediaError } = await userClient.rpc("admin_get_marketplace_driver_media_batch_v1", {
-        target_project_id: projectId, target_driver_user_ids: driverIds, include_vehicles: true,
+        target_project_id: projectId, target_driver_user_ids: driverIds, include_vehicles: !portraitsOnly,
       });
       if (mediaError) throw mediaError;
       const details = (Array.isArray(mediaRows) ? mediaRows : []).map((item: unknown) => {
@@ -595,7 +598,10 @@ Deno.serve(async (request: Request) => {
           vehicles: (Array.isArray(root.vehicles) ? root.vehicles : []).map((entry: unknown) => asRecord(entry)),
         };
       });
-      if (details.length !== driverIds.length) throw new Error("MARKETPLACE_DRIVER_NOT_FOUND");
+      if (details.some((entry) => !driverIds.includes(entry.driverUserId)) ||
+          (!portraitsOnly && details.length !== driverIds.length)) {
+        throw new Error("MARKETPLACE_DRIVER_NOT_FOUND");
+      }
 
       const mediaIds = Array.from(
         new Set(

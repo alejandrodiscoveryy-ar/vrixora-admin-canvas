@@ -69,3 +69,17 @@ test("Directory portraits defer offscreen image downloads", () => {
   assert.match(portrait, /decoding="async"/);
   assert.match(portrait, /onError=/);
 });
+
+test("Wallet portraits tolerate missing driver profiles without signing other IDs or vehicles", () => {
+  const part = edge.split('if (operation === "driver_directory_media") {')[1]
+    .split('if (operation === "operational_driver_avatars") {')[0];
+  assert.match(part, /const portraitsOnly = body\?\.portraits_only === true/);
+  assert.match(part, /userClient\.rpc\("admin_get_marketplace_driver_media_batch_v1"/);
+  assert.match(part, /target_project_id: projectId, target_driver_user_ids: driverIds, include_vehicles: !portraitsOnly/);
+  assert.match(part, /details\.some\(\(entry\) => !driverIds\.includes\(entry\.driverUserId\)\)/);
+  assert.match(part, /!portraitsOnly && details\.length !== driverIds\.length/);
+  assert.match(part, /\.eq\("project_id", projectId\)/);
+  assert.match(client, /options\.portraitsOnly \? \{ portraits_only: true \} : \{\}/);
+  assert.match(page, /tab === "billeteras"\s+\? getMarketplaceDirectoryDriverMedia\(projectId, financeMediaIds, \{ portraitsOnly: true \}\)/);
+  assert.match(page, /financeMediaIds, \.\.\.\(tab === "billeteras" \? \["portraits-only"\] : \[\]\)/);
+});
