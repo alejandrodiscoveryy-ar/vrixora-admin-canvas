@@ -117,7 +117,7 @@ test("billeteras premium: ancho completo, saldos alineados y jerarquía compacta
 
 test("Billeteras filtra disponibilidad y reservas con las mismas pastillas que Recargas", () => {
   const walletView = source.slice(source.indexOf('<TabsContent value="billeteras"'), source.indexOf('<TabsContent value="recargas"'));
-  assert.match(source, /const \[walletFilter, setWalletFilter\] = useState/);
+  assert.match(source, /const \[walletFilter, setWalletFilter\] = usePulseRouteFilter<[^>]+>\(pulseRoute.scope, deepFilters.wallets, "has_available"\)/);
 
 
   assert.match(source, /case "has_available": return Number\(wallet\.availableBalance\) > 0/);
