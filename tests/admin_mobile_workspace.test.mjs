@@ -21,9 +21,9 @@ test("Pulso móvil muestra métricas críticas en dos columnas y permite abrir e
   assert.match(decision, /aria-label="Período de actividad"/);
   assert.match(decision, /aria-pressed=\{period === value\}/);
   assert.match(decision, /min-h-11/);
-  assert.match(panel, /Ver más: perfiles y promociones/);
+  assert.match(panel, /aria-label="Perfiles y promociones"/);
   const pulse = panel.slice(panel.indexOf('aria-label="Indicadores operativos de Pulso"'), panel.indexOf('<TabsContent value="trabajos"'));
-  assert.match(pulse, /operationExtras=\{<>[\s\S]*?<MarketplaceFleetPulse[\s\S]*?<details className="group border-t/);
+  assert.match(pulse, /operationExtras=\{<>[\s\S]*?<MarketplaceFleetPulse[\s\S]*?aria-label="Perfiles y promociones"/);
   assert.match(pulse, /<MetricCard[\s\S]*?density="compact"[\s\S]*?appearance="premium"/);
   assert.doesNotMatch(pulse, /sm:min-h-\[174px\]/);
   assert.match(pulse, /value=\{overview\.isError \|\| value == null \? "—" : Number\(value\)\}/);

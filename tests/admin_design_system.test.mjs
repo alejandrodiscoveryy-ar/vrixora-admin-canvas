@@ -1,3 +1,4 @@
+import { readPulseDestinationFilters } from "../src/lib/marketplace-pulse-navigation.ts";
 import { adminNavTone, adminSubnavTone, adminGroupDefault, ADMIN_PROJECT_TABS, MARKETPLACE_WORKSPACE_VIEWS, PRICING_WORKSPACE_VIEWS, ADMINISTRATION_VIEWS } from "../src/lib/admin-navigation.ts";
 import { driverWhatsAppLinks, driverWelcomeMessage, tuktukDriverGroupInviteUrl } from "../src/lib/driver-whatsapp.ts";
 import assert from "node:assert/strict";
@@ -810,4 +811,17 @@ test("Pulso opt-in: compact, tinted, wrap-safe and preserves full data", () => {
     label: "Oculto", value: "1234567.89 CUP", layout: "pulse", isLoading: true,
   });
   assert.doesNotMatch(loading, /1234567.89 CUP/);
+});
+
+
+test("Pulse destination filters are scoped, whitelisted, and preserve existing controls", () => {
+  assert.equal(readPulseDestinationFilters("trabajos", {estadoCarrera:"settled"}).jobs,"settled");
+  assert.equal(readPulseDestinationFilters("trabajos", {estadoCarrera:"all"}).jobs,"");
+  assert.equal(readPulseDestinationFilters("trabajos", {estadoCarrera:"fake-cohort"}).jobs,undefined);
+  assert.equal(readPulseDestinationFilters("conductores", {estadoConductor:"active",estadoCarrera:"settled"}).drivers,"active");
+  assert.equal(readPulseDestinationFilters("conductores", {estadoConductor:"active",estadoCarrera:"settled"}).jobs,undefined);
+  assert.equal(readPulseDestinationFilters("billeteras", {estadoBilletera:"all"}).wallets,"");
+  assert.equal(readPulseDestinationFilters("clientes", {ordenClientes:"recent"}).customers,"recent");
+  assert.equal(readPulseDestinationFilters("incidencias", {estadoIncidencia:"open"}).incidents,"open");
+  assert.equal(readPulseDestinationFilters("trabajos", {estadoCarrera:{toString:null}}).jobs,undefined);
 });

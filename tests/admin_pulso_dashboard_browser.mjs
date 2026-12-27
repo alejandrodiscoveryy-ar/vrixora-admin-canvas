@@ -19,9 +19,20 @@ try {
     const activity = page.locator('[data-pulse-block="activity"]');
     const finance = page.locator('[data-pulse-block="finance"]');
     assert.equal(await page.locator("[data-pulse-block]").count(),3);
-    assert.ok(await operation.getByRole("link",{name:"Abrir Conductores trabajando en conductores"}).isVisible());
+    const working = operation.getByRole("link",{name:"Abrir Conductores trabajando en conductores"});
+    assert.ok(await working.isVisible());
+    assert.ok(await working.getByText("6",{exact:true}).isVisible());
+    assert.ok(await working.getByText("5 con GPS reciente",{exact:true}).isVisible());
+    assert.equal(await operation.getByText(/trabajando sin GPS reciente/i).count(),0);
+    assert.equal(await operation.getByRole("link",{name:"Ver mapa",exact:true}).count(),0);
+    assert.equal(await operation.getByRole("button",{name:"Ver mapa",exact:true}).count(),0);
     assert.ok(await operation.getByRole("heading",{name:"Conductores por modalidad"}).isVisible());
-    assert.ok(await operation.getByText("Ver más: perfiles y promociones",{exact:true}).isVisible());
+    assert.ok(await operation.getByRole("heading",{name:"Perfiles y promociones"}).isVisible());
+    assert.ok(await operation.getByRole("link",{name:"Abrir Perfiles registrados en conductores"}).getByText("25",{exact:true}).isVisible());
+    assert.equal(await page.getByText(/Cómo se cuenta|Detalle económico|Ver operaciones|Ver más: perfiles/).count(),0);
+    assert.ok(await finance.getByRole("link",{name:"Abrir Comisiones generadas en operaciones liquidadas"}).isVisible());
+    assert.ok(await finance.getByRole("link",{name:"Abrir Cobradas en dinero real en billeteras"}).isVisible());
+    assert.ok(await finance.getByRole("link",{name:"Abrir Crédito pendiente de cobrar en Analítica, deuda actual"}).isVisible());
     assert.ok(await activity.getByRole("link",{name:"Abrir Carreras realizadas en trabajos"}).getByText("9",{exact:true}).isVisible());
     assert.ok(await finance.getByRole("link",{name:"Abrir Recargas por verificar en recargas"}).getByText(new Intl.NumberFormat("es-ES").format(7650)+" CUP",{exact:true}).isVisible());
     const layout = await page.evaluate(() => {
@@ -43,6 +54,14 @@ try {
     if (width===390 || width===1348) {
       const calls = await page.evaluate(()=>({...window.__pulseFixture.calls}));
       assert.deepEqual(calls,{radar:1,pulse:1,fleet:1});
+      // The existing conductors KPI still navigates to its destination.
+      await working.click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().vista==="conductores" && window.__pulseFixture.getSearch().estadoConductor==="all");
+      const assertFilter=async(key,value)=>{
+        await page.waitForFunction(({key,value})=>JSON.parse(document.querySelector('[data-testid="destination-filters"]').textContent)[key]===value,{key,value});
+        assert.equal(JSON.parse(await page.getByTestId("destination-filters").textContent())[key],value);
+      };
+      await assertFilter("driverFilter","");
       await activity.getByRole("button",{name:"Hoy",exact:true}).click();
       assert.ok(await activity.getByRole("link",{name:"Abrir Carreras realizadas en trabajos"}).getByText("1",{exact:true}).isVisible());
       await activity.getByRole("button",{name:"30 días",exact:true}).click();
@@ -51,11 +70,32 @@ try {
       await operation.getByRole("button",{name:/Autos/}).click();
       await operation.getByRole("button",{name:"Abrir ficha 360 de Conductor de prueba A"}).click();
       assert.equal(await page.getByTestId("selected-driver").textContent(),"synthetic-driver-a");
-      await operation.getByText("Ver más: perfiles y promociones",{exact:true}).click();
-      assert.ok(await operation.getByText("25",{exact:true}).isVisible());
-      await finance.getByText("Detalle económico",{exact:true}).click();
-      assert.ok(await finance.getByText(/No es ingreso de la plataforma/).isVisible());
+      await operation.getByRole("link",{name:"Abrir Perfiles habilitados en conductores activos"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().estadoConductor==="active");
+      await assertFilter("driverFilter","active");
+      await operation.getByRole("link",{name:"Abrir Esperando conductor en trabajos"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().estadoCarrera==="published");
+      await assertFilter("jobFilter","published");
+      await finance.getByRole("link",{name:"Abrir Comisiones generadas en operaciones liquidadas"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().estadoCarrera==="settled");
+      await assertFilter("jobFilter","settled");
+      await activity.getByRole("link",{name:"Abrir Carreras realizadas en trabajos"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().estadoCarrera==="all");
+      await assertFilter("jobFilter","");
+      await finance.getByRole("link",{name:"Abrir Cobradas en dinero real en billeteras"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().estadoBilletera==="all");
+      await assertFilter("walletFilter","");
+      await finance.getByRole("link",{name:"Abrir Crédito pendiente de cobrar en Analítica, deuda actual"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getPath().endsWith("/rendimiento"));
+      await activity.getByRole("link",{name:"Abrir Clientes nuevos en clientes"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().ordenClientes==="recent");
+      await assertFilter("customerSort","recent");
+      await operation.getByRole("link",{name:"Abrir Incidencias abiertas en incidencias"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().estadoIncidencia==="open");
+      await assertFilter("incidentFilter","open");
+      assert.equal(await operation.getByText("Quitar filtro de vehículo",{exact:true}).count(),0);
       await finance.getByRole("link",{name:"Abrir Recargas por verificar en recargas"}).click();
+      await page.waitForFunction(()=>window.__pulseFixture.getSearch().estadoRecarga==="requested");
       assert.deepEqual(await page.evaluate(()=>window.__pulseFixture.getSearch()),{vista:"recargas",estadoRecarga:"requested"});
       assert.deepEqual(await page.evaluate(()=>({...window.__pulseFixture.calls})),calls,"changing period and expanding fleet/details does not issue more reads");
     }

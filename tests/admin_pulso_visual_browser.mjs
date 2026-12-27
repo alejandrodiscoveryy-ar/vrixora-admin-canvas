@@ -63,7 +63,7 @@ try {
       assert.ok(finance.updated[3].w < finance.original[3].w * 0.6, "recharge no longer occupies half the row");
       assert.ok(finance.afterHeight < finance.beforeHeight, "desktop finance panel is shorter");
     } else if (finance.width >= 550) {
-      assert.equal(finance.topupColumns, 3);
+      assert.equal(finance.topupColumns, 2);
       assert.ok(finance.updated[3].w < finance.original[3].w * 0.8, "tablet recharge uses one-third of row");
     } else {
       assert.equal(finance.topupColumns, finance.width >= 300 ? 2 : 1);
@@ -76,15 +76,7 @@ try {
       assert.ok(await page.locator("#finance-after").getByText(label,{exact:true}).isVisible(), "finance shows " + label);
     }
     console.log(theme + " " + width + "px finance: actual width " + finance.width + ", recharge card " + finance.original[3].w + " → " + finance.updated[3].w + " px, section height " + finance.beforeHeight + " → " + finance.afterHeight + " px");
-    // Native help is keyboard/touch accessible. Verify collapsed content, then
-    // expand and collapse via keyboard without changing values.
-    const help = page.locator("#finance-after").getByText("Detalle económico", {exact:true});
-    assert.equal(await page.locator("#finance-after details").getAttribute("open"), null);
-    await help.focus();
-    await help.press("Enter");
-    assert.notEqual(await page.locator("#finance-after details").getAttribute("open"), null);
-    await help.press("Enter");
-    assert.equal(await page.locator("#finance-after details").getAttribute("open"), null);
+    assert.equal(await page.locator("#finance-after details").count(),0);
     if (process.env.PULSE_VISUAL_SCREENSHOTS && [390,1348].includes(width)) {
       await page.locator("#finance-after").screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS, `finance-${theme}-${width}.png`)});
       await page.locator("#finance-before").screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS, `finance-before-${theme}-${width}.png`)});

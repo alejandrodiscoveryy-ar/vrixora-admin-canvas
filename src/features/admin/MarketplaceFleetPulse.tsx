@@ -114,7 +114,7 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
   };
 
   return (
-    <section aria-label="Conductores por modalidad y tipo de vehículo" className="relative min-w-0 border-t border-border-default pt-2">
+    <section aria-label="Conductores por modalidad y tipo de vehículo" aria-description="Cada conductor se cuenta una vez por modalidad y categoría; puede ofrecer varios servicios." className="relative min-w-0 border-t border-border-default pt-2">
       <div className="relative mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-cyan-400/25 bg-cyan-500/[0.09] text-cyan-200 shadow-inner shadow-cyan-500/[0.07] sm:h-8 sm:w-8">
@@ -191,9 +191,7 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
                             </div>
                             <span className="font-mono text-xl font-bold text-foreground">{item.total}</span>
                           </div>
-                          <div className={`relative mt-3 flex items-center justify-end gap-1 text-[11px] font-medium ${active ? "text-cyan-200" : "text-muted-foreground"}`}>
-                            {active ? "Seleccionado" : "Ver conductores"}<ArrowRight className="h-3.5 w-3.5" />
-                          </div>
+                          <span className="sr-only">{active ? "Seleccionado" : "Ver conductores"}</span>
                         </button>
                       );
                     })}
@@ -209,7 +207,6 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
                         <h5 className="mt-1 text-base font-semibold text-foreground">{selectedDesign.name} / {categoryDesign(category).name}</h5>
                         <p className="mt-1 text-xs text-muted-foreground">{filtered.length} conductores coinciden con esta selección</p>
                       </div>
-                      <button type="button" onClick={() => setCategory(null)} className={cn("min-h-11 rounded-lg border bg-surface-1 px-3 py-2 text-xs font-medium text-muted-foreground transition hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400", premiumControlSurface)}>Quitar filtro de vehículo</button>
                     </div>
                     {filtered.length ? (
                       <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
@@ -233,18 +230,12 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
                       </button>
                     ) : null}
                   </div>
-                ) : selected.categories.length ? (
-                  <p className="mt-4 text-xs text-muted-foreground">Elige un tipo de vehículo para mostrar los conductores y abrir sus fichas 360°.</p>
                 ) : null}
               </div>
             ) : null}
           </div>
         </>
       )}
-      <details className="relative mt-1 text-xs text-text-secondary">
-        <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cómo se cuenta la flota</summary>
-        <p className="pb-1">Cada conductor se cuenta una vez por modalidad y categoría. Si ofrece varios servicios, puede aparecer en más de una modalidad. Los valores se obtienen del directorio autorizado, no de cifras de ejemplo. Selecciona una modalidad y un vehículo para ver sus conductores.</p>
-      </details>
     </section>
   );
 }

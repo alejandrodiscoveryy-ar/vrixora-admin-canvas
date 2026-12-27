@@ -5,8 +5,8 @@ import PulseFinanceLayout from "./PulseFinanceLayout";
 import { PulseBlock, PulseDashboardLayout, PULSE_KPI_GRID } from "./PulseDashboardLayout";
 import { Link } from "@tanstack/react-router";
 import {
-  AlertTriangle, ArrowUpRight, Banknote, CarFront,
-  CheckCircle2, ChevronDown, Clock3, MapPinOff, ShieldAlert, Users, WalletCards, ListChecks,
+  AlertTriangle, Banknote, CarFront,
+  CheckCircle2, Clock3, ShieldAlert, Users, WalletCards, ListChecks,
 } from "lucide-react";
 import { parseOperationalPulse, type PulsePeriod } from "@/lib/operational-pulse";
 import { Button } from "@/components/ui/button";
@@ -42,42 +42,39 @@ async function readRadar(projectId: string): Promise<Radar> {
   return data as Radar;
 }
 
-function OpenView({ projectId, vista, children }: {
-  projectId: string;
-  vista: "trabajos" | "recargas" | "mapa" | "clientes" | "incidencias" | "conductores";
-  children: ReactNode;
-}) {
-  return (
-    <Link to="/admin/proyectos/$id/$section" params={{ id: projectId, section: "trabajos" }}
-      search={{ vista }}
-      className="inline-flex min-h-11 sm:min-h-8 shrink-0 items-center gap-1 rounded-lg border border-border-default bg-surface-2 px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      {children} <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-    </Link>
-  );
-}
-
-type PulseDestination = "trabajos" | "recargas" | "mapa" | "clientes" | "incidencias" | "conductores";
+type PulseDestination = "trabajos" | "recargas" | "clientes" | "incidencias" | "conductores" | "billeteras" | "rendimiento";
+type PulseFilters = {
+  estadoRecarga?: "requested" | "confirmed";
+  estadoCarrera?: "all" | "published" | "settled";
+  estadoConductor?: "all" | "active";
+  estadoBilletera?: "all";
+  estadoIncidencia?: "open";
+  ordenClientes?: "recent";
+};
 
 // El enlace envuelve la tarjeta aprobada: mismo diseño premium, sin panel adicional.
-function PulseMetricLink({
-  projectId, vista, label, children, enabled = true, estadoRecarga,
+export function PulseMetricLink({
+  projectId, vista, label, children, enabled = true, className, destinationLabel, description, ...filters
 }: {
   projectId: string;
   vista: PulseDestination;
   label: string;
   children: ReactNode;
   enabled?: boolean;
-  estadoRecarga?: "requested" | "confirmed";
-}) {
+  className?: string;
+  destinationLabel?: string;
+  description?: string;
+} & PulseFilters) {
   if (!enabled) return <>{children}</>;
   return (
     <Link
       to="/admin/proyectos/$id/$section"
-      params={{ id: projectId, section: "trabajos" }}
-      search={estadoRecarga ? { vista, estadoRecarga } : { vista }}
-      aria-label={`Abrir ${label} en ${vista}`}
+      params={{ id: projectId, section: vista === "rendimiento" ? "rendimiento" : "trabajos" }}
+      search={vista === "rendimiento" ? {} : { vista, ...filters }}
+      aria-label={`Abrir ${label} en ${destinationLabel ?? vista}`}
+      aria-description={description}
       title={`Abrir ${label}`}
-      className="group block h-full min-w-0 cursor-pointer rounded-[var(--radius-card)] transition-[filter] hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className={`group block h-full min-w-0 cursor-pointer rounded-[var(--radius-card)] transition-[filter] hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${className ?? ""}`}
     >
       {children}
     </Link>
@@ -85,7 +82,7 @@ function PulseMetricLink({
 }
 
 export default function MarketplacePulseDecisions({
-  projectId, overview, overviewError, canPayments, canManagePayments, canAnalytics, canCustomers, operationExtras,
+  projectId, overview, overviewError, canPayments, canManagePayments, canAnalytics, canCustomers, canCommercial, operationExtras,
 }: {
   projectId: string;
   overview: MarketplaceOverview | undefined;
@@ -94,6 +91,7 @@ export default function MarketplacePulseDecisions({
   canManagePayments: boolean;
   canAnalytics: boolean;
   canCustomers: boolean;
+  canCommercial: boolean;
   operationExtras: ReactNode;
 }) {
   const [period, setPeriod] = useState<PulsePeriod>("week");
@@ -139,37 +137,26 @@ export default function MarketplacePulseDecisions({
       <PulseBlock kind="operation" context="Conductores, servicios e incidencias"
         actions={loading ? <span className="text-xs text-text-secondary">Consultando…</span> : null}>
         <div className={PULSE_KPI_GRID}>
-          <PulseMetricLink projectId={projectId} vista="conductores" label="Conductores trabajando">
+          <PulseMetricLink projectId={projectId} vista="conductores" label="Conductores trabajando" estadoConductor="all" description="Jornada activa; GPS reciente indica posición de los últimos cinco minutos.">
             <MetricCard {...cardBase} label="Conductores trabajando" value={number(live?.working)}
               description={live ? number(live.gps_recent) + " con GPS reciente" : "Jornada activa"}
               icon={CarFront} module="resumen" isLoading={radar.isPending} />
           </PulseMetricLink>
-          <PulseMetricLink projectId={projectId} vista="trabajos" label="Esperando conductor">
+          <PulseMetricLink projectId={projectId} vista="trabajos" label="Esperando conductor" estadoCarrera="published">
             <MetricCard {...cardBase} label="Esperando conductor" value={number(operation?.jobsPublished)}
               description="Publicadas" icon={Clock3}
               semanticState={operation && operation.jobsPublished > 0 ? "warning" : "info"} isLoading={!overview && !overviewError} />
           </PulseMetricLink>
-          <PulseMetricLink projectId={projectId} vista="trabajos" label="En seguimiento">
+          <PulseMetricLink projectId={projectId} vista="trabajos" label="En seguimiento" estadoCarrera="all">
             <MetricCard {...cardBase} label="En seguimiento" value={number(operation?.jobsActive)}
               description="Asignadas o por liquidar" icon={ListChecks} semanticState="info"
               isLoading={!overview && !overviewError} />
           </PulseMetricLink>
-          <PulseMetricLink projectId={projectId} vista="incidencias" label="Incidencias abiertas">
+          <PulseMetricLink projectId={projectId} vista="incidencias" label="Incidencias abiertas" estadoIncidencia="open">
             <MetricCard {...cardBase} label="Incidencias abiertas" value={number(operation?.jobsIncidentOpen)}
               icon={AlertTriangle}
               semanticState={operation && operation.jobsIncidentOpen > 0 ? "danger" : undefined} isLoading={!overview && !overviewError} />
           </PulseMetricLink>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/60 px-2.5 py-1.5">
-          <details className="group min-w-0 flex-1">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-text-primary sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <MapPinOff aria-hidden="true" className="h-4 w-4 shrink-0" />
-              {number(live?.gps_missing)} trabajando sin GPS reciente
-              <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 group-open:rotate-180" />
-            </summary>
-            <p className="pb-1 text-xs text-text-secondary">Sin posición de los últimos 5 min no significa conductor inactivo. Radar: 30 s · operación: 3 min.</p>
-          </details>
-          <OpenView projectId={projectId} vista="mapa">Ver mapa</OpenView>
         </div>
         {operationExtras}
       </PulseBlock>
@@ -183,19 +170,19 @@ export default function MarketplacePulseDecisions({
         </div> : null}>
         {canAnalytics ? (
           <div className={PULSE_KPI_GRID}>
-            <PulseMetricLink projectId={projectId} vista="trabajos" label="Solicitudes">
+            <PulseMetricLink projectId={projectId} vista="trabajos" label="Solicitudes" estadoCarrera="all" description="Por fecha de creación; abre Operaciones.">
               <MetricCard {...cardBase} label="Solicitudes" value={number(stats?.requested)}
                 icon={CarFront} module="planes" isLoading={summaryLoading} />
             </PulseMetricLink>
-            <PulseMetricLink projectId={projectId} vista="trabajos" label="Carreras realizadas">
+            <PulseMetricLink projectId={projectId} vista="trabajos" label="Carreras realizadas" estadoCarrera="all" description="Por fecha de finalización, incluye reservas anteriores; abre Operaciones.">
               <MetricCard {...cardBase} label="Carreras realizadas" value={number(stats?.completed)}
                 icon={CheckCircle2} module="planes" isLoading={summaryLoading} />
             </PulseMetricLink>
-            <PulseMetricLink projectId={projectId} vista="trabajos" label="Canceladas">
+            <PulseMetricLink projectId={projectId} vista="trabajos" label="Canceladas" estadoCarrera="all" description="Por fecha de cancelación; abre Operaciones.">
               <MetricCard {...cardBase} label="Canceladas" value={number(stats?.cancelled)}
                 icon={ShieldAlert} isLoading={summaryLoading} />
             </PulseMetricLink>
-            <PulseMetricLink projectId={projectId} vista="clientes" label="Clientes nuevos" enabled={canCustomers}>
+            <PulseMetricLink projectId={projectId} vista="clientes" label="Clientes nuevos" enabled={canCustomers} ordenClientes="recent" description="Registros del período, hora de Cuba; abre Clientes ordenados por registro reciente.">
               <MetricCard {...cardBase} label="Clientes nuevos" value={number(stats?.new_clients)}
                 description={canCustomers ? undefined : "Permiso requerido"} icon={Users}
                 module="planes" isLoading={summaryLoading} />
@@ -204,27 +191,35 @@ export default function MarketplacePulseDecisions({
         ) : (
           <p className="text-xs text-text-secondary">Para ver el histórico se requiere permiso de Analítica.</p>
         )}
-        <details className="text-xs leading-relaxed text-text-secondary">
-          <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cómo se cuentan las cifras</summary>
-          <p className="pb-1">Solicitudes: Por fecha de creación. Realizadas: Por fecha de finalización; incluyen reservas anteriores. Canceladas: Por fecha de cancelación. Clientes nuevos: registros del período. Cada indicador cuenta su propio evento, no un porcentaje de las solicitudes. Hora de Cuba.</p>
-          <p className="pb-1">Actualización cada 5 min.</p>
-        </details>
       </PulseBlock>
 
       {canPayments ? (
-        <PulseBlock kind="finance" context="Comisiones y saldo aportado · desde el inicio"
-          actions={<OpenView projectId={projectId} vista="trabajos">Ver operaciones</OpenView>}>
+        <PulseBlock kind="finance" context="Comisiones y saldo aportado · desde el inicio">
           <PulseFinanceLayout
             commissions={<>
-              <MetricCard {...cardBase} className="@[300px]/finance:col-span-2 @[550px]/finance:col-span-1" label="Comisiones generadas"
-                value={amount(commissions?.generated)} description="Netas de reversos" icon={Banknote} module="planes"
-                isLoading={summaryLoading} />
-              <MetricCard {...cardBase} label="Cobradas en dinero real" value={amount(commissions?.collected)}
-                description={commissions && commissions.generated > 0 ? new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(commissions.collected * 100 / commissions.generated) + "% de las generadas" : "Cobros aplicados a carreras"}
-                icon={CheckCircle2} semanticState="success" isLoading={summaryLoading} />
-              <MetricCard {...cardBase} label="Crédito pendiente de cobrar" value={amount(commissions?.pending_credit)}
-                description="Comisión por recuperar" icon={Clock3}
-                semanticState="warning" isLoading={summaryLoading} />
+              <PulseMetricLink projectId={projectId} vista="trabajos" label="Comisiones generadas" estadoCarrera="settled"
+                destinationLabel="operaciones liquidadas" className="@[300px]/finance:col-span-2 @[550px]/finance:col-span-1">
+                <MetricCard {...cardBase} label="Comisiones generadas"
+                  value={amount(commissions?.generated)} description="Netas de reversos" icon={Banknote} module="planes"
+                  isLoading={summaryLoading} />
+              </PulseMetricLink>
+              <PulseMetricLink projectId={projectId} vista="billeteras" label="Cobradas en dinero real" estadoBilletera="all">
+                <MetricCard {...cardBase} label="Cobradas en dinero real" value={amount(commissions?.collected)}
+                  description={commissions && commissions.generated > 0 ? new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(commissions.collected * 100 / commissions.generated) + "% de las generadas" : "Cobros aplicados a carreras"}
+                  icon={CheckCircle2} semanticState="success" isLoading={summaryLoading} />
+              </PulseMetricLink>
+              <PulseMetricLink projectId={projectId} vista={canAnalytics && canCommercial ? "rendimiento" : "billeteras"} label="Crédito pendiente de cobrar"
+                destinationLabel={canAnalytics && canCommercial ? "Analítica, deuda actual" : "billeteras"} estadoBilletera="all">
+                <MetricCard {...cardBase} label="Crédito pendiente de cobrar" value={amount(commissions?.pending_credit)}
+                  description="Comisión por recuperar" icon={Clock3}
+                  semanticState="warning" isLoading={summaryLoading} />
+              </PulseMetricLink>
+              {commissions && commissions.promotional > 0 ? <PulseMetricLink projectId={projectId} vista="billeteras" label="Comisión promocional" estadoBilletera="all">
+                <MetricCard {...cardBase} label="Comisión promocional" value={amount(commissions.promotional)} description="Sin dinero nuevo" icon={WalletCards} />
+              </PulseMetricLink> : null}
+              {commissions && commissions.recycled_impulsa > 0 ? <PulseMetricLink projectId={projectId} vista="billeteras" label="Impulsa reutilizado" estadoBilletera="all">
+                <MetricCard {...cardBase} label="Impulsa reutilizado" value={amount(commissions.recycled_impulsa)} description="Sin dinero nuevo" icon={WalletCards} />
+              </PulseMetricLink> : null}
             </>}
             topups={<>
               <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas por verificar" estadoRecarga="requested">
@@ -238,20 +233,7 @@ export default function MarketplacePulseDecisions({
                   icon={WalletCards} isLoading={summaryLoading} />
               </PulseMetricLink>
             </>}
-            topupNote={<details className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/50 px-2.5">
-              <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-text-secondary sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Detalle económico</summary>
-              <p className="pb-2 text-xs text-text-secondary">Las comisiones generadas incluyen dinero real cobrado, crédito pendiente de recuperar y otras fuentes, si corresponden. Las recargas no equivalen a ingresos bancarios conciliados ni a ganancia por comisión.</p>
-              <p className="pb-2 text-xs font-semibold tabular-nums text-text-primary">Valor bruto liquidado: {amount(commissions?.gross_jobs)} <span className="font-normal text-text-secondary">· No es ingreso de la plataforma.</span></p>
-              <p className="pb-2 text-xs text-text-secondary">Actualización cada 5 min.</p>
-            </details>}
           />
-          {commissions && (commissions.promotional > 0 || commissions.recycled_impulsa > 0) ? (
-            <p className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/60 px-2.5 py-1.5 text-xs text-text-secondary">
-              Otras fuentes sin entrada de dinero nuevo: {commissions.promotional > 0 ? "promocional " + amount(commissions.promotional) : ""}
-              {commissions.promotional > 0 && commissions.recycled_impulsa > 0 ? " · " : ""}
-              {commissions.recycled_impulsa > 0 ? "Impulsa reutilizado " + amount(commissions.recycled_impulsa) : ""}.
-            </p>
-          ) : null}
           {!canAnalytics ? <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p> : null}
         </PulseBlock>
       ) : null}
