@@ -149,5 +149,13 @@ jobs:
           "$RUNNER_TEMP/pulse-visual/node_modules/.bin/playwright" install --with-deps chromium
           export PULSE_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/pulse-visual/package.json"
           export PULSE_VISUAL_HTML="$RUNNER_TEMP/pulse-visual.html"
+          export PULSE_VISUAL_SCREENSHOTS="$RUNNER_TEMP/pulse-visual-screenshots"
           bun tests/admin_pulso_visual_fixture.tsx > "$PULSE_VISUAL_HTML"
           node tests/admin_pulso_visual_browser.mjs
+      - name: Guardar comparativa visual sintética de Pulso
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-visual-comparison
+          path: ${{ runner.temp }}/pulse-visual-screenshots/
+          if-no-files-found: error
+          retention-days: 7
