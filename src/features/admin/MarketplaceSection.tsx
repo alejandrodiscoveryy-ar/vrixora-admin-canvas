@@ -1889,17 +1889,16 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         <TabsContent value="resumen">
           <section
             aria-label="Indicadores operativos de Pulso"
-            className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-3 sm:p-4", premiumSurface)}
+            className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-2.5 sm:p-3", premiumSurface)}
           >
-            <header className="relative mb-3 flex flex-wrap items-center justify-between gap-2 sm:items-center sm:gap-3">
+            <header className="relative mb-2 flex flex-wrap items-center justify-between gap-2 sm:items-center sm:gap-3">
               <div className="flex min-w-0 items-center gap-2 sm:items-start sm:gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border-default bg-surface-2 text-primary">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border-default bg-surface-2 text-primary">
                   <Eye className="h-5 w-5" />
                 </span>
                 <div>
                   <p className="hidden text-[10px] font-semibold uppercase tracking-wide text-text-secondary sm:block">Centro de control · Indicadores</p>
-                  <h2 className="text-lg font-semibold tracking-tight text-text-primary sm:text-xl">Pulso operativo</h2>
-                  <p className="mt-0.5 hidden text-xs text-text-secondary sm:block">Actividad, equipo y gestión del Marketplace.</p>
+                  <h2 className="text-base font-semibold tracking-tight text-text-primary sm:text-lg">Pulso operativo</h2>
                 </div>
               </div>
               <span role="status" aria-label={overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando datos" : "Datos actualizados periódicamente"} className={cn("shrink-0 rounded-[var(--radius-control)] border px-2 py-1.5 text-xs text-text-secondary", premiumControlSurface)}>
@@ -1921,7 +1920,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                 <span>Ver más: perfiles y promociones</span>
                 <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
               </summary>
-              <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4 mt-3">
+              <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-4 mt-2">
               {([
                 { label: "Conductores", detail: "Perfiles registrados", eyebrow: "Equipo", value: overview.data?.driversTotal, icon: Users, module: "resumen" },
                 { label: "Activos", detail: "Perfiles habilitados · no equivale a trabajando", eyebrow: "Equipo", value: overview.data?.driversActive, icon: Users, semanticState: "success" },
@@ -1932,6 +1931,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                   key={metricLabel}
                   density="compact"
                   appearance="premium"
+                  layout="pulse"
                   label={metricLabel}
                   value={overview.isError || value == null ? "—" : Number(value)}
                   description={detail}
