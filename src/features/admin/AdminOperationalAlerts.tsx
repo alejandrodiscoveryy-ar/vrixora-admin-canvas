@@ -426,7 +426,7 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
           <div>
             <p className="text-sm font-semibold">Centro de alarmas operativas</p>
             <p className="text-xs text-muted-foreground">{online === null ? "Conectando…" : online ?
-              "Vigilancia activa · avisos de los últimos 10 min" : "Sin conexión · no se están consultando carreras"}</p>
+              "Vigilancia activa · últimos 10 min · avisos del dispositivo opcionales" : "Sin conexión · no se están consultando carreras"}</p>
           </div>
           {pending.length > 0 && <span className="rounded-full bg-rose-500/15 px-2 py-1 text-xs font-bold text-rose-300" aria-live="polite">
             {pending.length} sin conductor</span>}
