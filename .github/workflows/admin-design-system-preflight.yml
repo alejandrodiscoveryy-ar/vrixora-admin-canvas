@@ -143,7 +143,7 @@ jobs:
           VITE_SUPABASE_URL: https://example.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
         run: bun run build:production-safe
-      - name: Verificar densidad real de Pulso en cinco tamaños de pantalla
+      - name: Verificar Pulso completo en seis tamaños y ambos temas
         run: |
           npm install --prefix "$RUNNER_TEMP/pulse-visual" --no-audit --no-fund --ignore-scripts playwright@1.51.1
           "$RUNNER_TEMP/pulse-visual/node_modules/.bin/playwright" install --with-deps chromium
@@ -152,6 +152,15 @@ jobs:
           export PULSE_VISUAL_SCREENSHOTS="$RUNNER_TEMP/pulse-visual-screenshots"
           bun tests/admin_pulso_visual_fixture.tsx > "$PULSE_VISUAL_HTML"
           node tests/admin_pulso_visual_browser.mjs
+          ./node_modules/.bin/vite --config tests/pulse-dashboard-browser.vite.mjs > "$RUNNER_TEMP/pulse-dashboard-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/pulse-dashboard-vite.log"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4182/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4182/ >/dev/null
+          node tests/admin_pulso_dashboard_browser.mjs
       - name: Guardar comparativa visual sintética de Pulso
         uses: actions/upload-artifact@v4
         with:
