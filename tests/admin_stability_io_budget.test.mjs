@@ -19,7 +19,7 @@ test("photo endpoints use small batches and never fetch full Driver 360", () => 
   assert.doesNotMatch(edge, /admin_get_marketplace_driver_360/);
   assert.match(edge, /admin_get_marketplace_driver_media_batch_v1/);
   assert.match(edge, /include_vehicles: false/);
-  assert.match(edge, /include_vehicles: true/);
+  assert.match(edge, /include_vehicles: !portraitsOnly/);
 });
 test("read retry pressure is bounded and writes retain default behavior", () => {
   assert.match(router, /queries: \{/);

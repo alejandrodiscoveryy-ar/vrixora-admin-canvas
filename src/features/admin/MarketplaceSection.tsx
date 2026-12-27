@@ -1848,8 +1848,10 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
       .map(row => row.userId).filter(Boolean),
   )).sort();
   const financeMedia = useQuery({
-    queryKey: ["marketplace-driver-directory-media", projectId, financeMediaIds],
-    queryFn: () => getMarketplaceDirectoryDriverMedia(projectId, financeMediaIds),
+    queryKey: ["marketplace-driver-directory-media", projectId, financeMediaIds, ...(tab === "billeteras" ? ["portraits-only"] : [])],
+    queryFn: () => tab === "billeteras"
+      ? getMarketplaceDirectoryDriverMedia(projectId, financeMediaIds, { portraitsOnly: true })
+      : getMarketplaceDirectoryDriverMedia(projectId, financeMediaIds),
     enabled: canPayments && permissions.includes("marketplace.view") &&
       (tab === "billeteras" || tab === "recargas") && financeMediaIds.length > 0,
     staleTime: 10 * 60_000,
