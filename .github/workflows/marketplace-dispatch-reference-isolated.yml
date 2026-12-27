@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 24
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:17
+        image: docker.io/library/postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: dispatch_fixture
@@ -51,7 +51,7 @@ jobs:
       - name: Format, existing privacy and mobile share contracts
         run: node --test tests/marketplace_dispatch_reference.test.mjs tests/marketplace_admin_whatsapp_share.test.mjs tests/admin_mobile_job_share_flow.test.mjs
       - name: Execute SQL on disposable database
-        run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d dispatch_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_dispatch_references_fixture.sql
+        run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work docker.io/library/postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57 psql -h 127.0.0.1 -U postgres -d dispatch_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_dispatch_references_fixture.sql
       - name: Concurrency and exact uniqueness
         env:
           DISPATCH_PG_CONTAINER: ${{ job.services.postgres.id }}
