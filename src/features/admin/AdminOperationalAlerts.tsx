@@ -17,9 +17,15 @@ const SOUND_LABELS: Record<AlertKind, string> = {
 type OperationalAlert = { id: string; kind: AlertKind; title: string; description: string; occurredAt: string; targetId?: string };
 type PendingJob = { id: string; label: string; started: string };
 const POLL_INTERVAL_MS = 20_000;
+const DRIVER_ALERT_POLL_INTERVAL_MS = 120_000;
 const MAX_RECENT_ITEMS = 80;
 const MAX_KNOWN_IDS = 800;
 const MAX_VISIBLE_ALERTS = 16;
+const RECENT_ALERT_MS = 10 * 60_000;
+function isRecentAlert(alert: OperationalAlert, now = Date.now()) {
+  const at = Date.parse(alert.occurredAt);
+  return Number.isFinite(at) && at <= now + 60_000 && now - at < RECENT_ALERT_MS;
+}
 const PENDING_THRESHOLD_MS = 2 * 60_000;
 
 function alertDestination(projectId: string, alert: OperationalAlert) {
@@ -158,21 +164,45 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
   }, []);
 
   const appendAlerts = useCallback((found: OperationalAlert[]) => {
+    found = found.filter((item) => isRecentAlert(item));
     if (!found.length) return;
     found.sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
     setAlerts((previous) => {
       const seen = new Set<string>();
-      return [...found, ...previous].filter((item) => !seen.has(item.id) && !!seen.add(item.id)).slice(0, MAX_VISIBLE_ALERTS);
+      return [...found, ...previous].filter((item) => isRecentAlert(item) && !seen.has(item.id) && !!seen.add(item.id)).slice(0, MAX_VISIBLE_ALERTS);
     });
     const sound = SOUND_PRIORITY.find((kind) => found.some((item) => item.kind === kind));
     if (sound) ring(sound);
   }, [ring]);
+
+  // Expire recent alarm entries and desktop notifications locally, without any Supabase query.
+  useEffect(() => {
+    const prune = () => {
+      setAlerts((previous) => previous.filter((alert) => isRecentAlert(alert)));
+      if ("serviceWorker" in navigator) {
+        void navigator.serviceWorker.getRegistration().then((worker) => worker?.getNotifications()).then((notifications) => {
+          for (const notification of notifications ?? []) {
+            if (notification.tag.startsWith("vrixora:admin_") && Date.now() - notification.timestamp >= RECENT_ALERT_MS) notification.close();
+          }
+        }).catch(() => undefined);
+      }
+    };
+    prune();
+    const expiryTimer = window.setInterval(prune, 60_000);
+    window.addEventListener("focus", prune);
+    document.addEventListener("visibilitychange", prune);
+    return () => { clearInterval(expiryTimer); window.removeEventListener("focus", prune); document.removeEventListener("visibilitychange", prune); };
+  }, []);
 
   useEffect(() => {
     let stopped = false;
     let running = false;
     let known = new Set<string>();
     let initialized = false;
+    let driverReadRunning = false;
+    let driverSnapshot: Awaited<ReturnType<typeof supabaseServices.marketplace.listDrivers>> | null = null;
+    let lastDriverReadAt = 0;
+    const previousJobStatuses = new Map<string, string>();
     setAlerts([]);
     setPending([]);
     setOnline(null);
@@ -191,17 +221,27 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
       if (stopped || running) return;
       running = true;
       try {
-        const [drivers, jobs] = await Promise.all([
-          supabaseServices.marketplace.listDrivers(projectId, { limit: MAX_RECENT_ITEMS }),
-          supabaseServices.marketplace.listJobs(projectId, { limit: MAX_RECENT_ITEMS }),
-        ]);
+        // Driver registration is not a dispatch-critical event. Reuse a recent
+        // snapshot while keeping the 20-second job fallback independent of it.
+        const nowBeforeRead = Date.now();
+        const driverReadDue = lastDriverReadAt === 0 || nowBeforeRead - lastDriverReadAt >= DRIVER_ALERT_POLL_INTERVAL_MS;
+        if (driverReadDue && !driverReadRunning) {
+          lastDriverReadAt = nowBeforeRead;
+          driverReadRunning = true;
+          void supabaseServices.marketplace.listDrivers(projectId, { limit: MAX_RECENT_ITEMS })
+            .then((result) => { if (!stopped) driverSnapshot = result; })
+            .catch(() => undefined)
+            .finally(() => { driverReadRunning = false; });
+        }
+        const jobs = await supabaseServices.marketplace.listJobs(projectId, { limit: MAX_RECENT_ITEMS });
+        const drivers = driverSnapshot;
         if (stopped) return;
         const fresh: OperationalAlert[] = [];
         const observed: string[] = [];
         const currentPending: PendingJob[] = [];
         const now = Date.now();
 
-        for (const driver of drivers.items) {
+        for (const driver of drivers?.items ?? []) {
           const key = `driver:${driver.userId}`;
           observed.push(key);
           if (initialized && !known.has(key)) {
@@ -218,13 +258,14 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
           if (job.status === "pickup") {
             const arrivalKey = `arrival:${job.jobId}`;
             observed.push(arrivalKey);
-            if (initialized && !known.has(arrivalKey)) {
+            if (previousJobStatuses.has(job.jobId) && previousJobStatuses.get(job.jobId) !== "pickup" && !known.has(arrivalKey)) {
               fresh.push({ id: arrivalKey, kind: "arrival",
                 title: "Conductor llegó al punto de recogida",
                 description: `${job.driverDisplayName || "Conductor"} · ${job.customerDisplayName || "Cliente"}`,
                 occurredAt: new Date().toISOString(), targetId: job.jobId });
             }
           }
+          previousJobStatuses.set(job.jobId, job.status);
           const active = validCurrentJob(job);
           if (active) {
             currentPending.push({ id: job.jobId, label: `${job.customerDisplayName || "Cliente sin nombre"} · ${job.originText} → ${job.destinationText}`, started: job.publishedAt });
@@ -242,10 +283,13 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
             if (!known.has(pendingKey)) {
               fresh.push({ id: pendingKey, kind: "pending", title: "Carrera sin conductor",
                 description: `${job.customerDisplayName || "Cliente sin nombre"} · ${job.originText} → ${job.destinationText}`,
-                occurredAt: new Date().toISOString(), targetId: job.jobId });
+                occurredAt: new Date(Date.parse(job.publishedAt) + PENDING_THRESHOLD_MS).toISOString(), targetId: job.jobId });
             }
           }
         }
+        // Retain only the status of jobs from the bounded current snapshot.
+        const currentJobIds = new Set(jobs.items.map((job) => job.jobId));
+        for (const id of previousJobStatuses.keys()) if (!currentJobIds.has(id)) previousJobStatuses.delete(id);
         initialized = true;
         // Merge storage to avoid repeating an event already delivered by foreground push.
         try {
@@ -256,7 +300,7 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
         try { localStorage.setItem(storageKey, JSON.stringify([...known])); } catch { /* optional */ }
         // Los avisos FCM pueden llegar con texto generico: completar datos en el area privada.
         // No se coloca el nombre del cliente en las notificaciones de pantalla bloqueada.
-        const byDriver = new Map(drivers.items.map((driver) => [driver.userId, driver]));
+        const byDriver = new Map((drivers?.items ?? []).map((driver) => [driver.userId, driver]));
         const byJob = new Map(jobs.items.map((job) => [job.jobId, job]));
         setAlerts((previous) => previous.map((alert) => {
           const target = alert.targetId;
@@ -297,7 +341,7 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
         message.kind === "admin_marketplace_cancellation" ? "cancellation" :
         message.kind === "admin_marketplace_new_job" ? "job" : "driver";
       appendAlerts([{ id, kind,
-        title: message.title, description: message.body, occurredAt: new Date().toISOString(),
+        title: message.title, description: message.body, occurredAt: message.occurredAt,
         targetId: message.job_id || message.driver_id }]);
     }).then((off) => { if (disposed) off(); else unsubscribe = off; }).catch(() => undefined);
     return () => { disposed = true; unsubscribe?.(); };
@@ -382,7 +426,7 @@ export function AdminOperationalAlerts({ projectId, userId }: { projectId: strin
           <div>
             <p className="text-sm font-semibold">Centro de alarmas operativas</p>
             <p className="text-xs text-muted-foreground">{online === null ? "Conectando…" : online ?
-              "Vigilancia activa · cada 20 s · avisos del dispositivo opcionales" : "Sin conexión · no se están consultando carreras"}</p>
+              "Vigilancia activa · últimos 10 min · avisos del dispositivo opcionales" : "Sin conexión · no se están consultando carreras"}</p>
           </div>
           {pending.length > 0 && <span className="rounded-full bg-rose-500/15 px-2 py-1 text-xs font-bold text-rose-300" aria-live="polite">
             {pending.length} sin conductor</span>}

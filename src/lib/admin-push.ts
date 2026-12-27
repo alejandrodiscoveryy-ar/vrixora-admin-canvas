@@ -17,7 +17,7 @@ const VAPID_PUBLIC_KEY = "BF-az4NW8nREYEw-RvnBOfQ2wrJGttOjBhR_PD0SKWEKDHWqWvFBLd
 const FIREBASE_APP_NAME = "vrixora-admin-push";
 const TOKEN_STORAGE = "vrixora:admin:fcm-token:v1";
 export const ADMIN_PUSH_KINDS = ["admin_marketplace_new_job", "admin_marketplace_new_driver", "admin_marketplace_pending_job", "admin_marketplace_pickup", "admin_marketplace_cancellation", "admin_system_health"] as const;
-export type AdminPushEvent = { kind: string; notification_id?: string; job_id?: string; driver_id?: string; stage?: string; title: string; body: string; url: string };
+export type AdminPushEvent = { kind: string; notification_id?: string; job_id?: string; driver_id?: string; stage?: string; title: string; body: string; url: string; occurredAt: string };
 
 function app() {
   return getApps().some((item) => item.name === FIREBASE_APP_NAME)
@@ -136,7 +136,11 @@ export async function listenAdminPush(projectId: string, handle: (event: AdminPu
     const kind = data.kind ?? "";
     if (!ADMIN_PUSH_KINDS.some((allowed) => allowed === kind)) return;
     if (data.project_id !== projectId) return;
+    const occurredAt = data.event_created_at || new Date().toISOString();
+    const timestamp = Date.parse(occurredAt);
+    if (!Number.isFinite(timestamp) || Date.now() - timestamp >= 10 * 60_000 || timestamp > Date.now() + 60_000) return;
     const event: AdminPushEvent = {
+      occurredAt,
       kind,
       notification_id: data.notification_id,
       job_id: data.job_id,
@@ -153,7 +157,8 @@ export async function listenAdminPush(projectId: string, handle: (event: AdminPu
       icon: "/icon-192.png",
       badge: "/favicon.png",
       tag: `vrixora:${kind}:${event.job_id ?? event.driver_id ?? event.notification_id ?? "admin"}`,
-      requireInteraction: kind !== "admin_marketplace_new_driver",
+      requireInteraction: false,
+      timestamp,
       data: { url: event.url },
     })).catch((error) => {
       // Do not disguise an OS-notification failure as a successful delivery.
