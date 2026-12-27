@@ -15,7 +15,7 @@ const settings = source("MarketplaceConfigurationWorkspace.tsx");
 
 test("Pulso móvil muestra métricas críticas en dos columnas y permite abrir el resto", () => {
   const decision = source("MarketplacePulseDecisions.tsx");
-  assert.match(decision, /grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4/);
+  assert.match(decision, /grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-4/);
   assert.match(decision, /aria-label="Período de actividad"/);
   assert.match(decision, /aria-pressed=\{period === value\}/);
   assert.match(decision, /min-h-11/);

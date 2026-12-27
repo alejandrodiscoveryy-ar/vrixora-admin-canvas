@@ -791,3 +791,22 @@ test("Driver welcome: dropdown fetches only on opening, gates both WhatsApp tran
   assert.match(chooser, /href=\{links\.web\}/);
   assert.match(chooser, /prepared\?\.onChooseApplication\?\.\(\)/);
 });
+
+test("Pulso opt-in: compact, tinted, wrap-safe and preserves full data", () => {
+  const markup = render(MetricCard, {
+    label: "Crédito pendiente de cobrar", value: "1234567.89 CUP",
+    description: "Comisión aún por recuperar", density: "compact",
+    appearance: "premium", layout: "pulse", semanticState: "warning",
+  });
+  assert.match(markup, /data-metric-layout="pulse"/);
+  assert.match(markup, /color-mix\(in oklab, var\(--semantic-warning\) 4%, var\(--surface-1\)\)/);
+  assert.match(markup, /px-2.5 py-2/);
+  assert.match(markup, /flex-wrap items-baseline/);
+  assert.match(markup, /1234567.89 CUP/);
+  assert.match(markup, /Comisión aún por recuperar/);
+  assert.doesNotMatch(markup, /min-h-28|truncate|data-watermark/);
+  const loading = render(MetricCard, {
+    label: "Oculto", value: "1234567.89 CUP", layout: "pulse", isLoading: true,
+  });
+  assert.doesNotMatch(loading, /1234567.89 CUP/);
+});
