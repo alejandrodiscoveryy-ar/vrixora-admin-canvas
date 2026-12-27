@@ -851,7 +851,7 @@ export default function MarketplaceCustomerCareWorkspace({
       if (currentRequestKey.current !== saved.request_key) return;
       setWhatsappQuote(saved); setConfirmedFacts(false); setConfirmationEvidence("");
       void queryClient.invalidateQueries({ queryKey: ["care-whatsapp-pending-quotes", projectId] });
-      toast.success("Confirmación del cliente registrada por el operador.");
+      // The accepted state is already shown inline above the publication control.
     },
     onError: (err) => toast.error(message(err)),
   });
@@ -951,7 +951,7 @@ export default function MarketplaceCustomerCareWorkspace({
       toast.success(data.repeated ? "Esta carrera ya estaba publicada." : "Carrera real publicada y enviada al despacho.");
     },
     onError: (err) => {
-      toast.error(message(err));
+      // Publication errors stay beside the action; a floating toast must not block retry.
       if (String(err).includes("CARE_PRICE_CHANGED")
         || String(err).includes("WHATSAPP_QUOTE_ROUTE_OR_PRICE_CHANGED")
         || String(err).includes("PASSENGER_COUNT_CHANGED")) {
@@ -1449,6 +1449,7 @@ export default function MarketplaceCustomerCareWorkspace({
                 </div>
               ) : (
                 <>
+                  {publish.isError ? <p role="alert" className="mb-2 rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs text-rose-200">{message(publish.error)}</p> : null}
                   <Button type="button" disabled={!canPublish || publish.isPending} onClick={confirmPublish} className="w-full gap-2">
                     <ArrowRight className="h-4 w-4" /> {publish.isPending ? "Publicando…" : "Publicar carrera real"}
                   </Button>
