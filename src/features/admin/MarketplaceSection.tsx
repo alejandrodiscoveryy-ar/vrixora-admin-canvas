@@ -1007,7 +1007,6 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     });
   };
   const [mapVisited, setMapVisited] = useState(false);
-  const [showAllPulseMetrics, setShowAllPulseMetrics] = useState(false);
   const [status, setStatus] = useState("");
   const [service, setService] = useState("");
   const [incidentState, setIncidentState] = useState("open");
@@ -1903,9 +1902,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                   <p className="mt-0.5 hidden text-xs text-text-secondary sm:block">Actividad, equipo y gestión del Marketplace.</p>
                 </div>
               </div>
-              <span role="status" aria-label={overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando datos" : "Datos actualizados cada 30 segundos"} className={cn("shrink-0 rounded-[var(--radius-control)] border px-2 py-1.5 text-xs text-text-secondary", premiumControlSurface)}>
-                <span className="sm:hidden">{overview.isError ? "Error" : overview.isFetching ? "Actualizando" : "Cada 30 s"}</span>
-                <span className="hidden sm:inline">{overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando..." : "Datos cada 30 s"}</span>
+              <span role="status" aria-label={overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando datos" : "Datos actualizados periódicamente"} className={cn("shrink-0 rounded-[var(--radius-control)] border px-2 py-1.5 text-xs text-text-secondary", premiumControlSurface)}>
+                <span className="sm:hidden">{overview.isError ? "Error" : overview.isFetching ? "Actualizando" : "Cada 3 min"}</span>
+                <span className="hidden sm:inline">{overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando..." : "Operación cada 3 min"}</span>
               </span>
             </header>
             <MarketplacePulseDecisions
@@ -1919,52 +1918,30 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
             />
             <details className="group mt-3 border-t border-border-default pt-3">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/65 px-3 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-3 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                <span>Indicadores generales del registro y promociones</span>
+                <span>Ver más: perfiles y promociones</span>
                 <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
               </summary>
               <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4 mt-3">
               {([
                 { label: "Conductores", detail: "Perfiles registrados", eyebrow: "Equipo", value: overview.data?.driversTotal, icon: Users, module: "resumen" },
-                { label: "Activos", detail: "Perfiles habilitados", eyebrow: "Operación", value: overview.data?.driversActive, icon: Users, semanticState: "success" },
+                { label: "Activos", detail: "Perfiles habilitados · no equivale a trabajando", eyebrow: "Equipo", value: overview.data?.driversActive, icon: Users, semanticState: "success" },
                 { label: "En promoción", detail: "Beneficio vigente", eyebrow: "Beneficio", value: overview.data?.driversTrialActive, icon: BriefcaseBusiness, module: "comercial" },
                 { label: "Post-promoción activos", detail: "Activos tras el beneficio", eyebrow: "Comercial", value: overview.data?.driversPostTrialActive, icon: WalletCards, semanticState: "warning" },
-                { label: "Trabajos publicados", detail: "Solicitudes publicadas", eyebrow: "Marketplace", value: overview.data?.jobsPublished, icon: BriefcaseBusiness, semanticState: "success" },
-                { label: "Trabajos activos", detail: "Operaciones en desarrollo", eyebrow: "Actividad", value: overview.data?.jobsActive, icon: BriefcaseBusiness, module: "resumen" },
-                { label: "Incidencias abiertas", detail: "Pendientes de resolver", eyebrow: "Atención", value: overview.data?.jobsIncidentOpen, icon: AlertTriangle, semanticState: "danger" },
               ] as const).map(({ label: metricLabel, detail, eyebrow, value, icon, ...accent }) => (
                 <MetricCard
                   key={metricLabel}
                   density="compact"
                   appearance="premium"
                   label={metricLabel}
-                  value={overview.isError ? "—" : Number(value ?? 0)}
+                  value={overview.isError || value == null ? "—" : Number(value)}
                   description={detail}
                   comparison={eyebrow}
                   icon={icon}
                   isLoading={overview.isLoading}
-                  className={!showAllPulseMetrics && ["En promoción", "Post-promoción activos", "Trabajos publicados"].includes(metricLabel) ? "hidden sm:block" : undefined}
                   {...accent}
                 />
               ))}
-
-              {!overview.isLoading && overview.data?.pendingTopups !== null ? (
-                <MetricCard
-                  density="compact"
-                  appearance="premium"
-                  label="Recargas pendientes"
-                  value={overview.isError ? "—" : (overview.data?.pendingTopups ?? 0)}
-                  description="En revisión financiera"
-                  comparison="Finanzas"
-                  icon={WalletCards}
-                  semanticState="warning"
-                  className={!showAllPulseMetrics && !(Number(overview.data?.pendingTopups ?? 0) > 0) ? "hidden sm:block" : undefined}
-                />
-              ) : null}
-            </div>
-            <button type="button" aria-expanded={showAllPulseMetrics} onClick={() => setShowAllPulseMetrics((open) => !open)} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2 px-3 py-2 text-xs font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring sm:hidden">
-              {showAllPulseMetrics ? "Mostrar indicadores principales" : "Ver todos los indicadores"}
-              <ChevronDown className={`h-4 w-4 transition-transform ${showAllPulseMetrics ? "rotate-180" : ""}`} />
-            </button>
+              </div>
             </details>
           </section>
           <MarketplaceFleetPulse projectId={projectId} enabled={tab === "resumen"} onOpenDriver={setDriver360Id} />

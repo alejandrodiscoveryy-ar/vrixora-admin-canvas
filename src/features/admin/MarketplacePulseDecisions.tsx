@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { MetricCard } from "@/components/admin/MetricCard";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle, ArrowUpRight, Banknote, CarFront,
-  CheckCircle2, Clock3, MapPin, MapPinOff, ShieldAlert, Users, WalletCards,
+  CheckCircle2, Clock3, MapPinOff, ShieldAlert, Users, WalletCards, ListChecks,
 } from "lucide-react";
-import { parseAgencyVitality } from "@/lib/agency-vitality";
+import { parseOperationalPulse, type PulsePeriod } from "@/lib/operational-pulse";
+import { Button } from "@/components/ui/button";
 import { getSupabaseClient } from "@/lib/supabase";
-import { supabaseServices, type MarketplaceOverview, type MarketplaceTopup } from "@/lib/services";
+import type { MarketplaceOverview } from "@/lib/services";
 
 type Radar = {
   checked_at: string;
@@ -19,26 +20,9 @@ type Radar = {
   profile_blocked: number;
   radar_reachable: number;
 };
-type MoneyPulse = {
-  currency: "CUP";
-  pendingCount: number;
-  pendingAmount: number;
-  confirmedCount: number | null;
-  confirmedNet: number | null;
-  corrections: number | null;
-};
-
-const amount = (n: number) => new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(n) + " CUP";
+const amount = (n: number | null | undefined) => n == null ? "—" : new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(n) + " CUP";
 const number = (n: number | null | undefined) =>
   n == null || !Number.isFinite(n) ? "—" : new Intl.NumberFormat("es-ES").format(n);
-
-function dateInCuba(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Havana", year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(date);
-  const part = (kind: string) => parts.find((value) => value.type === kind)?.value;
-  return [part("year"), part("month"), part("day")].join("-");
-}
 
 async function readRadar(projectId: string): Promise<Radar> {
   const { data, error } = await getSupabaseClient().rpc("admin_get_marketplace_radar_readiness", {
@@ -54,48 +38,6 @@ async function readRadar(projectId: string): Promise<Radar> {
     }
   }
   return data as Radar;
-}
-
-async function readFinance(projectId: string, canManage: boolean): Promise<MoneyPulse> {
-  const records: MarketplaceTopup[] = [];
-  let cursor: { at: string; id: string } | null = null;
-  const seen = new Set<string>();
-  let complete = false;
-  for (let page = 0; page < 30; page++) {
-    const batch = await supabaseServices.marketplace.listTopups(projectId, { limit: 200, cursor });
-    records.push(...batch.items);
-    if (!batch.nextCursor) { complete = true; break; }
-    const key = batch.nextCursor.at + "/" + batch.nextCursor.id;
-    if (seen.has(key)) throw new Error("TOPUPS_PAGINATION_INVALID");
-    seen.add(key);
-    cursor = batch.nextCursor;
-  }
-  if (!complete) throw new Error("TOPUPS_PAGINATION_INCOMPLETE");
-  if (records.some((r) => r.currency !== "CUP" || !Number.isFinite(r.amount) || r.amount < 0)) {
-    throw new Error("TOPUPS_CURRENCY_OR_AMOUNT_INVALID");
-  }
-
-  const pending = records.filter((r) => r.status === "requested");
-  const result: MoneyPulse = {
-    currency: "CUP",
-    pendingCount: pending.length,
-    pendingAmount: pending.reduce((total, r) => total + r.amount, 0),
-    confirmedCount: null,
-    confirmedNet: null,
-    corrections: null,
-  };
-  if (!canManage) return result;
-
-  // La RPC de documentos solo devuelve 200 registros. Al alcanzar ese límite
-  // no se publican totales netos sin certeza de tener todas las anulaciones.
-  const documents = await supabaseServices.marketplace.listFinancialDocuments(projectId, { limit: 200 });
-  if (documents.length >= 200) return result;
-  const reversed = new Set(documents.filter((d) => d.documentType === "credit_note").map((d) => d.topupId));
-  const valid = records.filter((r) => ["confirmed", "reconciled"].includes(r.status) && !reversed.has(r.topupId));
-  result.confirmedCount = valid.length;
-  result.confirmedNet = valid.reduce((total, r) => total + r.amount, 0);
-  result.corrections = reversed.size;
-  return result;
 }
 
 function OpenView({ projectId, vista, children }: {
@@ -151,198 +93,178 @@ export default function MarketplacePulseDecisions({
   canAnalytics: boolean;
   canCustomers: boolean;
 }) {
-  const today = dateInCuba(new Date());
-  const weekStart = dateInCuba(new Date(Date.now() - 6 * 86_400_000));
+  const [period, setPeriod] = useState<PulsePeriod>("week");
   const radar = useQuery({
     queryKey: ["marketplace-radar-readiness", projectId],
     queryFn: () => readRadar(projectId),
     refetchInterval: (query) => query.state.status === "error" ? 120_000 : 30_000,
-    staleTime: 10_000, refetchIntervalInBackground: false, retry: 1,
+    staleTime: 30_000, refetchIntervalInBackground: false, retry: 1, refetchOnWindowFocus: false,
   });
-  const vitality = useQuery({
-    queryKey: ["agency-vitality-v1", projectId, weekStart, today],
+  const summary = useQuery({
+    queryKey: ["marketplace-operational-pulse-v1", projectId, canAnalytics, canPayments, canManagePayments, canCustomers],
     queryFn: async () => {
-      const { data, error } = await getSupabaseClient().rpc("admin_get_agency_vitality_v1", {
-        target_project_id: projectId, target_from: weekStart, target_to: today,
+      const { data, error } = await getSupabaseClient().rpc("admin_get_operational_pulse_v1", {
+        target_project_id: projectId,
       });
       if (error) throw error;
-      return parseAgencyVitality(data);
+      return parseOperationalPulse(data);
     },
-    enabled: canAnalytics,
+    enabled: canAnalytics || canPayments,
     refetchInterval: (query) => query.state.status === "error" ? 600_000 : 300_000,
-    staleTime: 120_000, refetchIntervalInBackground: false, retry: 1,
-  });
-  const finances = useQuery({
-    queryKey: ["marketplace-topups", projectId, "pulse-decision", canManagePayments],
-    queryFn: () => readFinance(projectId, canManagePayments),
-    enabled: canPayments,
-    refetchInterval: (query) => query.state.status === "error" ? 240_000 : 120_000,
-    staleTime: 60_000, refetchIntervalInBackground: false, retry: 1,
+    staleTime: 300_000, refetchIntervalInBackground: false, retry: 1, refetchOnWindowFocus: false,
   });
 
   const live = radar.isError ? null : radar.data;
-  const rides = vitality.isError ? null : vitality.data?.rides;
-  const clients = vitality.isError ? null : vitality.data?.clients;
-  const finance = finances.isError ? null : finances.data;
-  const cancellationRate = rides && rides.requested > 0 ? rides.cancelled / rides.requested : null;
-  const alerts = [
-    ...(cancellationRate !== null && rides && rides.cancelled > 0 && cancellationRate >= 0.3 ? [{
-      id: "cancelaciones", tone: "red" as const,
-      title: String(rides.cancelled) + " de " + String(rides.requested) + " carreras canceladas",
-      note: "Últimas 7 fechas: revisar motivos y abandonos antes de ampliar campañas.",
-      target: "trabajos" as const, action: "Revisar carreras",
-    }] : []),
-    ...(overview && !overviewError && overview.jobsIncidentOpen > 0 ? [{
-      id: "incidencias", tone: "red" as const,
-      title: String(overview.jobsIncidentOpen) + " incidencias abiertas",
-      note: "Necesitan seguimiento operativo.", target: "incidencias" as const, action: "Resolver",
-    }] : []),
-    ...(overview && !overviewError && overview.jobsPublished > 0 ? [{
-      id: "sin-asignar", tone: "amber" as const,
-      title: String(overview.jobsPublished) + " carreras esperando conductor",
-      note: "Revisar asignación y cobertura.", target: "trabajos" as const, action: "Abrir operaciones",
-    }] : []),
-    ...(finance && finance.pendingCount > 0 ? [{
-      id: "recargas", tone: "amber" as const,
-      title: amount(finance.pendingAmount) + " pendientes de verificar",
-      note: String(finance.pendingCount) + " solicitudes; no son ingresos confirmados.",
-      target: "recargas" as const, action: "Revisar recargas",
-    }] : []),
-    ...(live && live.working > 0 && live.gps_missing > 0 ? [{
-      id: "gps", tone: "amber" as const,
-      title: String(live.gps_missing) + " trabajando sin GPS reciente",
-      note: "Ubicación sin actualizar en 5 minutos; no significa conductor inactivo ni lo excluye automáticamente de ofertas.",
-      target: "mapa" as const, action: "Ver mapa",
-    }] : []),
-  ];
+  const stats = summary.isError ? null : summary.data?.periods?.[period];
+  const topups = summary.isError ? null : summary.data?.topups;
+  const commissions = summary.isError ? null : summary.data?.commissions;
+  const operation = overviewError ? null : overview;
+  const summaryLoading = (canAnalytics || canPayments) && summary.isPending;
+  const incomplete = radar.isError || ((canAnalytics || canPayments) && summary.isError) || overviewError;
+  const loading = radar.isPending || summaryLoading || (!overview && !overviewError);
+  const cardBase = { density: "compact" as const, appearance: "premium" as const };
 
-  const incomplete = radar.isError || (canPayments && finances.isError) || (canAnalytics && vitality.isError) || overviewError;
-  const loading = radar.isPending || (canPayments && finances.isPending) || (canAnalytics && vitality.isPending);
-
-  // Se integra dentro del Pulso aprobado. No crea un segundo panel, cabecera ni tarjetas de otro estilo.
-  const cardBase = {
-    density: "compact" as const,
-    appearance: "premium" as const,
-  };
   return (
-    <>
+    <div className="space-y-4">
       {incomplete ? (
-        <p role="alert" className="mb-3 flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--semantic-warning-border)] bg-[var(--semantic-warning-surface)] px-3 py-2 text-xs text-[var(--semantic-warning-foreground)]">
+        <p role="alert" className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--semantic-warning-border)] bg-[var(--semantic-warning-surface)] px-3 py-2 text-xs text-[var(--semantic-warning-foreground)]">
           <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
           Datos parciales: las cifras que faltan se muestran como «—», no como cero.
         </p>
       ) : null}
-      <div className="relative mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium text-text-secondary">Jornada real, demanda, cancelaciones y dinero comprobable</p>
-        <span className="text-[11px] text-text-tertiary">{loading ? "Consultando…" : "Radar: 30 s · Finanzas: 2 min · Demanda: 5 min"}</span>
-      </div>
-      <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4" aria-label="Indicadores para tomar decisiones">
-        <PulseMetricLink projectId={projectId} vista="conductores" label="Conductores trabajando">
-          <MetricCard {...cardBase} label="Conductores trabajando" value={live ? number(live.working) : "—"}
-          description="Jornada y aceptación activas" comparison="Operación"
-          icon={CarFront} semanticState="success" isLoading={radar.isPending} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="mapa" label="GPS reciente">
-          <MetricCard {...cardBase} label="GPS reciente" value={live ? number(live.gps_recent) : "—"}
-          description="Posición de últimos 5 min" comparison="Cobertura"
-          icon={MapPin} module="resumen" isLoading={radar.isPending} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="mapa" label="GPS sin actualizar">
-          <MetricCard {...cardBase} label="GPS sin actualizar" value={live ? number(live.gps_missing) : "—"}
-          description="Siguen marcados trabajando" comparison="Revisar señal"
-          icon={MapPinOff} semanticState="warning" isLoading={radar.isPending} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="conductores" label="Perfiles habilitados">
-          <MetricCard {...cardBase} label="Perfiles habilitados" value={overviewError || !overview ? "—" : number(overview.driversActive)}
-          description="No equivale a trabajando" comparison="Equipo" icon={Users}
-          isLoading={!overview && !overviewError} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="trabajos" label="Solicitudes · 7 fechas">
-          <MetricCard {...cardBase} label="Solicitudes · 7 fechas" value={rides ? number(rides.requested) : "—"}
-          description="Carreras reales registradas" comparison="Demanda" icon={CarFront}
-          module="resumen" isLoading={canAnalytics && vitality.isPending} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="trabajos" label="Completadas · 7 fechas">
-          <MetricCard {...cardBase} label="Completadas · 7 fechas" value={rides ? number(rides.completed) : "—"}
-          description="Incluye las liquidadas" comparison="Resultado" icon={CheckCircle2}
-          semanticState="success" isLoading={canAnalytics && vitality.isPending} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="trabajos" label="Canceladas · 7 fechas">
-          <MetricCard {...cardBase} label="Canceladas · 7 fechas" value={rides ? number(rides.cancelled) : "—"}
-          description={cancellationRate == null ? "Sin base para tasa" : Math.round(cancellationRate * 100) + " % de las solicitadas"}
-          comparison="Calidad" icon={ShieldAlert} semanticState={rides && rides.cancelled > 0 ? "danger" : undefined}
-          isLoading={canAnalytics && vitality.isPending} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="clientes" label="Clientes nuevos · 7 fechas" enabled={canCustomers}>
-          <MetricCard {...cardBase} label="Clientes nuevos · 7 fechas" value={clients ? number(clients.new) : "—"}
-          description="Registrados en el período" comparison="Captación" icon={Users}
-          module="comercial" isLoading={canAnalytics && vitality.isPending} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="trabajos" label="Esperando conductor">
-          <MetricCard {...cardBase} label="Esperando conductor" value={overviewError || !overview ? "—" : number(overview.jobsPublished)}
-          description="Publicadas y vigentes" comparison="Asignación" icon={Clock3}
-          semanticState="warning" isLoading={!overview && !overviewError} />
-        </PulseMetricLink>
-        <PulseMetricLink projectId={projectId} vista="incidencias" label="Incidencias abiertas">
-          <MetricCard {...cardBase} label="Incidencias abiertas" value={overviewError || !overview ? "—" : number(overview.jobsIncidentOpen)}
-          description="Requieren seguimiento" comparison="Atención" icon={AlertTriangle}
-          semanticState="danger" isLoading={!overview && !overviewError} />
-        </PulseMetricLink>
-        {canPayments ? (
-          <>
-            <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas por verificar" estadoRecarga="requested">
-          <MetricCard {...cardBase} label="Recargas por verificar" value={finance ? amount(finance.pendingAmount) : "—"}
-              description={finance ? number(finance.pendingCount) + " solicitudes · no ingresado" : "Pendientes de comprobar"}
-              comparison="Finanzas" icon={WalletCards} semanticState="warning" isLoading={finances.isPending} />
-        </PulseMetricLink>
-            <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas vigentes" estadoRecarga="confirmed">
-          <MetricCard {...cardBase} label="Recargas vigentes" value={finance?.confirmedNet == null ? "—" : amount(finance.confirmedNet)}
-              description={finance?.confirmedCount == null ? "Sin desglose completo" : number(finance.confirmedCount) + " confirmaciones netas de anulaciones"}
-              comparison="No conciliado" icon={Banknote} semanticState="success" isLoading={finances.isPending} />
-        </PulseMetricLink>
-            <PulseMetricLink projectId={projectId} vista="trabajos" label="Valor de carreras liquidadas">
-          <MetricCard {...cardBase} label="Valor de carreras liquidadas" value={vitality.data?.finance ? amount(vitality.data.finance.cup) : "—"}
-              description="7 fechas · no es ingreso neto" comparison="CUP"
-              icon={Banknote} isLoading={canAnalytics && vitality.isPending} />
-        </PulseMetricLink>
-          </>
-        ) : null}
-      </div>
-      <div className="relative mt-3 border-t border-border-default pt-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-text-secondary">Atención operativa</h3>
-          <OpenView projectId={projectId} vista="trabajos">Ver operaciones</OpenView>
+      <section aria-labelledby="pulse-now-heading" className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="pulse-now-heading" className="text-sm font-semibold text-text-primary">Operación ahora</h3>
+          <span className="text-[11px] text-text-tertiary">{loading ? "Consultando…" : "Radar: 30 s · Operación: 3 min"}</span>
         </div>
-        <div className="grid gap-2 lg:grid-cols-2" aria-label="Prioridades y acciones">
-          {alerts.map((alert) => (
-            <div key={alert.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/60 px-3 py-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-xs font-semibold text-text-primary">
-                  {alert.tone === "red" ? <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--semantic-danger)]" /> :
-                    <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--semantic-warning)]" />}
-                  {alert.title}
-                </p>
-                <p className="mt-1 text-[11px] leading-snug text-text-secondary">{alert.note}</p>
-              </div>
-              <OpenView projectId={projectId} vista={alert.target}>{alert.action}</OpenView>
-            </div>
-          ))}
-          {alerts.length === 0 && loading ? (
-            <p role="status" className="text-xs text-text-secondary">Consultando las prioridades de la operación…</p>
-          ) : alerts.length === 0 && !incomplete ? (
-            <p className="text-xs text-text-secondary">No hay alertas en los indicadores disponibles.</p>
-          ) : null}
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+          <PulseMetricLink projectId={projectId} vista="conductores" label="Conductores trabajando">
+            <MetricCard {...cardBase} label="Conductores trabajando" value={number(live?.working)}
+              description={live ? number(live.gps_recent) + " con GPS reciente" : "Jornada activa"}
+              icon={CarFront} semanticState="success" isLoading={radar.isPending} />
+          </PulseMetricLink>
+          <PulseMetricLink projectId={projectId} vista="trabajos" label="Esperando conductor">
+            <MetricCard {...cardBase} label="Esperando conductor" value={number(operation?.jobsPublished)}
+              description="Publicadas y vigentes" icon={Clock3}
+              semanticState={operation && operation.jobsPublished > 0 ? "warning" : undefined} isLoading={!overview && !overviewError} />
+          </PulseMetricLink>
+          <PulseMetricLink projectId={projectId} vista="trabajos" label="En seguimiento">
+            <MetricCard {...cardBase} label="En seguimiento" value={number(operation?.jobsActive)}
+              description="Asignadas o pendientes de liquidar" icon={ListChecks}
+              isLoading={!overview && !overviewError} />
+          </PulseMetricLink>
+          <PulseMetricLink projectId={projectId} vista="incidencias" label="Incidencias abiertas">
+            <MetricCard {...cardBase} label="Incidencias abiertas" value={number(operation?.jobsIncidentOpen)}
+              description="Pendientes de resolver" icon={AlertTriangle}
+              semanticState={operation && operation.jobsIncidentOpen > 0 ? "danger" : undefined} isLoading={!overview && !overviewError} />
+          </PulseMetricLink>
         </div>
-      </div>
-      {canPayments ? (
-        <p className="mt-2 text-[11px] leading-relaxed text-text-tertiary">
-          Recargas pendientes no son ingresos. Las confirmadas vigentes excluyen las notas de corrección, pero no equivalen a ingresos bancarios conciliados ni a saldo disponible.
-          {finance?.corrections != null ? " Correcciones registradas: " + number(finance.corrections) + "." : ""}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/60 px-3 py-2">
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-text-primary">
+              <MapPinOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+              {number(live?.gps_missing)} trabajando sin GPS reciente
+            </p>
+            <p className="mt-0.5 text-[11px] text-text-secondary">Sin posición de los últimos 5 min; no significa conductor inactivo.</p>
+          </div>
+          <OpenView projectId={projectId} vista="mapa">Ver mapa</OpenView>
+        </div>
+      </section>
+
+      <section aria-labelledby="pulse-activity-heading" className="space-y-2 border-t border-border-default pt-3">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 id="pulse-activity-heading" className="text-sm font-semibold text-text-primary">Actividad del negocio</h3>
+            {summary.data?.as_of_day && !summary.isError ? (
+              <p className="text-[11px] text-text-secondary">Corte: {summary.data.as_of_day.split("-").reverse().join("/")} · Hora de Cuba</p>
+            ) : null}
+          </div>
+          {canAnalytics ? <div className="flex gap-1" role="group" aria-label="Período de actividad">
+            {([["today", "Hoy"], ["week", "7 días"], ["month", "30 días"]] as const).map(([value, label]) => (
+              <Button key={value} type="button" variant={period === value ? "default" : "outline"} size="sm"
+                aria-pressed={period === value} onClick={() => setPeriod(value)} className="min-h-11 px-2.5">{label}</Button>
+            ))}
+          </div> : null}
+        </header>
+        {canAnalytics ? (
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+            <PulseMetricLink projectId={projectId} vista="trabajos" label="Solicitudes">
+              <MetricCard {...cardBase} label="Solicitudes" value={number(stats?.requested)}
+                description="Por fecha de creación" icon={CarFront} module="resumen" isLoading={summaryLoading} />
+            </PulseMetricLink>
+            <PulseMetricLink projectId={projectId} vista="trabajos" label="Carreras realizadas">
+              <MetricCard {...cardBase} label="Carreras realizadas" value={number(stats?.completed)}
+                description="Por fecha de finalización" icon={CheckCircle2} semanticState="success" isLoading={summaryLoading} />
+            </PulseMetricLink>
+            <PulseMetricLink projectId={projectId} vista="trabajos" label="Canceladas">
+              <MetricCard {...cardBase} label="Canceladas" value={number(stats?.cancelled)}
+                description="Por fecha de cancelación" icon={ShieldAlert} isLoading={summaryLoading} />
+            </PulseMetricLink>
+            <PulseMetricLink projectId={projectId} vista="clientes" label="Clientes nuevos" enabled={canCustomers}>
+              <MetricCard {...cardBase} label="Clientes nuevos" value={number(stats?.new_clients)}
+                description={canCustomers ? "Registrados en el período" : "Permiso requerido"} icon={Users}
+                module="comercial" isLoading={summaryLoading} />
+            </PulseMetricLink>
+          </div>
+        ) : (
+          <p className="text-xs text-text-secondary">Para ver el histórico se requiere permiso de Analítica.</p>
+        )}
+        <p className="text-[11px] leading-relaxed text-text-tertiary">
+          Las realizadas incluyen solicitudes reservadas antes del período. Cada indicador cuenta su propio evento, no un porcentaje de las solicitudes.
         </p>
+      </section>
+
+      {canPayments ? (
+        <section aria-labelledby="pulse-finance-heading" className="space-y-2 border-t border-border-default pt-3">
+          <header className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 id="pulse-finance-heading" className="text-sm font-semibold text-text-primary">Ingresos por comisión</h3>
+              <p className="text-[11px] text-text-secondary">Acumulado desde el inicio · CUP · Actualización cada 5 min</p>
+            </div>
+            <OpenView projectId={projectId} vista="trabajos">Ver operaciones</OpenView>
+          </header>
+          <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+            <MetricCard {...cardBase} className="min-[390px]:col-span-2 lg:col-span-1" label="Comisiones generadas"
+              value={amount(commissions?.generated)} description="Liquidadas, netas de reversos" icon={Banknote}
+              isLoading={summaryLoading} />
+            <MetricCard {...cardBase} label="Cobradas en dinero real" value={amount(commissions?.collected)}
+              description={commissions && commissions.generated > 0 ? new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(commissions.collected * 100 / commissions.generated) + "% de las generadas" : "Cobros aplicados a carreras"}
+              icon={CheckCircle2} semanticState="success" isLoading={summaryLoading} />
+            <MetricCard {...cardBase} label="Crédito pendiente de cobrar" value={amount(commissions?.pending_credit)}
+              description="Comisión aún por recuperar" icon={Clock3}
+              semanticState={commissions && commissions.pending_credit > 0 ? "warning" : undefined} isLoading={summaryLoading} />
+          </div>
+          {commissions && (commissions.promotional > 0 || commissions.recycled_impulsa > 0) ? (
+            <p className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/60 px-3 py-2 text-xs text-text-secondary">
+              Otras fuentes sin entrada de dinero nuevo: {commissions.promotional > 0 ? "promocional " + amount(commissions.promotional) : ""}
+              {commissions.promotional > 0 && commissions.recycled_impulsa > 0 ? " · " : ""}
+              {commissions.recycled_impulsa > 0 ? "Impulsa reutilizado " + amount(commissions.recycled_impulsa) : ""}.
+            </p>
+          ) : null}
+          {!canAnalytics ? <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p> : null}
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
+            <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas por verificar" estadoRecarga="requested">
+              <MetricCard {...cardBase} label="Recargas por verificar" value={amount(topups?.pending_amount)}
+                description={topups ? number(topups.pending_count) + " solicitudes · no ingresado" : "Pendientes de comprobar"}
+                icon={WalletCards} semanticState={topups && topups.pending_count > 0 ? "warning" : undefined} isLoading={summaryLoading} />
+            </PulseMetricLink>
+            <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas vigentes" estadoRecarga="confirmed">
+              <MetricCard {...cardBase} label="Recargas vigentes" value={amount(topups?.confirmed_net)}
+                description={topups?.confirmed_count == null ? "Permiso o datos no disponibles" : number(topups.confirmed_count) + " confirmadas, netas de anulaciones"}
+                icon={WalletCards} isLoading={summaryLoading} />
+            </PulseMetricLink>
+          </div>
+          <p className="text-[11px] leading-relaxed text-text-tertiary">
+            Las recargas son saldo aportado; no equivalen a ingresos bancarios conciliados ni a ganancia por comisión.
+          </p>
+          <details className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/50 px-3">
+            <summary className="min-h-11 cursor-pointer py-3 text-xs font-semibold text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              Ver más: valor bruto de los viajes liquidados
+            </summary>
+            <p className="pb-3 text-sm font-semibold tabular-nums text-text-primary">{amount(commissions?.gross_jobs)} <span className="text-xs font-normal text-text-secondary">· No es ingreso de la plataforma.</span></p>
+          </details>
+        </section>
       ) : null}
-      {!canAnalytics ? (
-        <p className="mt-2 text-xs text-text-secondary">Para ver el histórico de clientes y carreras se requiere permiso de Analítica.</p>
-      ) : null}
-    </>
+    </div>
   );
 }

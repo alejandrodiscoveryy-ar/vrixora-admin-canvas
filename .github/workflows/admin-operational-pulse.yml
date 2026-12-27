@@ -1,0 +1,31 @@
+name: Admin Pulso (isolated)
+on:
+  pull_request:
+    paths:
+      - 'src/features/admin/MarketplacePulseDecisions.tsx'
+      - 'src/features/admin/MarketplaceSection.tsx'
+      - 'src/lib/operational-pulse.ts'
+      - 'supabase/migrations/*admin_operational_pulse*'
+      - 'supabase/migrations/*havana_official_time*'
+      - 'supabase/verification/admin_operational_pulse_fixture.*'
+      - 'tests/admin_pulso_*.test.mjs'
+      - 'tests/admin_operational_pulse_parser.test.mjs'
+      - '.github/workflows/admin-operational-pulse.yml'
+permissions:
+  contents: read
+jobs:
+  pulse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.20.0'
+      - run: node --test tests/admin_pulso_decisiones.test.mjs tests/admin_pulso_navegacion.test.mjs tests/admin_operational_pulse_parser.test.mjs tests/admin_mobile_workspace.test.mjs
+      - name: Install isolated PostgreSQL runtime
+        run: npm install --prefix "$RUNNER_TEMP/pulse-pglite" @electric-sql/pglite@0.3.14 --no-audit --no-fund
+      - name: Verify exact SQL migration with synthetic fixtures only
+        run: |
+          export PGLITE_MODULE="$RUNNER_TEMP/pulse-pglite/node_modules/@electric-sql/pglite/dist/index.js"
+          node supabase/verification/admin_operational_pulse_fixture.mjs

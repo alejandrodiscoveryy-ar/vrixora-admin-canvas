@@ -14,20 +14,19 @@ const care = source("MarketplaceCustomerCareWorkspace.tsx");
 const settings = source("MarketplaceConfigurationWorkspace.tsx");
 
 test("Pulso móvil muestra métricas críticas en dos columnas y permite abrir el resto", () => {
-  assert.match(panel, /relative grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 xl:grid-cols-4/);
-  assert.match(panel, /const \[showAllPulseMetrics, setShowAllPulseMetrics\] = useState\(false\)/);
-  assert.match(panel, /aria-expanded=\{showAllPulseMetrics\}/);
-  assert.match(panel, /Ver todos los indicadores/);
-  assert.match(panel, /Mostrar indicadores principales/);
-  // Pulse intentionally no longer imposes 174px cards; it uses the compact shared KPI contract.
+  const decision = source("MarketplacePulseDecisions.tsx");
+  assert.match(decision, /grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4/);
+  assert.match(decision, /aria-label="Período de actividad"/);
+  assert.match(decision, /aria-pressed=\{period === value\}/);
+  assert.match(decision, /min-h-11/);
+  assert.match(panel, /Ver más: perfiles y promociones/);
   const pulse = panel.slice(panel.indexOf('aria-label="Indicadores operativos de Pulso"'), panel.indexOf("<MarketplaceFleetPulse"));
+  assert.match(pulse, /<details className="group mt-3 border-t/);
   assert.match(pulse, /<MetricCard[\s\S]*?density="compact"[\s\S]*?appearance="premium"/);
   assert.doesNotMatch(pulse, /sm:min-h-\[174px\]/);
-  assert.match(pulse, /value=\{overview\.isError \? "—" : Number\(value \?\? 0\)\}/);
-  assert.match(pulse, /isLoading=\{overview\.isLoading\}/);
-  assert.match(panel, /label: "Incidencias abiertas"/);
-  assert.match(panel, /!\(Number\(overview\.data\?\.pendingTopups \?\? 0\) > 0\)/);
-  assert.match(panel, /hidden sm:block/);
+  assert.match(pulse, /value=\{overview\.isError \|\| value == null \? "—" : Number\(value\)\}/);
+  assert.match(decision, /label="Incidencias abiertas"/);
+  assert.doesNotMatch(pulse, /label: "Incidencias abiertas"/);
 });
 
 test("Las operaciones conservan todos sus accesos y controles", () => {
