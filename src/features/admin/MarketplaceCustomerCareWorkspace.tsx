@@ -781,7 +781,7 @@ export default function MarketplaceCustomerCareWorkspace({
       setConfirmationChannel(whatsappMode ? "whatsapp" : "phone");
       setConfirmationEvidence(""); setConfirmedFacts(false);
       void queryClient.invalidateQueries({ queryKey: ["care-whatsapp-pending-quotes", projectId] });
-      toast.success(useImmediateV2 ? "Cotización guardada. Registra la aceptación real del cliente." : "Cotización guardada. Ábrela en WhatsApp y envíala manualmente.");
+      // The saved quote and next step are displayed inline; do not cover the confirmation controls.
     },
     onError: (error) => {
       toast.error(priorQuoteId ? `No se pudo sustituir la cotización anterior. Reintenta preparar: ${message(error)}` : message(error));
