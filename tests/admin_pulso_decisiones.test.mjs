@@ -15,7 +15,7 @@ test("Un único Pulso premium con jerarquía de operación, actividad y dinero",
   const decision = slot.indexOf('<MarketplacePulseDecisions');
   const extras = slot.indexOf('operationExtras={<');
   const fleet = slot.indexOf('<MarketplaceFleetPulse');
-  const profiles = slot.indexOf('Ver más: perfiles y promociones');
+  const profiles = slot.indexOf('aria-label="Perfiles y promociones"');
   assert.ok(start >= 0 && decision >= 0 && extras > decision && fleet > extras && profiles > fleet);
   assert.equal(slot.match(/<MarketplacePulseDecisions/g)?.length, 1);
   assert.equal(slot.match(/<MarketplaceFleetPulse/g)?.length, 1);
@@ -34,7 +34,10 @@ test("Un único Pulso premium con jerarquía de operación, actividad y dinero",
 
 test("Conserva radar y separa trabajo real, GPS, operación en seguimiento e incidencias", () => {
   for (const field of ["working", "gps_recent", "gps_missing", "jobsActive", "jobsPublished", "jobsIncidentOpen"]) assert.ok(panel.includes(field), "Falta " + field);
-  assert.match(panel, /no significa conductor inactivo/);
+  assert.match(panel, /number\(live\?\.working\)/);
+  assert.match(panel, /number\(live.gps_recent\) \+ " con GPS reciente"/);
+  assert.match(panel, /"working", "gps_recent", "gps_missing"/);
+  assert.doesNotMatch(panel, /trabajando sin GPS reciente|Ver mapa|MapPinOff/);
   assert.match(panel, /admin_get_marketplace_radar_readiness/);
   assert.match(panel, /refetchIntervalInBackground: false/);
 });
@@ -55,13 +58,16 @@ test("Tres ventanas en una RPC compacta, por evento y sin porcentaje inválido",
 });
 
 test("Contabilidad separa dinero real, crédito, promociones y dinero reciclado", () => {
-  for (const label of ["Comisiones generadas", "Cobradas en dinero real", "Crédito pendiente de cobrar", "Recargas por verificar", "Recargas vigentes", "No es ingreso de la plataforma"]) assert.ok(panel.includes(label), "Falta " + label);
+  for (const label of ["Comisiones generadas", "Cobradas en dinero real", "Crédito pendiente de cobrar", "Recargas por verificar", "Recargas vigentes"]) assert.ok(panel.includes(label), "Falta " + label);
   assert.match(sql, /status='consumed'/);
   assert.match(sql, /rev\.reversed_ledger_id=t\.id/);
   assert.match(sql, /-a\.real_delta \+ a\.impulsa_delta \+ a\.cash_repaid/);
   assert.match(sql, /a\.debt_delta - a\.cash_repaid - a\.impulsa_repaid/);
   assert.match(sql, /d\.document_type='credit_note'/);
-  assert.match(panel, /no equivalen a ingresos bancarios conciliados/i);
+  assert.match(financeLayout, /saldo aportado, no ingresos por comisión/i);
+  assert.doesNotMatch(panel, /Detalle económico|Ver operaciones|Cómo se cuentan las cifras/);
+  assert.match(panel, /commissions.promotional > 0/);
+  assert.match(panel, /commissions.recycled_impulsa > 0/);
   assert.match(panel, /no ingresado/);
 });
 

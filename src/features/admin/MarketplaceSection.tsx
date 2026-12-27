@@ -75,7 +75,8 @@ import { useDriverVerifications } from "@/hooks/useDriverVerifications";
 import { usePendingDriverVerifications } from "@/hooks/usePendingDriverVerifications";
 import { countPendingDriverVerifications, matchesDriverVerification, matchesPendingDriverVerification } from "@/features/admin/driver-verification-filter";
 import MarketplaceFleetPulse from "@/features/admin/MarketplaceFleetPulse";
-import MarketplacePulseDecisions from "@/features/admin/MarketplacePulseDecisions";
+import MarketplacePulseDecisions, { PulseMetricLink } from "@/features/admin/MarketplacePulseDecisions";
+import { readPulseDestinationFilters, usePulseRouteFilter } from "@/lib/marketplace-pulse-navigation";
 import { EmptyMarketplaceState, LoadingState, PaginationButton, FilterSelect } from "@/features/admin/MarketplaceListPrimitives";
 import { driverWhatsAppLinks, driverWelcomeMessage } from "@/lib/driver-whatsapp";
 import AdminWhatsAppOpenChooser from "@/features/admin/AdminWhatsAppOpenChooser";
@@ -996,6 +997,8 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     (view) => view.slug === requestedView && permissions.includes(view.permission),
   );
   const tab = activeView?.slug ?? "resumen";
+  const pulseRoute = useRouterState({ select: (state) => ({ scope: state.location.href, search: state.location.search as Record<string, unknown> }) });
+  const deepFilters = readPulseDestinationFilters(tab, pulseRoute.search);
   // Remove the entity ID from the URL when a linked detail is dismissed.
   // Keep the active workspace tab; the detail must not reopen on refresh.
   const dismissAlertDeepLink = () => {
@@ -1007,13 +1010,13 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     });
   };
   const [mapVisited, setMapVisited] = useState(false);
-  const [status, setStatus] = useState("");
-  const [service, setService] = useState("");
-  const [incidentState, setIncidentState] = useState("open");
-  const [customerSearchInput, setCustomerSearchInput] = useState("");
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [customerSort, setCustomerSort] = useState<"points_desc" | "recent">("points_desc");
-  const [driverSearch, setDriverSearch] = useState("");
+  const [status, setStatus] = usePulseRouteFilter(pulseRoute.scope, deepFilters.jobs, "");
+  const [service, setService] = usePulseRouteFilter(pulseRoute.scope, deepFilters.jobs !== undefined ? "" : undefined, "");
+  const [incidentState, setIncidentState] = usePulseRouteFilter(pulseRoute.scope, deepFilters.incidents, "open");
+  const [customerSearchInput, setCustomerSearchInput] = usePulseRouteFilter(pulseRoute.scope, deepFilters.customers !== undefined ? "" : undefined, "");
+  const [customerSearch, setCustomerSearch] = usePulseRouteFilter(pulseRoute.scope, deepFilters.customers !== undefined ? "" : undefined, "");
+  const [customerSort, setCustomerSort] = usePulseRouteFilter<"points_desc" | "recent">(pulseRoute.scope, deepFilters.customers, "points_desc");
+  const [driverSearch, setDriverSearch] = usePulseRouteFilter(pulseRoute.scope, deepFilters.drivers !== undefined ? "" : undefined, "");
   const [welcomeCopyFallback, setWelcomeCopyFallback] = useState<string | null>(null);
 
   // Keep the original anchor navigation; clipboard work must never delay or cancel it.
@@ -1037,11 +1040,11 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     if (!links) throw new Error("Número de WhatsApp no válido.");
     return { links, onChooseApplication: () => { void copyDriverWelcome(message); } };
   };
-  const [driverStatusFilter, setDriverStatusFilter] = useState("");
-  const [driverAvailabilityFilter, setDriverAvailabilityFilter] = useState("");
-  const [driverCategoryFilter, setDriverCategoryFilter] = useState("");
-  const [driverPeriodFilter, setDriverPeriodFilter] = useState("");
-  const [driverVerificationFilter, setDriverVerificationFilter] = useState("");
+  const [driverStatusFilter, setDriverStatusFilter] = usePulseRouteFilter(pulseRoute.scope, deepFilters.drivers, "");
+  const [driverAvailabilityFilter, setDriverAvailabilityFilter] = usePulseRouteFilter(pulseRoute.scope, deepFilters.drivers !== undefined ? "" : undefined, "");
+  const [driverCategoryFilter, setDriverCategoryFilter] = usePulseRouteFilter(pulseRoute.scope, deepFilters.drivers !== undefined ? "" : undefined, "");
+  const [driverPeriodFilter, setDriverPeriodFilter] = usePulseRouteFilter(pulseRoute.scope, deepFilters.drivers !== undefined ? "" : undefined, "");
+  const [driverVerificationFilter, setDriverVerificationFilter] = usePulseRouteFilter(pulseRoute.scope, deepFilters.drivers !== undefined ? "" : undefined, "");
   const [driverVisibleCount, setDriverVisibleCount] = useState(25);
 
   const [jobId, setJobId] = useState<string | null>(null);
@@ -1102,8 +1105,8 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
   const [topupReversalAcknowledged, setTopupReversalAcknowledged] = useState(false);
   const [newTopup, setNewTopup] = useState(false);
   const [topupStatus, setTopupStatus] = useState("requested");
-  const [walletSearch, setWalletSearch] = useState("");
-  const [walletFilter, setWalletFilter] = useState<"" | "has_available" | "no_available" | "reserved">("has_available");
+  const [walletSearch, setWalletSearch] = usePulseRouteFilter(pulseRoute.scope, deepFilters.wallets !== undefined ? "" : undefined, "");
+  const [walletFilter, setWalletFilter] = usePulseRouteFilter<"" | "has_available" | "no_available" | "reserved">(pulseRoute.scope, deepFilters.wallets, "has_available");
   const [topupSearch, setTopupSearch] = useState("");
   const [topupDriver, setTopupDriver] = useState("");
   const [amount, setAmount] = useState("");
@@ -1373,7 +1376,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     }, 300);
 
     return () => window.clearTimeout(timer);
-  }, [customerSearchInput]);
+  }, [customerSearchInput, setCustomerSearch]);
 
   useEffect(() => {
     if (testMode.data) {
@@ -1913,36 +1916,34 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
               canManagePayments={canManagePayments}
               canAnalytics={permissions.includes("analytics.view")}
               canCustomers={canCustomers}
+              canCommercial={permissions.includes("commercial.view")}
               operationExtras={<>
               <MarketplaceFleetPulse projectId={projectId} enabled={tab === "resumen"} onOpenDriver={setDriver360Id} />
-              <details className="group border-t border-border-default pt-2">
-              <summary className="flex min-h-11 sm:min-h-8 cursor-pointer list-none items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/65 px-3 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-3 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                <span>Ver más: perfiles y promociones</span>
-                <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-              </summary>
-              <div className="relative mt-2 grid min-w-0 grid-cols-1 gap-2 @[280px]/block:grid-cols-2 @[600px]/block:grid-cols-4">
+              <section className="min-w-0 space-y-1.5 border-t border-border-default pt-2" aria-label="Perfiles y promociones">
+              <h4 className="text-[13px] font-semibold text-text-primary">Perfiles y promociones</h4>
+              <div className="grid min-w-0 grid-cols-1 gap-2 @[280px]/block:grid-cols-2 @[600px]/block:grid-cols-4">
               {([
-                { label: "Conductores", detail: "Perfiles registrados", eyebrow: "Equipo", value: overview.data?.driversTotal, icon: Users, module: "resumen" },
-                { label: "Activos", detail: "Perfiles habilitados · no equivale a trabajando", eyebrow: "Equipo", value: overview.data?.driversActive, icon: Users, semanticState: "success" },
-                { label: "En promoción", detail: "Beneficio vigente", eyebrow: "Beneficio", value: overview.data?.driversTrialActive, icon: BriefcaseBusiness, module: "comercial" },
-                { label: "Post-promoción activos", detail: "Activos tras el beneficio", eyebrow: "Comercial", value: overview.data?.driversPostTrialActive, icon: WalletCards, semanticState: "warning" },
-              ] as const).map(({ label: metricLabel, detail, eyebrow, value, icon, ...accent }) => (
-                <MetricCard
-                  key={metricLabel}
-                  density="compact"
-                  appearance="premium"
-                  layout="pulse"
-                  label={metricLabel}
-                  value={overview.isError || value == null ? "—" : Number(value)}
-                  description={detail}
-                  comparison={eyebrow}
-                  icon={icon}
-                  isLoading={overview.isLoading}
-                  {...accent}
-                />
+                { label: "Perfiles registrados", filter: "all", value: overview.data?.driversTotal, icon: Users, module: "resumen" },
+                { label: "Perfiles habilitados", filter: "active", value: overview.data?.driversActive, icon: Users, semanticState: "success" },
+                { label: "En promoción", filter: "active", value: overview.data?.driversTrialActive, icon: BriefcaseBusiness, module: "comercial" },
+                { label: "Activos post-promoción", filter: "active", value: overview.data?.driversPostTrialActive, icon: WalletCards, semanticState: "warning" },
+              ] as const).map(({ label: metricLabel, filter, value, icon, ...accent }) => (
+                <PulseMetricLink key={metricLabel} projectId={projectId} vista="conductores" label={metricLabel} estadoConductor={filter}
+                  destinationLabel={filter === "active" ? "conductores activos" : "conductores"}>
+                  <MetricCard
+                    density="compact"
+                    appearance="premium"
+                    layout="pulse"
+                    label={metricLabel}
+                    value={overview.isError || value == null ? "—" : Number(value)}
+                    icon={icon}
+                    isLoading={overview.isLoading}
+                    {...accent}
+                  />
+                </PulseMetricLink>
               ))}
               </div>
-              </details>
+              </section>
               </>}
             />
           </section>

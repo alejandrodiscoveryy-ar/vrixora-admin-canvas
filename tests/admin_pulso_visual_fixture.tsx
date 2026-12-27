@@ -55,10 +55,6 @@ console.log('<!doctype html><html lang="es" class="dark"><meta charset="utf-8"><
       <PulseFinanceLayout
         commissions={finances.slice(0,3).map((item,i) => financeCard(item,i,i===0?"@[300px]/finance:col-span-2 @[550px]/finance:col-span-1":undefined))}
         topups={finances.slice(3).map((item,i) => financeCard(item,i))}
-        topupNote={<details className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/50 px-2.5">
-          <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-text-secondary sm:min-h-8">Detalle económico</summary>
-          <p className="pb-2 text-xs text-text-secondary">{note}</p>
-        </details>}
       />
     </section>
   </main>) + "</body></html>");
