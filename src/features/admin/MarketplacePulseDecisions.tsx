@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { MetricCard } from "@/components/admin/MetricCard";
 import PulseFinanceLayout from "./PulseFinanceLayout";
+import { PulseBlock, PulseDashboardLayout, PULSE_KPI_GRID } from "./PulseDashboardLayout";
 import { Link } from "@tanstack/react-router";
 import {
-  AlertTriangle, ArrowUpRight, Banknote, CarFront, Activity, BarChart3,
-  CheckCircle2, Clock3, MapPinOff, ShieldAlert, Users, WalletCards, ListChecks,
+  AlertTriangle, ArrowUpRight, Banknote, CarFront,
+  CheckCircle2, ChevronDown, Clock3, MapPinOff, ShieldAlert, Users, WalletCards, ListChecks,
 } from "lucide-react";
 import { parseOperationalPulse, type PulsePeriod } from "@/lib/operational-pulse";
 import { Button } from "@/components/ui/button";
@@ -84,7 +85,7 @@ function PulseMetricLink({
 }
 
 export default function MarketplacePulseDecisions({
-  projectId, overview, overviewError, canPayments, canManagePayments, canAnalytics, canCustomers,
+  projectId, overview, overviewError, canPayments, canManagePayments, canAnalytics, canCustomers, operationExtras,
 }: {
   projectId: string;
   overview: MarketplaceOverview | undefined;
@@ -93,6 +94,7 @@ export default function MarketplacePulseDecisions({
   canManagePayments: boolean;
   canAnalytics: boolean;
   canCustomers: boolean;
+  operationExtras: ReactNode;
 }) {
   const [period, setPeriod] = useState<PulsePeriod>("week");
   const radar = useQuery({
@@ -133,12 +135,10 @@ export default function MarketplacePulseDecisions({
           Datos parciales: las cifras que faltan se muestran como «—», no como cero.
         </p>
       ) : null}
-      <section aria-labelledby="pulse-now-heading" className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="pulse-now-heading" className="flex items-center gap-2 text-[15px] font-semibold text-text-primary"><span aria-hidden="true" className="rounded-[var(--radius-control)] border border-[var(--module-resumen-border)] bg-[var(--module-resumen-surface)] p-1.5 text-primary"><Activity className="size-4" /></span>Operación ahora</h3>
-          {loading ? <span className="text-xs text-text-secondary">Consultando…</span> : null}
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-4 max-[350px]:grid-cols-1">
+      <PulseDashboardLayout>
+      <PulseBlock kind="operation" context="Conductores, servicios e incidencias"
+        actions={loading ? <span className="text-xs text-text-secondary">Consultando…</span> : null}>
+        <div className={PULSE_KPI_GRID}>
           <PulseMetricLink projectId={projectId} vista="conductores" label="Conductores trabajando">
             <MetricCard {...cardBase} label="Conductores trabajando" value={number(live?.working)}
               description={live ? number(live.gps_recent) + " con GPS reciente" : "Jornada activa"}
@@ -161,33 +161,28 @@ export default function MarketplacePulseDecisions({
           </PulseMetricLink>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/60 px-2.5 py-1.5">
-          <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-text-primary">
+          <details className="group min-w-0 flex-1">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-text-primary sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <MapPinOff aria-hidden="true" className="h-4 w-4 shrink-0" />
               {number(live?.gps_missing)} trabajando sin GPS reciente
-            </p>
-          </div>
+              <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 group-open:rotate-180" />
+            </summary>
+            <p className="pb-1 text-xs text-text-secondary">Sin posición de los últimos 5 min no significa conductor inactivo. Radar: 30 s · operación: 3 min.</p>
+          </details>
           <OpenView projectId={projectId} vista="mapa">Ver mapa</OpenView>
         </div>
-      </section>
+        {operationExtras}
+      </PulseBlock>
 
-      <section aria-labelledby="pulse-activity-heading" className="space-y-2 border-t border-border-default pt-2">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 id="pulse-activity-heading" className="flex items-center gap-2 text-[15px] font-semibold text-text-primary"><span aria-hidden="true" className="rounded-[var(--radius-control)] border border-[var(--module-planes-border)] bg-[var(--module-planes-surface)] p-1.5 text-[var(--module-planes-foreground)]"><BarChart3 className="size-4" /></span>Actividad del negocio</h3>
-            {summary.data?.as_of_day && !summary.isError ? (
-              <p className="mt-0.5 text-xs text-text-secondary">Corte {summary.data.as_of_day.split("-").reverse().join("/")}</p>
-            ) : null}
-          </div>
-          {canAnalytics ? <div className="flex gap-1 rounded-[var(--radius-control)] border border-border-default bg-surface-2 p-0.5" role="group" aria-label="Período de actividad">
+      <PulseBlock kind="activity" context={<>Solicitudes, viajes y clientes{summary.data?.as_of_day && !summary.isError ? ` · corte ${summary.data.as_of_day.split("-").reverse().join("/")}` : ""}</>}
+        actions={canAnalytics ? <div className="flex flex-wrap gap-1 rounded-[var(--radius-control)] border border-border-default bg-surface-2 p-0.5" role="group" aria-label="Período de actividad">
             {([["today", "Hoy"], ["week", "7 días"], ["month", "30 días"]] as const).map(([value, label]) => (
               <Button key={value} type="button" variant={period === value ? "default" : "outline"} size="sm"
                 aria-pressed={period === value} onClick={() => setPeriod(value)} className="min-h-11 px-2.5 sm:min-h-8">{label}</Button>
             ))}
-          </div> : null}
-        </header>
+        </div> : null}>
         {canAnalytics ? (
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-4 max-[350px]:grid-cols-1">
+          <div className={PULSE_KPI_GRID}>
             <PulseMetricLink projectId={projectId} vista="trabajos" label="Solicitudes">
               <MetricCard {...cardBase} label="Solicitudes" value={number(stats?.requested)}
                 icon={CarFront} module="planes" isLoading={summaryLoading} />
@@ -212,19 +207,13 @@ export default function MarketplacePulseDecisions({
         <details className="text-xs leading-relaxed text-text-secondary">
           <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cómo se cuentan las cifras</summary>
           <p className="pb-1">Solicitudes: Por fecha de creación. Realizadas: Por fecha de finalización; incluyen reservas anteriores. Canceladas: Por fecha de cancelación. Clientes nuevos: registros del período. Cada indicador cuenta su propio evento, no un porcentaje de las solicitudes. Hora de Cuba.</p>
-          <p className="pb-1">GPS: sin posición en los últimos 5 min no significa conductor inactivo. Actualización: radar 30 s, operación 3 min, actividad y economía 5 min.</p>
+          <p className="pb-1">Actualización cada 5 min.</p>
         </details>
-      </section>
+      </PulseBlock>
 
       {canPayments ? (
-        <section aria-labelledby="pulse-finance-heading" className="space-y-2 border-t border-border-default pt-2">
-          <header className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 id="pulse-finance-heading" className="flex items-center gap-2 text-[15px] font-semibold text-text-primary"><span aria-hidden="true" className="rounded-[var(--radius-control)] border border-[var(--semantic-success-border)] bg-[var(--semantic-success-surface)] p-1.5 text-[var(--semantic-success-foreground)]"><Banknote className="size-4" /></span>Resultado económico</h3>
-              <p className="text-xs text-text-secondary">Desde el inicio · CUP</p>
-            </div>
-            <OpenView projectId={projectId} vista="trabajos">Ver operaciones</OpenView>
-          </header>
+        <PulseBlock kind="finance" context="Comisiones y saldo aportado · desde el inicio"
+          actions={<OpenView projectId={projectId} vista="trabajos">Ver operaciones</OpenView>}>
           <PulseFinanceLayout
             commissions={<>
               <MetricCard {...cardBase} className="@[300px]/finance:col-span-2 @[550px]/finance:col-span-1" label="Comisiones generadas"
@@ -253,6 +242,7 @@ export default function MarketplacePulseDecisions({
               <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-text-secondary sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Detalle económico</summary>
               <p className="pb-2 text-xs text-text-secondary">Las comisiones generadas incluyen dinero real cobrado, crédito pendiente de recuperar y otras fuentes, si corresponden. Las recargas no equivalen a ingresos bancarios conciliados ni a ganancia por comisión.</p>
               <p className="pb-2 text-xs font-semibold tabular-nums text-text-primary">Valor bruto liquidado: {amount(commissions?.gross_jobs)} <span className="font-normal text-text-secondary">· No es ingreso de la plataforma.</span></p>
+              <p className="pb-2 text-xs text-text-secondary">Actualización cada 5 min.</p>
             </details>}
           />
           {commissions && (commissions.promotional > 0 || commissions.recycled_impulsa > 0) ? (
@@ -263,8 +253,9 @@ export default function MarketplacePulseDecisions({
             </p>
           ) : null}
           {!canAnalytics ? <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p> : null}
-        </section>
+        </PulseBlock>
       ) : null}
+      </PulseDashboardLayout>
     </div>
   );
 }

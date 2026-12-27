@@ -5,21 +5,31 @@ const read = p => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const panel = read("src/features/admin/MarketplacePulseDecisions.tsx");
 const layout = read("src/features/admin/MarketplaceSection.tsx");
 const financeLayout = read("src/features/admin/PulseFinanceLayout.tsx");
+const dashboard = read("src/features/admin/PulseDashboardLayout.tsx");
 const sql = read("supabase/migrations/20261227124520_admin_operational_pulse_v1.sql");
 
 test("Un único Pulso premium con jerarquía de operación, actividad y dinero", () => {
   const start = layout.indexOf('<TabsContent value="resumen">');
-  const decision = layout.indexOf('<MarketplacePulseDecisions', start);
-  const details = layout.indexOf('Ver más: perfiles y promociones', start);
-  const fleet = layout.indexOf('<MarketplaceFleetPulse', start);
-  assert.ok(start >= 0 && decision > start && details > decision && fleet > details);
-  assert.equal(layout.slice(start,fleet).match(/<MarketplacePulseDecisions/g)?.length, 1);
-  assert.match(panel, /Operación ahora[\s\S]*Actividad del negocio[\s\S]*Resultado económico/);
+  const end = layout.indexOf('<TabsContent value="trabajos"',start);
+  const slot = layout.slice(start,end);
+  const decision = slot.indexOf('<MarketplacePulseDecisions');
+  const extras = slot.indexOf('operationExtras={<');
+  const fleet = slot.indexOf('<MarketplaceFleetPulse');
+  const profiles = slot.indexOf('Ver más: perfiles y promociones');
+  assert.ok(start >= 0 && decision >= 0 && extras > decision && fleet > extras && profiles > fleet);
+  assert.equal(slot.match(/<MarketplacePulseDecisions/g)?.length, 1);
+  assert.equal(slot.match(/<MarketplaceFleetPulse/g)?.length, 1);
+  assert.match(panel, /<PulseDashboardLayout>[\s\S]*<PulseBlock kind="operation"[\s\S]*\{operationExtras\}[\s\S]*<PulseBlock kind="activity"[\s\S]*<PulseBlock kind="finance"/);
+  assert.equal(panel.match(/<PulseBlock kind=/g)?.length,3);
+  assert.match(panel, /\{canPayments \? \(\s*<PulseBlock kind="finance"/);
+  assert.match(dashboard, /Operación ahora[\s\S]*Actividad del negocio[\s\S]*Resultado económico/);
+  assert.match(dashboard, /<section data-pulse-block=\{kind\} aria-labelledby=\{id\}/);
+  assert.match(dashboard, /premiumSurface/);
   assert.match(panel, /import \{ MetricCard \} from "@\/components\/admin\/MetricCard"/);
   assert.match(panel, /appearance: "premium" as const/);
   assert.match(panel, /density: "compact" as const/);
-  assert.match(panel, /xl:grid-cols-4/);
-  assert.doesNotMatch(layout.slice(details,fleet), /label: "(Trabajos publicados|Trabajos activos|Incidencias abiertas)"/);
+  assert.match(dashboard, /@\[600px\]\/block:grid-cols-4/);
+  assert.doesNotMatch(slot, /label: "(Trabajos publicados|Trabajos activos|Incidencias abiertas)"/);
 });
 
 test("Conserva radar y separa trabajo real, GPS, operación en seguimiento e incidencias", () => {

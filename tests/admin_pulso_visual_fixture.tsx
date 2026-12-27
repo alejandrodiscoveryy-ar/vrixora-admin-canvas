@@ -24,8 +24,19 @@ const finances: MetricCardProps[] = [
 const note = "Las recargas no equivalen a ingresos bancarios conciliados ni a ganancia por comisión.";
 const financeCard = (item: MetricCardProps, idx: number, className?: string) =>
   <MetricCard key={idx} {...item} density="compact" appearance="premium" layout="pulse" className={className}/>;
+// The historical comparison grid must not depend on utility classes that
+// disappear from the production bundle after a layout migration.
+const historicalGridCss = `
+#stacked,#pulse{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#finance-before>div:first-child{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#finance-before>div:nth-child(2){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(max-width:350px){#stacked,#pulse,#finance-before>div:nth-child(2){grid-template-columns:minmax(0,1fr)}}
+@media(min-width:390px){#finance-before>div:first-child{grid-template-columns:repeat(2,minmax(0,1fr))}#finance-before>div:first-child>div:first-child{grid-column:span 2/span 2}}
+@media(min-width:640px){#stacked,#pulse,#finance-before>div:first-child,#finance-before>div:nth-child(2){gap:12px}}
+@media(min-width:1024px){#stacked,#pulse{grid-template-columns:repeat(4,minmax(0,1fr))}#finance-before>div:first-child{grid-template-columns:repeat(3,minmax(0,1fr))}#finance-before>div:first-child>div:first-child{grid-column:span 1/span 1}}
+`;
 const href = pathToFileURL(resolve(".output/public/assets", css)).href;
-console.log('<!doctype html><html lang="es" class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="' + href + '"><body style="margin:0">' +
+console.log('<!doctype html><html lang="es" class="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="' + href + '"><style>' + historicalGridCss + '</style><body style="margin:0">' +
   renderToStaticMarkup(<main className="space-y-4 p-3">
     {(["stacked", "pulse"] as const).map(layout =>
       <section id={layout} key={layout} className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-4 max-[350px]:grid-cols-1">

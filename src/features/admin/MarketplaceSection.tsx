@@ -1889,9 +1889,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         <TabsContent value="resumen">
           <section
             aria-label="Indicadores operativos de Pulso"
-            className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-2.5 sm:p-3", premiumSurface)}
+            className="relative min-w-0"
           >
-            <header className="relative mb-2 flex flex-wrap items-center justify-between gap-2 sm:items-center sm:gap-3">
+            <header className="relative mb-3 flex flex-wrap items-center justify-between gap-2 sm:items-center sm:gap-3">
               <div className="flex min-w-0 items-center gap-2 sm:items-start sm:gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-border-default bg-surface-2 text-primary">
                   <Eye className="h-5 w-5" />
@@ -1913,13 +1913,14 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
               canManagePayments={canManagePayments}
               canAnalytics={permissions.includes("analytics.view")}
               canCustomers={canCustomers}
-            />
-            <details className="group mt-3 border-t border-border-default pt-3">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/65 px-3 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-3 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              operationExtras={<>
+              <MarketplaceFleetPulse projectId={projectId} enabled={tab === "resumen"} onOpenDriver={setDriver360Id} />
+              <details className="group border-t border-border-default pt-2">
+              <summary className="flex min-h-11 sm:min-h-8 cursor-pointer list-none items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border-default bg-surface-2/65 px-3 py-2 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-3 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                 <span>Ver más: perfiles y promociones</span>
                 <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
               </summary>
-              <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-4 mt-2">
+              <div className="relative mt-2 grid min-w-0 grid-cols-1 gap-2 @[280px]/block:grid-cols-2 @[600px]/block:grid-cols-4">
               {([
                 { label: "Conductores", detail: "Perfiles registrados", eyebrow: "Equipo", value: overview.data?.driversTotal, icon: Users, module: "resumen" },
                 { label: "Activos", detail: "Perfiles habilitados · no equivale a trabajando", eyebrow: "Equipo", value: overview.data?.driversActive, icon: Users, semanticState: "success" },
@@ -1941,9 +1942,10 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                 />
               ))}
               </div>
-            </details>
+              </details>
+              </>}
+            />
           </section>
-          <MarketplaceFleetPulse projectId={projectId} enabled={tab === "resumen"} onOpenDriver={setDriver360Id} />
         </TabsContent>
         <TabsContent value="trabajos" className="mt-3">
           <div className="space-y-3 sm:space-y-4">

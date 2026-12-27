@@ -114,14 +114,14 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
   };
 
   return (
-    <section aria-label="Conductores por modalidad y tipo de vehículo" className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-2.5 sm:p-3", premiumSurface)}>
+    <section aria-label="Conductores por modalidad y tipo de vehículo" className="relative min-w-0 border-t border-border-default pt-2">
       <div className="relative mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-cyan-400/25 bg-cyan-500/[0.09] text-cyan-200 shadow-inner shadow-cyan-500/[0.07] sm:h-8 sm:w-8">
             <Users className="h-5 w-5" />
           </span>
           <div>
-            <h3 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">Conductores por modalidad</h3>
+            <h4 className="text-[13px] font-semibold text-text-primary">Conductores por modalidad</h4>
           </div>
         </div>
         <button type="button" onClick={() => void fleet.refetch()} disabled={fleet.isFetching || !enabled} aria-label="Actualizar distribución de flota" className={cn("flex min-h-11 sm:min-h-8 items-center gap-2 rounded-xl border border-border/60 bg-surface-1 px-2 py-1 text-[10px] text-muted-foreground sm:px-3 sm:py-2 sm:text-xs disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring", premiumControlSurface)}>
@@ -137,7 +137,7 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
         </div>
       ) : (
         <>
-          <div className="relative grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4 max-[350px]:grid-cols-1">
+          <div className="relative grid min-w-0 grid-cols-1 gap-2 @[280px]/block:grid-cols-2 @[600px]/block:grid-cols-4">
             {FLEET_SERVICE_CODES.map((code) => {
               const design = SERVICE_DESIGN[code];
               const record = overview.find((item) => item.code === code);
@@ -146,7 +146,7 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
               const Watermark = design.Watermark;
               return (
                 <button key={code} type="button" aria-expanded={active} aria-controls="marketplace-fleet-vehicle-detail" onClick={() => chooseService(code)}
-                  className={cn("group relative min-w-0 min-h-11 w-full overflow-hidden rounded-[var(--radius-card)] border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400", premiumMetricSurface, design.frame, active && design.focused)}>
+                  className={cn("group relative min-w-0 min-h-11 w-full overflow-hidden rounded-[var(--radius-compact)] border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400", premiumMetricSurface, design.frame, active && design.focused)}>
                   <Watermark aria-hidden="true" strokeWidth={1.5} className={`pointer-events-none absolute bottom-1 right-2 h-10 w-10 opacity-[0.06] sm:h-12 sm:w-12 dark:opacity-[0.07] ${design.ink}`} />
                   <div className="relative flex items-center justify-between gap-1.5">
                     <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border ${design.symbol}`}><Icon className="h-3.5 w-3.5" /></div>
