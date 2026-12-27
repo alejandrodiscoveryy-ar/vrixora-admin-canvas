@@ -18,6 +18,7 @@ type OutboxRow = {
   user_id: string;
   kind: string;
   notification_date: string;
+  created_at?: string;
   title: string;
   body: string;
   data: Record<string, unknown>;
@@ -25,7 +26,7 @@ type OutboxRow = {
   attempt_count: number;
 };
 type DeviceToken = { id: string; token: string; platform: "android" | "ios" | "web"; job_alert_channel_version?: number };
-type PushContent = Pick<OutboxRow, "id" | "kind" | "notification_date" | "title" | "body" | "data">;
+type PushContent = Pick<OutboxRow, "id" | "kind" | "notification_date" | "created_at" | "title" | "body" | "data">;
 
 const PROJECT_ID = "dfb41cea-a812-46f2-b511-7a60bd3d78af";
 // Separate from the per-project database policy: no scheduled rows are
@@ -125,6 +126,7 @@ function payloadData(row: PushContent) {
   for (const [key, value] of Object.entries(row.data ?? {})) {
     if (value !== null && value !== undefined) output[key] = typeof value === "string" ? value : JSON.stringify(value);
   }
+  if (row.kind.startsWith("admin_") && row.created_at) output.event_created_at = row.created_at;
   return output;
 }
 
@@ -204,6 +206,12 @@ export default {
     const processRow = async (row: OutboxRow) => {
       if (Date.now() - startedAt >= options.timeBudgetMs - 2_000) {
         await releaseForRetry(admin, row, "Worker execution time budget reached");
+        return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
+      }
+      // Admin alarms expire; never deliver an old retry as a new event.
+      const createdAt = Date.parse(row.created_at ?? "");
+      if (row.kind.startsWith("admin_") && Number.isFinite(createdAt) && Date.now() - createdAt >= 600_000) {
+        await finishRow(admin, row, "skipped", "Admin notification expired");
         return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
       }
       // Antes de enviar un aviso original o recordatorio, verificar estado REAL.

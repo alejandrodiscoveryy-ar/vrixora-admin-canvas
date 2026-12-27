@@ -82,6 +82,8 @@ self.addEventListener("push", (event) => {
   try { payload = event.data?.json?.() || {}; } catch { return; }
   const data = payload.data || {};
   if (ADMIN_PUSH_KINDS.has(data.kind)) {
+    const eventTime = Date.parse(data.event_created_at || "");
+    if (Number.isFinite(eventTime) && Date.now() - eventTime >= 600_000) return;
     // Firebase itself displays webpush.notification in the background. Only
     // display a fallback when the Firebase compat SDK failed to initialize.
     if (firebaseMessagingReady) return;
@@ -91,7 +93,8 @@ self.addEventListener("push", (event) => {
         body: notification.body || data.body || "Hay una operacion que requiere atencion.",
         icon: "/icon-192.png", badge: "/favicon.png",
         tag: `vrixora:${data.kind}:${data.job_id || data.driver_id || data.notification_id || 'admin'}`,
-        requireInteraction: data.kind !== "admin_marketplace_new_driver",
+        requireInteraction: false,
+        timestamp: Date.parse(data.event_created_at || "") || Date.now(),
         data: { url: adminAlertTarget(data, data.url) },
       },
     ));
@@ -124,6 +127,8 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   const data = payload.data || {};
   if (!ADMIN_PUSH_KINDS.has(data.kind)) return;
+  const eventTime = Date.parse(data.event_created_at || "");
+  if (Number.isFinite(eventTime) && Date.now() - eventTime >= 600_000) return;
   // FCM already displays an incoming webpush.notification. Display manually
   // only for legacy/data-only pushes, preventing two Windows alerts.
   if (payload.notification) return;
@@ -133,7 +138,8 @@ messaging.onBackgroundMessage((payload) => {
     body: data.body || "Hay una operación que requiere atención.",
     icon: "/icon-192.png", badge: "/favicon.png",
     tag: `vrixora:${data.kind}:${data.job_id || data.driver_id || data.notification_id || 'admin'}`,
-    requireInteraction: data.kind !== 'admin_marketplace_new_driver',
+    requireInteraction: false,
+    timestamp: Date.parse(data.event_created_at || '') || Date.now(),
     renotify: true,
     data: { url: adminAlertTarget(data, data.url || fallback) },
   });

@@ -110,13 +110,16 @@ export function buildFcmMessage(
     // Never change Conductor or Cliente push envelopes. Only Admin uses a
     // visible webpush.notification so the Firebase SDK can present it in Windows.
     message.webpush = adminAlert ? {
-      headers: { Urgency: "high" },
+      headers: { Urgency: "high", TTL: String(Math.max(0, Math.min(600,
+        Number.isFinite(Date.parse(data.event_created_at ?? ""))
+          ? Math.floor((Date.parse(data.event_created_at) + 600_000 - Date.now()) / 1000) : 600))) },
       notification: {
         title, body,
         icon: "https://admin.vrixora.com/icon-192.png",
         badge: "https://admin.vrixora.com/favicon.png",
         tag: `vrixora:${notificationKind}:${data.job_id ?? data.driver_id ?? data.notification_id ?? "admin"}`,
-        requireInteraction: notificationKind !== "admin_marketplace_new_driver",
+        requireInteraction: false,
+        timestamp: Number.isFinite(Date.parse(data.event_created_at ?? "")) ? Date.parse(data.event_created_at) : Date.now(),
       },
       fcm_options: {
         link: notificationKind === "admin_system_health" ? "https://admin.vrixora.com/admin/proyectos/dfb41cea-a812-46f2-b511-7a60bd3d78af/salud" : "https://admin.vrixora.com/admin/proyectos/dfb41cea-a812-46f2-b511-7a60bd3d78af/trabajos",
