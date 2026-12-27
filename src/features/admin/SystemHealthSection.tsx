@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { ResponsiveContainer, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { adminChartTooltipProps } from "@/lib/chart-theme";
 
-const REFRESH_MS = 120_000;
+const REFRESH_MS = 300_000;
 const DATABASE_LIMIT_BYTES = 500_000_000; // Free plan reference; confirm in Usage.
 const dashboard = "https://supabase.com/dashboard/project/vvxvnywzgtqhlaqpxyqh";
 const fields = ["database_bytes", "cron_history_bytes", "client_connections", "max_connections", "active_queries", "blocked_queries", "active_cron", "cron_completed_sample", "cron_failed_sample"] as const;
@@ -82,7 +82,7 @@ function useHealthQuery(projectId: string, userId: string, enabled: boolean) {
       if (error) throw error;
       return parseHealth(data);
     },
-    enabled, staleTime: REFRESH_MS, refetchInterval: q => q.state.status === "error" ? 120_000 : REFRESH_MS,
+    enabled, staleTime: REFRESH_MS, refetchInterval: q => q.state.status === "error" ? 300_000 : REFRESH_MS,
     refetchIntervalInBackground: false, refetchOnWindowFocus: false, retry: false,
   });
 }
@@ -262,7 +262,7 @@ export default function SystemHealthSection() {
         <span className="text-xs tabular-nums text-muted-foreground">{stale||q.isPending?"Incidencias sin verificar":alerts.length===1?"1 incidencia":alerts.length+" incidencias"}</span>
         <span className="text-xs text-muted-foreground">Última lectura: {d?new Date(d.sampled_at).toLocaleTimeString("es",{hour:"2-digit",minute:"2-digit"}):"—"}</span>
       </div>
-      <p className="text-[11px] text-muted-foreground">{stale?"No se presentan mediciones antiguas como actuales.": "Servidor 10 min · Panel 2 min · Cobertura parcial"}</p>
+      <p className="text-[11px] text-muted-foreground">{stale?"No se presentan mediciones antiguas como actuales.": "Muestras del servidor · Panel 5 min · Cobertura parcial"}</p>
       {(alerts.length>0 || stale || (!q.isPending && providerStale) || ack.isError) && <div className="border-t border-border-subtle pt-2 space-y-1">
         {stale && <p className="text-xs text-[var(--semantic-danger)]">No se pueden verificar las incidencias. Comprueba la conexión.</p>}
         {!stale && !q.isPending && providerStale && <p className="text-xs text-[var(--semantic-warning)]">API de recursos sin lectura vigente.</p>}

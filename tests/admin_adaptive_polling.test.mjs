@@ -28,8 +28,23 @@ test("signed portraits keep their renewal interval; releases with pending delive
 
 test("health display matches production collector frequency and retains failure detection", () => {
   const s=admin("SystemHealthSection.tsx");
-  assert.match(s,/const REFRESH_MS = 120_000/);
-  assert.match(s,/Servidor 10 min · Panel 2 min/);
+  assert.match(s,/const REFRESH_MS = 300_000/);
+  assert.match(s,/Muestras del servidor · Panel 5 min/);
   assert.match(s,/refetchIntervalInBackground: false/);
   assert.match(s,/retry: false/);
+});
+
+
+test("bulk fleet and wallet reads are bounded and do not focus-refetch or immediately retry", () => {
+  const f=admin("MarketplaceFleetPulse.tsx");
+  assert.match(f,/staleTime: 5 \* 60_000/);
+  assert.match(f,/refetchInterval: \(query\) => query.state.status === "error" \? 10 \* 60_000 : 5 \* 60_000/);
+  assert.match(f,/refetchOnWindowFocus: false/);
+  assert.match(f,/retry: false/);
+  assert.match(f,/signal.aborted/);
+  assert.match(f,/onClick=\{\(\) => void fleet.refetch\(\)\}/);
+  const s=admin("MarketplaceSection.tsx");
+  assert.match(s,/enabled: tab === "conductores",\s+staleTime: 2 \* 60_000,\s+refetchOnWindowFocus: false,\s+retry: false/);
+  assert.match(s,/tab !== "billeteras" \? false : query.state.status === "error" \? 10 \* 60_000 : 5 \* 60_000/);
+  assert.match(s,/tab === "resumen" \? 3 \* 60_000 : 60_000/);
 });

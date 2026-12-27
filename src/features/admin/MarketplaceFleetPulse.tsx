@@ -66,11 +66,12 @@ function categoryDesign(code: string) {
 }
 
 /** Consulta todas las páginas para evitar confundir una primera página con el total real. */
-async function loadFleet(projectId: string): Promise<MarketplaceDriver[]> {
+async function loadFleet(projectId: string, signal: AbortSignal): Promise<MarketplaceDriver[]> {
   const output: MarketplaceDriver[] = [];
   const seenCursors = new Set<string>();
   let cursor: { at: string; id: string } | null = null;
   for (;;) {
+    if (signal.aborted) throw new Error("Consulta cancelada");
     const page = await supabaseServices.marketplace.listDrivers(projectId, { limit: 200, cursor });
     output.push(...page.items);
     if (!page.nextCursor) return output;
@@ -87,12 +88,13 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
   const [visibleCount, setVisibleCount] = useState(12);
   const fleet = useQuery({
     queryKey: ["marketplace-fleet-pulse", projectId],
-    queryFn: () => loadFleet(projectId),
+    queryFn: ({ signal }) => loadFleet(projectId, signal),
     enabled,
-    staleTime: 60_000,
-    refetchInterval: 60_000,
+    staleTime: 5 * 60_000,
+    refetchInterval: (query) => query.state.status === "error" ? 10 * 60_000 : 5 * 60_000,
     refetchIntervalInBackground: false,
-    retry: 1,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
   const overview = useMemo(() => summarizeFleet(fleet.data ?? []), [fleet.data]);
   const selected = overview.find((item) => item.code === service);
@@ -124,10 +126,10 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
             <p className="mt-1 hidden text-xs text-muted-foreground sm:block sm:text-sm">Selecciona una modalidad, después un tipo de vehículo, para ver sus conductores.</p>
           </div>
         </div>
-        <div className={cn("flex items-center gap-2 rounded-xl border border-border/60 bg-surface-1 px-2 py-1 text-[10px] text-muted-foreground sm:px-3 sm:py-2 sm:text-xs", premiumControlSurface)}>
+        <button type="button" onClick={() => void fleet.refetch()} disabled={fleet.isFetching || !enabled} aria-label="Actualizar distribución de flota" className={cn("flex min-h-11 items-center gap-2 rounded-xl border border-border/60 bg-surface-1 px-2 py-1 text-[10px] text-muted-foreground sm:px-3 sm:py-2 sm:text-xs disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring", premiumControlSurface)}>
           <RefreshCw className={`h-3.5 w-3.5 ${fleet.isFetching ? "animate-spin" : ""}`} />
-          {fleet.isLoading ? "Consultando flota" : fleet.isError ? "Sin conexión" : "Actualización automática"}
-        </div>
+          {fleet.isLoading ? "Consultando flota" : fleet.isError ? "Sin conexión" : "Actualizar flota"}
+        </button>
       </div>
 
       {fleet.isError ? (

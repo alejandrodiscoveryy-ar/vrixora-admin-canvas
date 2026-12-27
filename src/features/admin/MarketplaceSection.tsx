@@ -1175,7 +1175,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     queryFn: () => supabaseServices.marketplace.overview(projectId),
     enabled: tab === "resumen" || tab === "trabajos",
     staleTime: 30_000,
-    refetchInterval: (query) => query.state.status === "error" ? 120_000 : 60_000,
+    refetchInterval: (query) => query.state.status === "error" ? 5 * 60_000 : tab === "resumen" ? 3 * 60_000 : 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   });
@@ -1206,8 +1206,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     initialPageParam: null as null | { at: string; id: string },
     getNextPageParam: (page) => page.nextCursor,
     enabled: tab === "conductores",
-    staleTime: 30_000,
-    retry: 1,
+    staleTime: 2 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
 
   // Buscar y filtrar contra el directorio entero, no solo la primera página.
@@ -1255,9 +1256,10 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     },
     enabled: tab === "billeteras" && canPayments,
     staleTime: 30_000,
-    refetchInterval: (query) => tab !== "billeteras" ? false : query.state.status === "error" ? 120_000 : 60_000,
+    refetchInterval: (query) => tab !== "billeteras" ? false : query.state.status === "error" ? 10 * 60_000 : 5 * 60_000,
     refetchIntervalInBackground: false,
-    retry: 1,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
 
   const topups = useInfiniteQuery({
