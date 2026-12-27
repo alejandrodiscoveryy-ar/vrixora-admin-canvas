@@ -799,12 +799,13 @@ test("Pulso opt-in: compact, tinted, wrap-safe and preserves full data", () => {
     appearance: "premium", layout: "pulse", semanticState: "warning",
   });
   assert.match(markup, /data-metric-layout="pulse"/);
-  assert.match(markup, /color-mix\(in oklab, var\(--semantic-warning\) 4%, var\(--surface-1\)\)/);
-  assert.match(markup, /px-2.5 py-2/);
+  assert.match(markup, /color-mix\(in oklab, var\(--semantic-warning\) 22%, var\(--border-default\)\)/);
+  assert.match(markup, /px-3 py-2/);
   assert.match(markup, /flex-wrap items-baseline/);
   assert.match(markup, /1234567.89 CUP/);
   assert.match(markup, /Comisión aún por recuperar/);
-  assert.doesNotMatch(markup, /min-h-28|truncate|data-watermark/);
+  assert.doesNotMatch(markup, /min-h-28|truncate|font-mono/);
+  assert.match(markup, /font-sans/);
   const loading = render(MetricCard, {
     label: "Oculto", value: "1234567.89 CUP", layout: "pulse", isLoading: true,
   });

@@ -121,9 +121,7 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
             <Users className="h-5 w-5" />
           </span>
           <div>
-            <p className="hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-300/85 sm:block">Equipo · Distribución de flota</p>
             <h3 className="text-base font-semibold tracking-tight text-foreground sm:text-lg">Conductores por modalidad</h3>
-            <p className="hidden text-[11px] text-muted-foreground sm:block">Selecciona una modalidad, después un tipo de vehículo, para ver sus conductores.</p>
           </div>
         </div>
         <button type="button" onClick={() => void fleet.refetch()} disabled={fleet.isFetching || !enabled} aria-label="Actualizar distribución de flota" className={cn("flex min-h-11 sm:min-h-8 items-center gap-2 rounded-xl border border-border/60 bg-surface-1 px-2 py-1 text-[10px] text-muted-foreground sm:px-3 sm:py-2 sm:text-xs disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-ring", premiumControlSurface)}>
@@ -157,7 +155,7 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
                   </div>
                   <div className="relative mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     {fleet.isLoading ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : (
-                      <p className="font-mono text-xl sm:text-2xl font-semibold tabular-nums tracking-tight text-foreground" aria-label={`${record?.total ?? 0} conductores`}>{record?.total ?? 0}</p>
+                      <p className="font-sans text-xl sm:text-2xl font-semibold tabular-nums tracking-tight text-foreground" aria-label={`${record?.total ?? 0} conductores`}>{record?.total ?? 0}</p>
                     )}
                     <p className="text-[11px] leading-tight text-muted-foreground sm:text-[11px]">{record?.active ?? 0} activos · {record?.categories.length ?? 0} tipos de vehículo</p>
                   </div>
@@ -243,7 +241,10 @@ export default function MarketplaceFleetPulse({ projectId, enabled, onOpenDriver
           </div>
         </>
       )}
-      <p className="relative mt-2 text-[11px] text-muted-foreground">Cada conductor se cuenta una vez por modalidad y categoría. Si ofrece varios servicios, puede aparecer en más de una modalidad. Los valores se obtienen del directorio autorizado, no de cifras de ejemplo.</p>
+      <details className="relative mt-1 text-xs text-text-secondary">
+        <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cómo se cuenta la flota</summary>
+        <p className="pb-1">Cada conductor se cuenta una vez por modalidad y categoría. Si ofrece varios servicios, puede aparecer en más de una modalidad. Los valores se obtienen del directorio autorizado, no de cifras de ejemplo. Selecciona una modalidad y un vehículo para ver sus conductores.</p>
+      </details>
     </section>
   );
 }

@@ -73,16 +73,19 @@ export function MetricCard({
         data-appearance={premium ? "premium" : undefined}
         data-metric-layout="pulse"
         className={cn(
-          "relative h-full min-w-0 overflow-hidden rounded-lg border-border-default bg-surface-2 shadow-none transition-colors hover:border-border-strong",
+          "relative isolate h-full min-w-0 overflow-hidden rounded-[var(--radius-compact)] transition-colors hover:border-border-strong",
+          premiumMetricSurface, "shadow-[var(--shadow-xs)]",
           className,
         )}
         style={tinted ? {
-          backgroundColor: `color-mix(in oklab, ${accentColor} 4%, var(--surface-1))`,
-          borderColor: `color-mix(in oklab, ${accentColor} 28%, var(--border-default))`,
+          borderColor: `color-mix(in oklab, ${accentColor} 22%, var(--border-default))`,
         } : undefined}
       >
-        <div aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5" style={{ backgroundColor: tinted ? accentColor : "var(--border-strong)" }} />
-        <CardContent className="min-w-0 px-2.5 py-2 sm:px-3">
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px opacity-80" style={{ backgroundColor: tinted ? accentColor : "var(--border-strong)" }} />
+        {Icon && !isLoading ? <Icon aria-hidden="true" focusable="false" data-watermark="metric"
+          className="pointer-events-none absolute bottom-1.5 right-2 z-0 size-10 select-none opacity-[0.06] sm:size-12 dark:opacity-[0.07]"
+          style={{ color: tinted ? accentColor : "var(--text-secondary)" }} /> : null}
+        <CardContent className="relative z-10 min-w-0 px-3 py-2">
           {isLoading ? (
             <div className="space-y-1.5">
               <Skeleton className="h-3 w-24 max-w-full bg-muted/60" />
@@ -91,16 +94,13 @@ export function MetricCard({
             </div>
           ) : (
             <>
-              <div className="flex min-w-0 items-start gap-1.5">
-                {Icon ? <Icon aria-hidden="true" className="mt-px size-3.5 shrink-0" style={{ color: tinted ? accentColor : "var(--text-secondary)" }} /> : null}
-                <span className="min-w-0 break-words text-xs font-semibold leading-tight text-text-secondary">{label}</span>
-              </div>
+              <div className="min-w-0 break-words text-[13px] font-semibold leading-tight text-text-secondary">{label}</div>
               <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="min-w-0 max-w-full break-words font-mono text-xl font-bold leading-tight tabular-nums tracking-tight text-text-primary sm:text-2xl"
+                <span className="min-w-0 max-w-full break-words font-sans text-xl font-semibold leading-tight tabular-nums tracking-tight text-text-primary sm:text-2xl"
                   style={tinted ? { color: `color-mix(in oklab, ${accentColor} 55%, var(--text-primary))` } : undefined}>
                   {displayValue}
                 </span>
-                {description ? <span className="min-w-0 max-w-full break-words text-[11px] leading-tight text-text-secondary">{description}</span> : null}
+                {description ? <span className="min-w-0 max-w-full break-words text-xs leading-tight text-text-secondary">{description}</span> : null}
                 {displayComparison ? <span className="text-[11px] leading-tight text-text-secondary">{displayComparison}</span> : null}
               </div>
             </>

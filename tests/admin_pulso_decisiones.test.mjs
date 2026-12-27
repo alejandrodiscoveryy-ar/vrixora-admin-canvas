@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const read = p => readFileSync(new URL("../" + p, import.meta.url), "utf8");
 const panel = read("src/features/admin/MarketplacePulseDecisions.tsx");
 const layout = read("src/features/admin/MarketplaceSection.tsx");
+const financeLayout = read("src/features/admin/PulseFinanceLayout.tsx");
 const sql = read("supabase/migrations/20261227124520_admin_operational_pulse_v1.sql");
 
 test("Un único Pulso premium con jerarquía de operación, actividad y dinero", () => {
@@ -13,7 +14,7 @@ test("Un único Pulso premium con jerarquía de operación, actividad y dinero",
   const fleet = layout.indexOf('<MarketplaceFleetPulse', start);
   assert.ok(start >= 0 && decision > start && details > decision && fleet > details);
   assert.equal(layout.slice(start,fleet).match(/<MarketplacePulseDecisions/g)?.length, 1);
-  assert.match(panel, /Operación ahora[\s\S]*Actividad del negocio[\s\S]*Ingresos por comisión/);
+  assert.match(panel, /Operación ahora[\s\S]*Actividad del negocio[\s\S]*Resultado económico/);
   assert.match(panel, /import \{ MetricCard \} from "@\/components\/admin\/MetricCard"/);
   assert.match(panel, /appearance: "premium" as const/);
   assert.match(panel, /density: "compact" as const/);
@@ -65,4 +66,15 @@ test("Permisos y error parcial: RPC de lectura, no se exponen datos ajenos", () 
   assert.match(sql, /revoke all on function .* from public, anon, authenticated/);
   assert.match(sql, /grant execute on function .* to authenticated/);
   assert.doesNotMatch(sql, /\b(?:insert into|update public\.|delete from)\b/i);
+});
+
+test("Economía agrupa comisiones y recargas por su ancho real, sin cambiar datos", () => {
+  assert.match(panel, /<PulseFinanceLayout/);
+  assert.match(financeLayout, /Ingresos por comisión/);
+  assert.match(financeLayout, /Recargas de billetera/);
+  assert.match(financeLayout, /@container\/finance/);
+  assert.match(financeLayout, /@\[850px\]\/finance:grid-cols-\[minmax\(0,3fr\)_minmax\(0,2fr\)\]/);
+  assert.match(financeLayout, /@\[300px\]\/finance:grid-cols-2/);
+  assert.match(panel, /Comisión por recuperar/);
+  assert.doesNotMatch(financeLayout, /useQuery|\.rpc\(/);
 });

@@ -1897,13 +1897,12 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                   <Eye className="h-5 w-5" />
                 </span>
                 <div>
-                  <p className="hidden text-[10px] font-semibold uppercase tracking-wide text-text-secondary sm:block">Centro de control · Indicadores</p>
-                  <h2 className="text-base font-semibold tracking-tight text-text-primary sm:text-lg">Pulso operativo</h2>
+                  <h2 className="text-lg font-semibold tracking-tight text-text-primary sm:text-xl">Pulso operativo</h2>
                 </div>
               </div>
               <span role="status" aria-label={overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando datos" : "Datos actualizados periódicamente"} className={cn("shrink-0 rounded-[var(--radius-control)] border px-2 py-1.5 text-xs text-text-secondary", premiumControlSurface)}>
-                <span className="sm:hidden">{overview.isError ? "Error" : overview.isFetching ? "Actualizando" : "Cada 3 min"}</span>
-                <span className="hidden sm:inline">{overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando..." : "Operación cada 3 min"}</span>
+                <span className="sm:hidden">{overview.isError ? "Error" : overview.isFetching ? "Actualizando" : "Auto"}</span>
+                <span className="hidden sm:inline">{overview.isError ? "Error de actualización" : overview.isFetching ? "Actualizando..." : "Actualización automática"}</span>
               </span>
             </header>
             <MarketplacePulseDecisions

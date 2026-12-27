@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { MetricCard } from "@/components/admin/MetricCard";
+import PulseFinanceLayout from "./PulseFinanceLayout";
 import { Link } from "@tanstack/react-router";
 import {
-  AlertTriangle, ArrowUpRight, Banknote, CarFront,
+  AlertTriangle, ArrowUpRight, Banknote, CarFront, Activity, BarChart3,
   CheckCircle2, Clock3, MapPinOff, ShieldAlert, Users, WalletCards, ListChecks,
 } from "lucide-react";
 import { parseOperationalPulse, type PulsePeriod } from "@/lib/operational-pulse";
@@ -134,8 +135,8 @@ export default function MarketplacePulseDecisions({
       ) : null}
       <section aria-labelledby="pulse-now-heading" className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="pulse-now-heading" className="flex items-center gap-1.5 text-sm font-semibold text-text-primary before:size-2 before:rounded-full before:bg-primary">Operación ahora</h3>
-          <span className="text-[11px] text-text-tertiary">{loading ? "Consultando…" : "Radar: 30 s · Operación: 3 min"}</span>
+          <h3 id="pulse-now-heading" className="flex items-center gap-2 text-[15px] font-semibold text-text-primary"><span aria-hidden="true" className="rounded-[var(--radius-control)] border border-[var(--module-resumen-border)] bg-[var(--module-resumen-surface)] p-1.5 text-primary"><Activity className="size-4" /></span>Operación ahora</h3>
+          {loading ? <span className="text-xs text-text-secondary">Consultando…</span> : null}
         </div>
         <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-4 max-[350px]:grid-cols-1">
           <PulseMetricLink projectId={projectId} vista="conductores" label="Conductores trabajando">
@@ -145,7 +146,7 @@ export default function MarketplacePulseDecisions({
           </PulseMetricLink>
           <PulseMetricLink projectId={projectId} vista="trabajos" label="Esperando conductor">
             <MetricCard {...cardBase} label="Esperando conductor" value={number(operation?.jobsPublished)}
-              description="Publicadas y vigentes" icon={Clock3}
+              description="Publicadas" icon={Clock3}
               semanticState={operation && operation.jobsPublished > 0 ? "warning" : "info"} isLoading={!overview && !overviewError} />
           </PulseMetricLink>
           <PulseMetricLink projectId={projectId} vista="trabajos" label="En seguimiento">
@@ -155,7 +156,7 @@ export default function MarketplacePulseDecisions({
           </PulseMetricLink>
           <PulseMetricLink projectId={projectId} vista="incidencias" label="Incidencias abiertas">
             <MetricCard {...cardBase} label="Incidencias abiertas" value={number(operation?.jobsIncidentOpen)}
-              description="Por resolver" icon={AlertTriangle}
+              icon={AlertTriangle}
               semanticState={operation && operation.jobsIncidentOpen > 0 ? "danger" : undefined} isLoading={!overview && !overviewError} />
           </PulseMetricLink>
         </div>
@@ -165,7 +166,6 @@ export default function MarketplacePulseDecisions({
               <MapPinOff aria-hidden="true" className="h-4 w-4 shrink-0" />
               {number(live?.gps_missing)} trabajando sin GPS reciente
             </p>
-            <p className="mt-0.5 text-[11px] text-text-secondary">Sin posición de los últimos 5 min; no significa conductor inactivo.</p>
           </div>
           <OpenView projectId={projectId} vista="mapa">Ver mapa</OpenView>
         </div>
@@ -173,13 +173,13 @@ export default function MarketplacePulseDecisions({
 
       <section aria-labelledby="pulse-activity-heading" className="space-y-2 border-t border-border-default pt-2">
         <header className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 id="pulse-activity-heading" className="flex items-center gap-1.5 text-sm font-semibold text-text-primary before:size-2 before:rounded-full before:bg-[var(--module-planes)]">Actividad del negocio</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 id="pulse-activity-heading" className="flex items-center gap-2 text-[15px] font-semibold text-text-primary"><span aria-hidden="true" className="rounded-[var(--radius-control)] border border-[var(--module-planes-border)] bg-[var(--module-planes-surface)] p-1.5 text-[var(--module-planes-foreground)]"><BarChart3 className="size-4" /></span>Actividad del negocio</h3>
             {summary.data?.as_of_day && !summary.isError ? (
-              <p className="text-[11px] text-text-secondary">Corte: {summary.data.as_of_day.split("-").reverse().join("/")} · Hora de Cuba</p>
+              <p className="mt-0.5 text-xs text-text-secondary">Corte {summary.data.as_of_day.split("-").reverse().join("/")}</p>
             ) : null}
           </div>
-          {canAnalytics ? <div className="flex gap-1" role="group" aria-label="Período de actividad">
+          {canAnalytics ? <div className="flex gap-1 rounded-[var(--radius-control)] border border-border-default bg-surface-2 p-0.5" role="group" aria-label="Período de actividad">
             {([["today", "Hoy"], ["week", "7 días"], ["month", "30 días"]] as const).map(([value, label]) => (
               <Button key={value} type="button" variant={period === value ? "default" : "outline"} size="sm"
                 aria-pressed={period === value} onClick={() => setPeriod(value)} className="min-h-11 px-2.5 sm:min-h-8">{label}</Button>
@@ -209,32 +209,52 @@ export default function MarketplacePulseDecisions({
         ) : (
           <p className="text-xs text-text-secondary">Para ver el histórico se requiere permiso de Analítica.</p>
         )}
-        <details className="text-[11px] leading-relaxed text-text-secondary">
-          <summary className="cursor-pointer py-1 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cómo se cuenta la actividad</summary>
-          <p className="pb-1">Solicitudes: Por fecha de creación. Realizadas: Por fecha de finalización; incluyen reservas anteriores. Canceladas: Por fecha de cancelación. Clientes nuevos: registros del período. Cada indicador cuenta su propio evento, no un porcentaje de las solicitudes.</p>
+        <details className="text-xs leading-relaxed text-text-secondary">
+          <summary className="min-h-11 cursor-pointer py-2 font-medium sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cómo se cuentan las cifras</summary>
+          <p className="pb-1">Solicitudes: Por fecha de creación. Realizadas: Por fecha de finalización; incluyen reservas anteriores. Canceladas: Por fecha de cancelación. Clientes nuevos: registros del período. Cada indicador cuenta su propio evento, no un porcentaje de las solicitudes. Hora de Cuba.</p>
+          <p className="pb-1">GPS: sin posición en los últimos 5 min no significa conductor inactivo. Actualización: radar 30 s, operación 3 min, actividad y economía 5 min.</p>
         </details>
       </section>
 
       {canPayments ? (
         <section aria-labelledby="pulse-finance-heading" className="space-y-2 border-t border-border-default pt-2">
           <header className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 id="pulse-finance-heading" className="flex items-center gap-1.5 text-sm font-semibold text-text-primary before:size-2 before:rounded-full before:bg-[var(--semantic-success)]">Ingresos por comisión</h3>
-              <p className="text-[11px] text-text-secondary">Acumulado desde el inicio · CUP · Actualización cada 5 min</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 id="pulse-finance-heading" className="flex items-center gap-2 text-[15px] font-semibold text-text-primary"><span aria-hidden="true" className="rounded-[var(--radius-control)] border border-[var(--semantic-success-border)] bg-[var(--semantic-success-surface)] p-1.5 text-[var(--semantic-success-foreground)]"><Banknote className="size-4" /></span>Resultado económico</h3>
+              <p className="text-xs text-text-secondary">Desde el inicio · CUP</p>
             </div>
             <OpenView projectId={projectId} vista="trabajos">Ver operaciones</OpenView>
           </header>
-          <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2 sm:gap-3 lg:grid-cols-3">
-            <MetricCard {...cardBase} className="min-[390px]:col-span-2 lg:col-span-1" label="Comisiones generadas"
-              value={amount(commissions?.generated)} description="Netas de reversos" icon={Banknote} module="planes"
-              isLoading={summaryLoading} />
-            <MetricCard {...cardBase} label="Cobradas en dinero real" value={amount(commissions?.collected)}
-              description={commissions && commissions.generated > 0 ? new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(commissions.collected * 100 / commissions.generated) + "% de las generadas" : "Cobros aplicados a carreras"}
-              icon={CheckCircle2} semanticState="success" isLoading={summaryLoading} />
-            <MetricCard {...cardBase} label="Crédito pendiente de cobrar" value={amount(commissions?.pending_credit)}
-              description="Por recuperar" icon={Clock3}
-              semanticState="warning" isLoading={summaryLoading} />
-          </div>
+          <PulseFinanceLayout
+            commissions={<>
+              <MetricCard {...cardBase} className="@[300px]/finance:col-span-2 @[550px]/finance:col-span-1" label="Comisiones generadas"
+                value={amount(commissions?.generated)} description="Netas de reversos" icon={Banknote} module="planes"
+                isLoading={summaryLoading} />
+              <MetricCard {...cardBase} label="Cobradas en dinero real" value={amount(commissions?.collected)}
+                description={commissions && commissions.generated > 0 ? new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(commissions.collected * 100 / commissions.generated) + "% de las generadas" : "Cobros aplicados a carreras"}
+                icon={CheckCircle2} semanticState="success" isLoading={summaryLoading} />
+              <MetricCard {...cardBase} label="Crédito pendiente de cobrar" value={amount(commissions?.pending_credit)}
+                description="Comisión por recuperar" icon={Clock3}
+                semanticState="warning" isLoading={summaryLoading} />
+            </>}
+            topups={<>
+              <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas por verificar" estadoRecarga="requested">
+                <MetricCard {...cardBase} label="Recargas por verificar" value={amount(topups?.pending_amount)}
+                  description={topups ? number(topups.pending_count) + " solicitudes · no ingresado" : "Pendientes de comprobar"}
+                  icon={WalletCards} semanticState={topups && topups.pending_count > 0 ? "warning" : undefined} isLoading={summaryLoading} />
+              </PulseMetricLink>
+              <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas vigentes" estadoRecarga="confirmed">
+                <MetricCard {...cardBase} label="Recargas vigentes" value={amount(topups?.confirmed_net)}
+                  description={topups?.confirmed_count == null ? "Permiso o datos no disponibles" : number(topups.confirmed_count) + " confirmadas · netas de anulaciones"}
+                  icon={WalletCards} isLoading={summaryLoading} />
+              </PulseMetricLink>
+            </>}
+            topupNote={<details className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/50 px-2.5">
+              <summary className="min-h-11 cursor-pointer py-2 text-xs font-semibold text-text-secondary sm:min-h-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Detalle económico</summary>
+              <p className="pb-2 text-xs text-text-secondary">Las comisiones generadas incluyen dinero real cobrado, crédito pendiente de recuperar y otras fuentes, si corresponden. Las recargas no equivalen a ingresos bancarios conciliados ni a ganancia por comisión.</p>
+              <p className="pb-2 text-xs font-semibold tabular-nums text-text-primary">Valor bruto liquidado: {amount(commissions?.gross_jobs)} <span className="font-normal text-text-secondary">· No es ingreso de la plataforma.</span></p>
+            </details>}
+          />
           {commissions && (commissions.promotional > 0 || commissions.recycled_impulsa > 0) ? (
             <p className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/60 px-2.5 py-1.5 text-xs text-text-secondary">
               Otras fuentes sin entrada de dinero nuevo: {commissions.promotional > 0 ? "promocional " + amount(commissions.promotional) : ""}
@@ -243,27 +263,6 @@ export default function MarketplacePulseDecisions({
             </p>
           ) : null}
           {!canAnalytics ? <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p> : null}
-          <div className="grid grid-cols-2 gap-2 sm:gap-3 max-[350px]:grid-cols-1">
-            <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas por verificar" estadoRecarga="requested">
-              <MetricCard {...cardBase} label="Recargas por verificar" value={amount(topups?.pending_amount)}
-                description={topups ? number(topups.pending_count) + " solicitudes · no ingresado" : "Pendientes de comprobar"}
-                icon={WalletCards} semanticState={topups && topups.pending_count > 0 ? "warning" : undefined} isLoading={summaryLoading} />
-            </PulseMetricLink>
-            <PulseMetricLink projectId={projectId} vista="recargas" label="Recargas vigentes" estadoRecarga="confirmed">
-              <MetricCard {...cardBase} label="Recargas vigentes" value={amount(topups?.confirmed_net)}
-                description={topups?.confirmed_count == null ? "Permiso o datos no disponibles" : number(topups.confirmed_count) + " confirmadas, netas de anulaciones"}
-                icon={WalletCards} isLoading={summaryLoading} />
-            </PulseMetricLink>
-          </div>
-          <p className="text-[11px] leading-relaxed text-text-tertiary">
-            Las recargas son saldo aportado; no equivalen a ingresos bancarios conciliados ni a ganancia por comisión.
-          </p>
-          <details className="rounded-[var(--radius-control)] border border-border-default bg-surface-2/50 px-3">
-            <summary className="min-h-11 sm:min-h-8 cursor-pointer py-2 text-xs font-semibold text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              Ver más: valor bruto de los viajes liquidados
-            </summary>
-            <p className="pb-3 text-sm font-semibold tabular-nums text-text-primary">{amount(commissions?.gross_jobs)} <span className="text-xs font-normal text-text-secondary">· No es ingreso de la plataforma.</span></p>
-          </details>
         </section>
       ) : null}
     </div>
