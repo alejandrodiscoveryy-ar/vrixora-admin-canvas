@@ -14,6 +14,7 @@ import {
   HeartPulse,
   IdCard,
   MapPinned,
+  ListFilter,
   Megaphone,
   MessageSquareText,
   Package,
@@ -116,6 +117,7 @@ export const ADMIN_PROJECT_TABS = [
     icon: UsersRound,
     permission: "customers.view",
   },
+  { slug: "etiquetas", label: "Etiquetas activas", icon: ListFilter, permission: "settings.manage" },
   {
     slug: "comercial",
     label: "Comercial",
@@ -154,7 +156,8 @@ export type AdminNavTone = "trabajos" | "panel" | "usuarios" | "comercial" | "ta
 export function adminNavTone(section: string): AdminNavTone {
   switch (section) {
     case "trabajos": return "trabajos";
-    case "clientes": return "usuarios";
+    case "clientes":
+    case "etiquetas": return "usuarios";
     case "comercial": return "comercial";
     case "planes": return "tarifas";
     case "rendimiento": return "analitica";

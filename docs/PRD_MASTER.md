@@ -1625,3 +1625,7 @@ Responsable de:
 La lógica crítica de billetera, recargas, pagos, facturación, comisiones, referidos, permisos y estados de trabajo no deberá duplicarse entre repositorios.
 
 Las dependencias antiguas de licencias de TUKTUK se retirarán de forma incremental y verificable.
+
+## Directorio activo de etiquetas – TukTuk (28 diciembre 2026)
+
+Administración incorpora una vista privada de etiquetas acumulativas, calculadas sobre estados vigentes y cotejadas por número exacto con WhatsApp Web. Verificado equivale exclusivamente a Impulsa activo. El directorio no reemplaza los módulos de conductores, clientes, recargas e incidencias ni altera sus reglas. Foto, Incidencia, Cliente de atención y Salió se gestionan con evidencia y auditoría; los datos ambiguos no se sincronizan. Se conserva el flujo sin API de WhatsApp y la hora del último cotejo. Ver [contrato operativo](TUKTUK_ETIQUETAS_ACTIVAS.md).
