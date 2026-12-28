@@ -35,7 +35,7 @@ on:
       - 'src/lib/utils.ts'
       - 'tests/admin_design_system.test.mjs'
       - 'tests/admin_active_labels_isolated.mjs'
-      - 'supabase/migrations/20261228222530_admin_tuktuk_group_directory_v1.sql'
+      - 'supabase/migrations/20261228224734_admin_tuktuk_group_directory_v1.sql'
       - 'tests/admin_system_health_contract.test.mjs'
       - 'supabase/migrations/20261128174000_admin_system_health_v1.sql'
       - 'tests/admin_topup_reversal.test.mjs'

@@ -31,7 +31,7 @@ insert into app_private.marketplace_driver_promo_profiles values('${pid}','${u}'
 insert into customers values('${v}','${pid}','${u}','+53 50000001','Cliente A');
 `);
 await db.exec(readFileSync(new URL('../supabase/migrations/20261228184155_admin_tuktuk_active_labels_v1.sql',import.meta.url),'utf8'));
-await db.exec(readFileSync(new URL('../supabase/migrations/20261228222530_admin_tuktuk_group_directory_v1.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/20261228224734_admin_tuktuk_group_directory_v1.sql',import.meta.url),'utf8'));
 const query = async (sql, params=[]) => (await db.query(sql,params)).rows;
 let rows=await query('select * from app_private.tuktuk_label_directory_v1($1)',[pid]);
 assert.equal(rows.length,2);
