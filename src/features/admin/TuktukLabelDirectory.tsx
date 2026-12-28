@@ -18,12 +18,35 @@ const STATUS: Record<string, string> = {
   conflicto: "Identidad en revisión", sin_numero: "Sin número", sin_revisar: "Sin cotejar",
   pendiente: "Diferencia pendiente", sincronizado: "Coincidía al cotejar",
 };
+const GROUPS = { billetera: "TukTuk Billetera", verificados: "TukTuk Verificados", conductor: "TukTuk Conductor", general: "General", avisos: "Avisos" } as const;
+type GroupCode = keyof typeof GROUPS;
+const GROUP_STATUS: Record<string,string> = { bloqueado: "Identidad en revisión", no_aplica: "No aplica", duplicado: "Grupo duplicado", foto_pendiente: "Foto pendiente", pendiente: "Traslado o cobertura pendiente", sin_cotejar: "Cotejo incompleto", sincronizado: "Grupos alineados al cotejar" };
+type GroupObservation = { member: boolean; checked_at: string };
 type Contact = {
   subject_key: string; phone: string | null; display_name: string; driver: boolean; customer: boolean;
   labels: Label[]; manual_labels: Label[]; whatsapp_labels: Label[] | null;
   checked_at: string | null; revision: string | null; sync_state: string;
+  expected_group?: GroupCode | null; group_observations?: Partial<Record<GroupCode,GroupObservation>>;
+  group_sync_state?: string; groups_checked_at?: string | null;
 };
 const PAGE_SIZE = 25;
+const OFFER_GROUPS = ["billetera","verificados","conductor"] as const;
+function GroupCoverage({contact}: {contact: Contact}) {
+  const observations = contact.group_observations ?? {};
+  const known = (Object.keys(GROUPS) as GroupCode[]).filter(g=>observations[g] !== undefined);
+  const present = known.filter(g=>observations[g]?.member === true);
+  const absent = known.filter(g=>observations[g]?.member === false);
+  return <div className="mt-2 space-y-1 rounded-md border border-border-subtle p-2 text-xs">
+    <p className="font-medium text-text-primary">Grupo de ofertas: {contact.expected_group?GROUPS[contact.expected_group]:"No elegible"}</p>
+    <p className="font-medium">{GROUP_STATUS[contact.group_sync_state??"sin_cotejar"]??"Cotejo incompleto"}</p>
+    <div className="flex flex-wrap items-center gap-1 text-text-secondary" aria-label="Grupos observados en WhatsApp">
+      WhatsApp: {!known.length?"sin cotejo":present.length?present.map(g=><span key={g} title={new Date(observations[g]!.checked_at).toLocaleString("es-CU")}><Pill label={GROUPS[g]}/></span>):"ningún grupo confirmado presente"}
+    </div>
+    {absent.length>0 && <p className="text-text-secondary">Ausencia comprobada: {absent.map(g=>GROUPS[g]).join(", ")}</p>}
+    {known.length<5 && <p className="text-text-secondary">Sin verificar: {(Object.keys(GROUPS) as GroupCode[]).filter(g=>!observations[g]).map(g=>GROUPS[g]).join(", ")}</p>}
+    {contact.groups_checked_at && <p className="text-text-secondary">Cotejo más antiguo: <time dateTime={contact.groups_checked_at}>{new Date(contact.groups_checked_at).toLocaleString("es-CU")}</time></p>}
+  </div>;
+}
 function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
@@ -47,6 +70,8 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
   const [search,setSearch] = useState("");
   const [selected,setSelected] = useState<Label[]>([]);
   const [sync,setSync] = useState("");
+  const [offerGroup,setOfferGroup] = useState("");
+  const [groupState,setGroupState] = useState("");
   const [page,setPage] = useState(0);
   const [editing,setEditing] = useState<Contact|null>(null);
   const [manual,setManual] = useState<Label[]>([]);
@@ -55,7 +80,9 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
     (!search || normalize(c.display_name).includes(normalize(search)) || (c.phone ?? "").includes(search.replace(/\D/g,"") || "impossible"))
     && selected.every(label => c.labels.includes(label))
     && (!sync || c.sync_state===sync)
-  ), [directory.data,search,selected,sync]);
+    && (!offerGroup || c.expected_group===offerGroup)
+    && (!groupState || (c.group_sync_state??"sin_cotejar")===groupState)
+  ), [directory.data,search,selected,sync,offerGroup,groupState]);
   const maxPage=Math.max(0,Math.ceil(filtered.length/PAGE_SIZE)-1);
   const currentPage=Math.min(page,maxPage);
   const mutation = useMutation({
@@ -80,7 +107,7 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
     {directory.isPending ? <p role="status" className="p-3 text-sm">Cargando directorio…</p> :
      directory.isError ? <div role="alert"><EmptyState title="Directorio no disponible" description="No se pudo consultar la información o tu rol no tiene acceso." density="compact" appearance="premium" action={<Button onClick={()=>void directory.refetch()}>Reintentar</Button>}/></div> :
     <>
-      <SectionCard density="compact" appearance="premium" title="Filtrar etiquetas" description="Puedes seleccionar varias a la vez. Verificado equivale a Impulsa activo.">
+      <SectionCard density="compact" appearance="premium" title="Filtrar etiquetas" description="Las etiquetas se acumulan. Un grupo de ofertas por conductor, según el escalón superior.">
         <div className="flex flex-wrap gap-2" aria-label="Filtros de etiquetas">
           {LABELS.map(label => <Button key={label} variant={selected.includes(label)?"default":"outline"} size="sm" aria-pressed={selected.includes(label)}
             onClick={()=>{setSelected(prev=>prev.includes(label)?prev.filter(x=>x!==label):[...prev,label]);setPage(0);}}>
@@ -93,9 +120,16 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
             <option value="">Todos los estados</option>
             {Object.entries(STATUS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
-          <Button variant="ghost" onClick={()=>{setSelected([]);setSearch("");setSync("");setPage(0);}}>Limpiar</Button>
+          <Button variant="ghost" onClick={()=>{setSelected([]);setSearch("");setSync("");setOfferGroup("");setGroupState("");setPage(0);}}>Limpiar</Button>
         </div>
-        <p className="mt-2 text-xs text-text-secondary">WhatsApp se coteja periódicamente; la fecha indica la última comprobación real, no una conexión en tiempo real.</p>
+        <div className="mt-2 flex flex-wrap gap-2" aria-label="Escalones de ofertas">
+          {OFFER_GROUPS.map(g=><Button key={g} size="sm" variant={offerGroup===g?"default":"outline"} aria-pressed={offerGroup===g} onClick={()=>{setOfferGroup(offerGroup===g?"":g);setPage(0);}}>{GROUPS[g]} <span className="tabular-nums text-xs">{directory.data?.filter(c=>c.expected_group===g).length??0}</span></Button>)}
+          <select className="min-h-11 rounded-lg border border-border-default bg-surface-1 px-3 text-sm" aria-label="Estado de los grupos de WhatsApp" value={groupState} onChange={e=>{setGroupState(e.target.value);setPage(0);}}>
+            <option value="">Todos los estados de grupo</option>
+            {Object.entries(GROUP_STATUS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>
+        <p className="mt-2 text-xs text-text-secondary">Pagado tiene prioridad sobre Verificado (Impulsa activo). General y Avisos son comunes. WhatsApp se coteja periódicamente; la fecha indica la última comprobación real, no una conexión en tiempo real.</p>
       </SectionCard>
       <SectionCard density="compact" appearance="premium" title={`${filtered.length} contactos`} description="Las etiquetas automáticas reflejan el estado actual de la plataforma.">
         {filtered.length===0 ? <EmptyState title="Sin coincidencias" description="Ajusta los filtros." density="compact"/> :
@@ -111,6 +145,7 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-text-secondary">
                     WhatsApp: {c.whatsapp_labels===null?"sin cotejo":c.whatsapp_labels.length?c.whatsapp_labels.map(label=><Pill key={label} label={label}/>):"sin etiquetas"}
                   </div>
+                  {c.driver && <GroupCoverage contact={c}/>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
                   <span className="text-xs font-medium">{STATUS[c.sync_state]??"Estado desconocido"}</span>
