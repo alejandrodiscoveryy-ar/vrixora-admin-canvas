@@ -31,6 +31,7 @@ insert into app_private.marketplace_driver_promo_profiles values('${pid}','${u}'
 insert into customers values('${v}','${pid}','${u}','+53 50000001','Cliente A');
 `);
 await db.exec(readFileSync(new URL('../supabase/migrations/20261228184155_admin_tuktuk_active_labels_v1.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/20261228224734_admin_tuktuk_group_directory_v1.sql',import.meta.url),'utf8'));
 const query = async (sql, params=[]) => (await db.query(sql,params)).rows;
 let rows=await query('select * from app_private.tuktuk_label_directory_v1($1)',[pid]);
 assert.equal(rows.length,2);
@@ -38,6 +39,55 @@ let c=rows.find(r=>r.phone==='5350000001');
 assert.deepEqual(c.labels,['Cliente','Conductores','Foto','Pagado','Verificado']);
 assert.equal(c.sync_state,'sin_revisar');
 assert(!rows.find(r=>r.phone==='5350000002').labels.includes('Verificado'));
+// Membership is a separate observation; neither labels nor payment are mutated.
+const groupRow=async (phone='5350000001')=>(await query('select * from app_private.tuktuk_group_directory_v1($1)',[pid])).find(r=>r.phone===phone);
+const observe=async (row,grp,member,rev=row.group_observations?.[grp]?.checked_at??null)=>
+  (await query('select app_private.tuktuk_record_group_membership_v1($1,$2,$3,$4,$5,$6,$7) as result',
+    [pid,row.subject_key,row.phone,grp,member,rev,'Prueba de pertenencia exacta']))[0].result;
+let g=await groupRow();
+assert.equal(g.expected_group,'billetera');
+assert.equal(g.group_sync_state,'foto_pendiente');
+assert.deepEqual(g.group_observations,{});
+assert.equal((await groupRow('5350000002')).expected_group,'conductor');
+await observe(g,'billetera',true);
+g=await groupRow();
+await assert.rejects(observe(g,'billetera',true,null),/GROUP_REVISION_CHANGED/);
+await assert.rejects(observe(g,'otro',true),/INVALID_GROUP_OBSERVATION/);
+await observe(g,'verificados',true);
+g=await groupRow();
+assert.equal(g.group_sync_state,'duplicado');
+await observe(g,'verificados',false);
+g=await groupRow();
+await observe(g,'conductor',false);
+await observe(await groupRow(),'general',true);
+await observe(await groupRow(),'avisos',true);
+assert.equal((await groupRow()).group_sync_state,'foto_pendiente');
+await db.exec(`insert into media_assets values('${a}','${pid}','${u}','available','driver_photo','marketplace-media'); update driver_profiles set photo_asset_id='${a}' where user_id='${u}'`);
+g=await groupRow();
+assert.equal(g.group_sync_state,'sincronizado');
+assert.equal(g.group_observations.conductor.member,false);
+assert.equal(g.group_observations.billetera.member,true);
+assert(g.groups_checked_at);
+assert.deepEqual(g.labels,['Cliente','Conductores','Pagado','Verificado']);
+await observe(g,'general',false);
+assert.equal((await groupRow()).group_sync_state,'pendiente');
+await observe(await groupRow(),'general',true);
+await db.exec(`insert into marketplace_topup_reversals values('${pid}','${a}')`);
+g=await groupRow();
+assert.equal(g.expected_group,'verificados');
+assert.equal(g.group_sync_state,'pendiente');
+assert(g.labels.includes('Verificado')); assert(!g.labels.includes('Pagado'));
+await db.exec(`delete from marketplace_topup_reversals where project_id='${pid}'; update driver_profiles set photo_asset_id=null where user_id='${u}'`);
+assert.equal((await groupRow()).expected_group,'billetera');
+assert.equal((await groupRow('5350000002')).group_observations.billetera,undefined);
+// Group-only history is never carried to a different identity sharing an old number.
+await db.exec(`update profiles set phone='50000010' where id='${u}'; update profiles set phone='50000001' where id='${v}'`);
+const reused=(await query('select * from app_private.tuktuk_group_directory_v1($1)',[pid])).find(r=>r.phone==='5350000001'&&r.driver);
+assert.equal(reused.group_sync_state,'bloqueado');
+await assert.rejects(observe(reused,'general',true),/CONTACT_CONFLICT/);
+await db.exec(`update profiles set phone='50000002' where id='${v}'; update profiles set phone='50000001' where id='${u}'`);
+
+
 const record=async (row,manual,observed,reason='Prueba aislada',src='whatsapp_web')=>
   (await query('select app_private.tuktuk_record_label_contact_v1($1,$2,$3,$4,$5,$6,$7,$8,$9) as result',
     [pid,row.subject_key,row.phone,manual,observed,row.revision,reason,src,src==='admin'?a:null]))[0].result;
@@ -51,11 +101,15 @@ assert(!c.labels.includes('Pagado')); assert(!c.labels.includes('Verificado')); 
 await db.exec(`update profiles set phone='+5350000001' where id='${v}'`);
 rows=await query('select * from app_private.tuktuk_label_directory_v1($1)',[pid]);
 assert(rows.every(r=>r.sync_state==='conflicto'));
+assert.equal((await groupRow()).group_sync_state,'bloqueado');
+await assert.rejects(observe(await groupRow(),'general',true),/CONTACT_CONFLICT/);
 await assert.rejects(record(rows[0],[],null),/CONTACT_CONFLICT/);
 await db.exec(`update profiles set phone='50000002' where id='${v}'`);
 await record({subject_key:'wa:5350000099',phone:'5350000099',revision:null},['Incidencia'],['Incidencia']);
 rows=await query('select * from app_private.tuktuk_label_directory_v1($1)',[pid]);
 assert.equal(rows.find(r=>r.phone==='5350000099').sync_state,'sincronizado');
+assert.equal((await groupRow('5350000099')).expected_group,null);
+await assert.rejects(observe(await groupRow('5350000099'),'general',true),/NO_EXACT_DRIVER/);
 await assert.rejects(record({subject_key:'wa:5350000098',phone:'5350000098',revision:null},['Foto'],['Foto']),/NO_EXACT_CONTACT/);
 await db.exec("set role anon");
 await assert.rejects(query('select public.admin_get_tuktuk_label_directory_v1($1)',[pid]),/permission denied/);
@@ -63,7 +117,12 @@ await db.exec("reset role; set role authenticated");
 assert.equal((await query('select public.admin_get_tuktuk_label_directory_v1($1) as result',[pid]))[0].result,null);
 await assert.rejects(query("select public.admin_set_tuktuk_label_contact_v1($1,'wa:5350000099','5350000099',array['Incidencia'],null,'Prueba aislada')",[pid]),/ACCESS_DENIED/);
 await db.exec(`select set_config('test.actor','${a}',false)`);
-assert.equal((await query('select public.admin_get_tuktuk_label_directory_v1($1) as result',[pid]))[0].result.length,3);
+const enriched=(await query('select public.admin_get_tuktuk_label_directory_v1($1) as result',[pid]))[0].result;
+assert.equal(enriched.length,3);
+assert.equal(enriched.find(r=>r.phone==='5350000001').expected_group,'conductor');
+assert.equal(enriched.find(r=>r.phone==='5350000001').group_observations.billetera.member,true);
+await assert.rejects(query('select * from app_private.tuktuk_group_observation_v1'),/permission denied/);
+await assert.rejects(query("select app_private.tuktuk_record_group_membership_v1($1,'user:00000000-0000-0000-0000-000000000002','5350000001','general',true,null,'Prueba aislada')",[pid]),/permission denied/);
 await assert.rejects(query("select * from app_private.tuktuk_label_contact_v1"),/permission denied/);
 await db.close();
 console.log('LABEL_DIRECTORY_ISOLATED_OK');
