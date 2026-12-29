@@ -1,0 +1,53 @@
+name: Empresas admin review and selection UI (candidate)
+on:
+  pull_request:
+    branches: [alex/empresas-real-inbox-candidate]
+    paths:
+      - 'docs/security/tuktuk-company-real-inbox-operator-candidate.sql'
+      - 'supabase/verification/company_real_inbox_operator_fixture.sql'
+      - 'src/features/empresas-candidate/CompanyRealInbox.tsx'
+      - 'src/features/empresas-candidate/admin-real-inbox-api.ts'
+      - 'tests/company_real_inbox_*'
+      - '.github/workflows/tuktuk-company-real-inbox-operator-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  quote-revision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: company_roster
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d company_roster"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Verified request queue and selected route read
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d company_roster -Atc "select version()" | grep 'PostgreSQL 17'
+          psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql -f supabase/verification/company_real_inbox_fixture.sql -f supabase/verification/company_real_inbox_operator_fixture.sql
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Browser fixture without provider or live access
+        run: |
+          mkdir -p "$RUNNER_TEMP/real-inbox"
+          bun build tests/company_real_inbox_ui_fixture.tsx --target browser --outfile "$RUNNER_TEMP/real-inbox/app.js"
+          printf '%s' '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>' > "$RUNNER_TEMP/real-inbox/index.html"
+          npm install --prefix "$RUNNER_TEMP/real-inbox-browser" --no-audit --no-fund --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/real-inbox-browser/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8918 --bind 127.0.0.1 --directory "$RUNNER_TEMP/real-inbox" > "$RUNNER_TEMP/real-inbox-server.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8918/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/real-inbox-browser/package.json" node tests/company_real_inbox_browser.mjs
