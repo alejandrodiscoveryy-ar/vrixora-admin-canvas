@@ -290,6 +290,12 @@ try {
     assert.equal(await ef.locator(".agreement-row").count(),0);
     assert.ok(await ef.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"ficha 360 adaptable");
     assert.match(await ef.locator(".company-manager").innerText(),/Correo del gestor/);
+    const rateIds=await ef.locator(".company-rate-grid input").evaluateAll(els=>els.map(e=>e.id));assert.deepEqual(rateIds,["agreementRate","agreementHelper","agreementCommission"]);
+    assert.match(await ef.locator("#agreementCupEquivalent").innerText(),/CUP/);
+    const originalEquivalent=await ef.locator("#agreementCupEquivalent").innerText();
+    await ef.locator("#agreementRate").fill("3.25");
+    assert.notEqual(await ef.locator("#agreementCupEquivalent").innerText(),originalEquivalent);
+    await ef.locator("#agreementRate").fill("2.50");assert.equal(await ef.locator("#agreementCupEquivalent").innerText(),originalEquivalent);
     await setTheme("light");
     if(process.env.PULSE_VISUAL_SCREENSHOTS) await embedPage.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-ficha-360-light-"+width+".png")});
     await setTheme("dark");
