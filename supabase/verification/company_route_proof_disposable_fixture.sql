@@ -159,16 +159,16 @@ begin
 end $$;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000230',false);
-do $declare q jsonb;
+do $$declare q jsonb;
 begin
  q:=public.tuktuk_company_route_proof_view(current_setting('routing.ca')::uuid,current_setting('routing.order')::uuid,current_setting('routing.plan')::uuid,current_setting('routing.proof')::uuid);
  if q->>'fresh'<>'true' or jsonb_array_length(q->'routes')<>2 or q->'routes'->0->'stops'->0->>'parcel_id'<>current_setting('routing.p2')
   or q::text like '%fixture-tricycle%' or q::text like '%capacity_reference_vehicle_id%' or q::text like '%phone%' then raise exception 'member map-proof scopes invalid: %',q;end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000231',false);
-do $begin
+do $$begin
  begin perform public.tuktuk_company_route_proof_view(current_setting('routing.ca')::uuid,current_setting('routing.order')::uuid,current_setting('routing.plan')::uuid,current_setting('routing.proof')::uuid);raise exception 'cross-company proof view allowed';exception when insufficient_privilege then null;end;
-end $;
+end $$;
 reset role;
 -- Artificial expired fixtures only; no production clock or evidence modification.
 insert into app_private.tuktuk_company_geocode_batches(company_id,project_id,order_id,plan_id,actor_user_id,created_at,expires_at,pickup_lat,pickup_lon,pickup_source,pickup_label)
