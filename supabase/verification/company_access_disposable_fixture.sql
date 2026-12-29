@@ -98,7 +98,7 @@ end $$;
 reset role;
 set role anon;
 select set_config('request.jwt.claim.sub','',false);
-do $begin begin perform public.tuktuk_company_claim(current_setting('test.ia')::uuid);raise exception 'anon rpc';exception when insufficient_privilege then null;end;end $;
+do $$begin begin perform public.tuktuk_company_claim(current_setting('test.ia')::uuid);raise exception 'anon rpc';exception when insufficient_privilege then null;end;end $$;
 reset role;
 update public.project_exchange_settings set rate_updated_at=now()-interval '2 days';
 set role authenticated;
