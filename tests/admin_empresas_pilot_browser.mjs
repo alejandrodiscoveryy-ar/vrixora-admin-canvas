@@ -98,9 +98,12 @@ try {
     assert.equal(await f.locator("#person").count(),0);
     assert.match(await f.locator("#quoteSummary").innerText(),/Print Market/);
     assert.match(await f.locator("#quoteSummary").innerText(),/7[.,]50 USD/);
+    assert.equal(await f.locator('#agreementHelper').inputValue(),'3000');
+    assert.match(await f.locator('#quoteSummary').innerText(),/13[\.\s]?500 CUP/);
     await f.locator("#agreementCompany").selectOption("other");
     await f.locator("#agreementRate").fill("4");
     await f.locator("#agreementCommission").fill("20");
+    await f.locator("#agreementHelper").fill("500");
     assert.equal(await f.locator("#agreementFx").count(),0);
     await f.getByRole("button",{name:"Guardar acuerdo de prueba"}).click();
     assert.match(await f.locator("#quoteSummary").innerText(),/Print Market/);
@@ -112,7 +115,8 @@ try {
     await f.locator("#vehicle").selectOption("Triciclo");
     assert.equal(await f.locator("#price").getAttribute("readonly"),"");
     await f.locator("#capacity").selectOption("yes");
-    assert.match(await f.locator("#financeBox").innerText(),/750 CUP/);
+    assert.match(await f.locator("#financeBox").innerText(),/1[\.\s]?200 CUP/);
+    assert.match(await f.locator("#financeBox").innerText(),/2[\.\s]?550 CUP/);
     await f.getByRole("button",{name:"Buscar conductor verificado (demo)"}).click();
     assert.match(await f.locator(".route").first().innerText(),/Ofertado/);
     await f.locator('[data-role="driver"]').click();
