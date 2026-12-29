@@ -125,6 +125,13 @@ try {
     await f.locator(".agreement-row").first().click();
     assert.equal(await f.locator(".agreement-row").count(),0);
     assert.equal(await f.locator("#agreementHelper").inputValue(),'3000');
+    assert.equal(await f.locator(".company-contact-grid label").count(),3);
+    assert.equal(await f.locator(".company-rate-cell").count(),3);
+    for(const id of ["#agreementRate","#agreementCommission","#agreementHelper"]){
+      const box=await f.locator(id).boundingBox();
+      assert.ok(box.width>=35 && box.width<180,"campo económico proporcionado: "+id+" @ "+width);
+    }
+    assert.ok(await f.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"ficha 360 compacta sin desborde");
     assert.equal(await f.locator("#agreementContactEmail").inputValue(),'');
     assert.equal(await f.locator("#agreementWhatsApp").inputValue(),'');
     await f.locator("#agreementContactEmail").fill("contacto@example.test");
@@ -166,7 +173,7 @@ try {
     await f.locator("#agreementHelper").fill("500");
     assert.equal(await f.locator("#agreementFx").count(),0);
     await f.getByRole("button",{name:"Guardar acuerdo de prueba"}).click();
-    assert.equal(await f.locator("#agreementRate").inputValue(),"4");
+    assert.equal(await f.locator("#agreementRate").inputValue(),"4.00");
     await f.locator("#company-360-back").click();
     await f.locator('[data-role="proposal"]').click();
     assert.match(await f.locator("#quoteSummary").innerText(),/Print Market/);
