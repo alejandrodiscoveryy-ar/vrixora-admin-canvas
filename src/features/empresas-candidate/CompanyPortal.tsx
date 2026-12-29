@@ -9,7 +9,7 @@ function readInvite(): string {
   if(typeof window==="undefined") return "";
   try {
     const url=new URL(window.location.href), value=invitationId(url.searchParams.get("invitacion"));
-    if(url.searchParams.has("invitacion")) { url.searchParams.delete("invitacion"); window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash); }
+    if(url.searchParams.has("invitacion")) { if(!value)window.sessionStorage.removeItem(inviteKey);url.searchParams.delete("invitacion"); window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash); }
     if(value) window.sessionStorage.setItem(inviteKey,value);
     return value||invitationId(window.sessionStorage.getItem(inviteKey))||"";
   } catch { return ""; }
@@ -57,7 +57,7 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
   },[api,companyId,checking]);
   function selectCompany(id:string){if(!companies.some(c=>c.id===id))return;clearWorkspace();currentCompany.current=id;setCompanyId(id)}
   async function claim(e:FormEvent){e.preventDefault();if(!actor||!invitationId(invite))return;setBusy(true);setError("");try{await api.claim(invite);setInvite("");removeInvite();await refreshAuth()}catch{setError("Invitación no válida, vencida, usada o no asociada a esta cuenta.")}finally{setBusy(false)}}
-  async function signOut(){++authGeneration.current;currentActor.current=null;currentCompany.current="";clearWorkspace();setActor(null);setCompanies([]);setCompanyId("");setInvite("");removeInvite();setChecking(true);try{await api.signOut()}catch{setError("No se pudo cerrar la sesión. Reintenta.")}finally{await refreshAuth()}}
+  async function signOut(){++authGeneration.current;currentActor.current=null;currentCompany.current="";clearWorkspace();setActor(null);setCompanies([]);setCompanyId("");setInvite("");removeInvite();setChecking(true);try{await api.signOut();await refreshAuth()}catch{setChecking(false);setError("No se pudo cerrar la sesión. El espacio empresarial permanece oculto; vuelve a comprobar el acceso.")}}
   function add(e:FormEvent){e.preventDefault();if(!company||quote||busy||deliveries.length>=500)return;const d:Delivery={...draft,key:crypto.randomUUID(),address:draft.address.trim(),phone:validPhone(draft.phone)||"",reference:draft.reference.trim()};if(!validDelivery(d)){setError("Completa contacto, dimensiones, peso y una ventana horaria válida.");return}setDeliveries(x=>[...x,d]);setDraft(EMPTY);setPlan(null);submitKeys.current=null;setError("")}
   function remove(key:string){if(quote||busy)return;setDeliveries(x=>x.filter(d=>d.key!==key));setPlan(null);submitKeys.current=null}
   async function propose(){if(!company||!api.propose||!deliveries.length||busy||quote)return;const g=workspaceGeneration.current;setBusy(true);setError("");try{const p=await api.propose(company,deliveries,vehicle);if(!validPlan(p,deliveries))throw new Error("PLAN_INVALID");if(g===workspaceGeneration.current){setPlan(p);submitKeys.current=null}}catch{if(g===workspaceGeneration.current){setPlan(null);setError("No hay un recorrido verificado; no se puede enviar.")}}finally{if(g===workspaceGeneration.current)setBusy(false)}}
@@ -81,7 +81,7 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
       {error&&<p role="alert" className="rounded-lg bg-red-950 p-3 text-red-200">{error}</p>}
       {checking?<p>Cotejando acceso…</p>:!actor?<section className={card}><h1 className="text-xl font-bold">Acceso de empresa</h1><p>Inicia sesión con la cuenta de Google invitada.</p><button className={primary} onClick={()=>{setError("");void api.signIn().catch(()=>setError("No se pudo iniciar sesión."))}}>Continuar con Google</button><button className={button} onClick={()=>void refreshAuth()}>Comprobar acceso</button></section>:
       <>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{actor.email}</span>{companies.length>0&&<label>Empresa <select className={field} value={companyId} onChange={e=>selectCompany(e.target.value)}>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{actor.email}</span>{companies.length>0&&<label>Empresa <select aria-label="Empresa" className={field} value={companyId} onChange={e=>selectCompany(e.target.value)}>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>
       {(!companies.length||invite)&&<form className={card} onSubmit={claim}><h2 className="font-bold">Aceptar invitación empresarial</h2><p>La invitación solo funciona para el correo autorizado.</p><label>Código de invitación<input className={field} value={invite} autoComplete="off" maxLength={36} onChange={e=>setInvite(e.target.value)} required/></label><button className={primary} disabled={busy||!invitationId(invite)}>Aceptar invitación</button></form>}
       {!company?<p>No tienes acceso a una empresa activa. Solicita una invitación a TukTuk.</p>:<>
       <nav aria-label="Secciones Empresa" className="flex flex-wrap gap-2">{tabs.map(t=><button className={tab===t?primary:button} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
@@ -112,7 +112,7 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
         {quote&&<p>{quote.acceptedAt?"Cotización aceptada":"Cotización pendiente"} · {money(quote)}. Sin asignación ni GPS operativo.</p>}
         {orderError&&<p role="alert">{orderError}</p>}{orders.length===0&&!quote&&<p>No hay solicitudes registradas.</p>}
         {orders.map(o=><button key={o.id} className={button} disabled={busy} onClick={()=>void openOrder(o)}>Pedido {o.id.slice(0,8)} · {new Date(o.created_at).toLocaleDateString("es-CU")}</button>)}
-        {detail&&<div><h3>Detalle {detail.order.id.slice(0,8)}</h3>{detail.quotes.map(q=><p key={q.id}>{q.acceptedAt?"Aceptada":"Propuesta"}: {money(q)}</p>)}<p>{detail.contacts.length} entregas · {detail.routes.length} recorridos</p></div>}
+        {detail&&<div><h3>Detalle {detail.order.id.slice(0,8)}</h3>{detail.quotes.map(q=><p key={q.id}>{q.acceptedAt?"Aceptada":"Propuesta"}: {money(q)}</p>)}<p>{detail.contacts.length} entregas · {detail.routes.length} recorridos</p><ul>{detail.contacts.map(c=><li className="rounded border border-neutral-700 p-2" key={c.id}>{c.address} · {c.phone} · {c.reference}</li>)}</ul></div>}
       </section>}
       {tab==="Entregas"&&<section className={card}><h2 className="text-lg font-semibold">Comprobantes de entrega</h2><p>No hay comprobantes operativos disponibles. Se exigirá nombre del receptor, firma y foto privada asociados a cada parada.</p></section>}
       </>}
