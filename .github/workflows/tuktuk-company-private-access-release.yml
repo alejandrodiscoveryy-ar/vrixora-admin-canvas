@@ -1,4 +1,4 @@
-name: Empresas access-only release (disabled)
+name: Empresas access and review pilot (disabled)
 on:
   pull_request:
     branches: [main]
@@ -7,6 +7,10 @@ on:
       - 'src/routes/empresas.tsx'
       - 'src/routes/__root.tsx'
       - 'docs/security/tuktuk-company-access*-candidate.sql'
+      - 'docs/security/tuktuk-company-review-inbox-candidate.sql'
+      - 'supabase/verification/company_review_inbox_fixture.sql'
+      - 'src/features/admin/CompanyReviewInbox.tsx'
+      - 'src/features/admin/TuktukManualSection.tsx'
       - 'supabase/verification/company_access*fixture.sql'
       - 'tests/empresas_portal_*'
       - '.github/workflows/tuktuk-company-private-access-release.yml'
@@ -20,6 +24,8 @@ jobs:
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
       VITE_EMPRESAS_ACCESS_PILOT_ENABLED: "false"
+      VITE_EMPRESAS_REVIEW_PILOT_ENABLED: "false"
+      VITE_EMPRESAS_COMPANY_CONTACT_ENABLED: "false"
     services:
       postgres:
         image: postgres:17
@@ -40,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d access_release -Atc "select version()" | grep 'PostgreSQL 17'
-          psql -h 127.0.0.1 -U postgres -d access_release -v ON_ERROR_STOP=1 -f supabase/verification/company_access_only_base_fixture.sql -f supabase/verification/company_access_pilot_disposable_fixture.sql
+          psql -h 127.0.0.1 -U postgres -d access_release -v ON_ERROR_STOP=1 -f supabase/verification/company_access_only_base_fixture.sql -f supabase/verification/company_access_pilot_disposable_fixture.sql -f supabase/verification/company_review_inbox_fixture.sql
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.2

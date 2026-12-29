@@ -1,5 +1,5 @@
 import {test,expect} from "bun:test";
-import { accessPilotEnabled, syntheticVisualPlan, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF } from "../src/features/empresas-candidate/portal-model";
+import { accessPilotEnabled, syntheticVisualPlan, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF, reviewSummary } from "../src/features/empresas-candidate/portal-model";
 import {readFileSync} from "node:fs";
 const file=(p:string)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("own memberships only, including a dual-role actor",()=>{
@@ -21,7 +21,7 @@ test("minimal release contains only the access pilot adapter, no operational or 
  const a=file("src/features/empresas-candidate/portal-api.ts"), route=file("src/routes/empresas.tsx"), root=file("src/routes/__root.tsx"),ui=file("src/features/empresas-candidate/CompanyPortal.tsx");
  expect(a).toContain("accessPilotEnabled");expect(a).toContain("COMPANY_ACCESS_AUTH_STORAGE_KEY");expect(a).toContain("client.auth.getUser()");expect(a).toContain('scope:"local"');
  for(const forbidden of [/createStagingPortalAPI/,/\.from\(/,/tuktuk_company_create_order/,/tuktuk_company_accept_quote/,/SupabaseAuthProvider/,/admin-push/,/service_role/])expect(a).not.toMatch(forbidden);
- expect(route).toContain('createFileRoute("/empresas")');expect(route).toContain("Acceso empresarial aún no habilitado");expect(root).toContain("!companyCandidate");expect(ui).toContain("Manual de procedimiento");
+ expect(route).toContain('createFileRoute("/empresas")');expect(route).toContain("Acceso empresarial aún no habilitado");expect(root).toContain("!companyCandidate");expect(ui).toContain("CompanyProcedureManual");expect(file("src/features/empresas-candidate/CompanyProcedureManual.tsx")).toContain("Manual de procedimiento");
 });
 test("access-only pilot exact explicit origin/project/company gate and non-verified local route",()=>{
  const prod="https://"+TUKTUK_PRODUCTION_REF+".supabase.co",c="11111111-1111-4111-8111-111111111111";
@@ -39,4 +39,17 @@ test("admin provisioning is isolated, explicit and verified",()=>{
  expect(a).toContain("Generar enlace privado (48 h)");expect(a).toContain("No se ha enviado");expect(a).not.toMatch(/service_role|sendEmail|\.from\(|localStorage|sessionStorage/);
  expect(s).toContain("<CompanyAccessProvisioning projectId={projectId}/>");expect(s).toContain('sandbox="allow-scripts allow-forms allow-downloads"');
  expect(sql).toContain("revoke select on public.tuktuk_company_accounts");expect(sql).toContain("revoke execute on function app_private.tuktuk_company_claim");
+});
+test("pilot review summary whitelist and independently gated paths",()=>{
+ const c="11111111-1111-4111-8111-111111111111",raw={id:c,company_id:c,delivery_count:5,vehicle:"triciclo",route_counts:[3,2],state:"pending",reason:null,created_at:"2026-12-29",decided_at:null,phone:"fake",amount:123,driver_id:"fake",company_name:"Print Market"};
+ const r=reviewSummary(raw,c);expect(r.route_counts).toEqual([3,2]);expect(r).not.toHaveProperty("phone");expect(r).not.toHaveProperty("amount");expect(r).not.toHaveProperty("driver_id");expect(r).not.toHaveProperty("company_name");expect(()=>reviewSummary({...raw,route_counts:[5,1]},c)).toThrow();expect(()=>reviewSummary({...raw,company_id:"22222222-2222-4222-8222-222222222222"},c)).toThrow();
+ const a=file("src/features/admin/CompanyReviewInbox.tsx"),p=file("src/features/empresas-candidate/portal-api.ts"),m=file("src/features/admin/TuktukManualSection.tsx");
+ expect(a).toContain('permissions.includes("members.manage")');expect(a).toContain("client.auth.getUser()");expect(a).toContain("VITE_EMPRESAS_REVIEW_PILOT_ENABLED");expect(p).toContain("p_route_counts:plan.routes.map");expect(p).not.toMatch(/p_address|p_phone|p_reference/);expect(m).toContain("CompanyProcedureManual");expect(m).toContain(">Empresas</button>");
+});
+test("synthetic route intentions and business contacts stay outside company projection",()=>{
+ const c="11111111-1111-4111-8111-111111111111",raw={id:c,company_id:c,delivery_count:4,vehicle:"triciclo",route_counts:[2,2],state:"reviewed",reason:null,created_at:"2026-12-29",decided_at:"2026-12-29",company_name:"Print Market",pilot_assignments:[{route_ordinal:1,synthetic_slot:2,driver_id:"fake"}]};
+ const r=reviewSummary(raw,c);expect(r).not.toHaveProperty("pilot_assignments");expect(reviewSummary(raw,undefined,true).pilot_assignments).toEqual([{route_ordinal:1,synthetic_slot:2}]);
+ expect(()=>reviewSummary({...raw,pilot_assignments:[{route_ordinal:3,synthetic_slot:1}]},undefined,true)).toThrow();
+ const i=file("src/features/admin/CompanyReviewInbox.tsx"),p=file("src/features/admin/CompanyAccessProvisioning.tsx");expect(i).toContain("Guardar intención");expect(i).toContain("Selección sintética");expect(i).not.toMatch(/marketplace_jobs|driver_id|sendWhatsApp|dispatch/);
+ expect(p).toContain("VITE_EMPRESAS_COMPANY_CONTACT_ENABLED");expect(p).toContain("tuktuk_company_contact_save");expect(p).toContain("Datos privados de gestión");
 });

@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { CompanyPortal } from "../src/features/empresas-candidate/CompanyPortal";
 import type { PortalAPI } from "../src/features/empresas-candidate/portal-api";
 import { syntheticVisualPlan } from "../src/features/empresas-candidate/portal-model";
-import type { Actor, Company, OrderDetail, OrderSummary, Quote } from "../src/features/empresas-candidate/portal-model";
+import type { Actor, Company, OrderDetail, OrderSummary, Quote, ReviewSummary } from "../src/features/empresas-candidate/portal-model";
 const root=document.getElementById("root")!;
 const one:Company={id:"11111111-1111-4111-8111-111111111111",project_id:"33333333-3333-4333-8333-333333333333",name:"Print Market de prueba"};
 const two:Company={id:"22222222-2222-4222-8222-222222222222",project_id:one.project_id,name:"Otra empresa de prueba"};
@@ -20,4 +20,6 @@ const detail:Record<string,OrderDetail>={};const api:PortalAPI={
  async accept(c,q){if(!a||detail[q.orderId]?.order.company_id!==c.id)throw Error("FORBIDDEN");const v={...q,acceptedAt:"2026-12-29T12:01:00Z"};detail[q.orderId].quotes=[v];return v}
 };
 const accessPilot:PortalAPI={...api,mode:"access-pilot",async companies(actor){return authorized&&a?.id===actor.id?[one]:[]},async orders(c){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return []},async detail(){throw Error("PILOT_NO_REAL_ORDERS")},async propose(c,deliveries,vehicle){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return syntheticVisualPlan(deliveries,vehicle)},submit:undefined,accept:undefined};
-createRoot(root).render(<CompanyPortal api={new URL(location.href).searchParams.get("mode")==="access"?accessPilot:api}/>);
+const reviewRows:ReviewSummary[]=[];
+const reviewPilot:PortalAPI={...accessPilot,async reviewList(c){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return [...reviewRows]},async reviewSubmit(c,ds,p,_key){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");const r:ReviewSummary={id:crypto.randomUUID(),company_id:c.id,delivery_count:ds.length,vehicle:p.routes[0].vehicle,route_counts:p.routes.map(r=>r.keys.length),state:"pending",reason:null,created_at:new Date().toISOString(),decided_at:null};reviewRows.push(r);return r}};
+const mode=new URL(location.href).searchParams.get("mode");createRoot(root).render(<CompanyPortal api={mode==="review"?reviewPilot:mode==="access"?accessPilot:api}/>);

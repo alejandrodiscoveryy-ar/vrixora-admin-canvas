@@ -1,0 +1,10 @@
+export function CompanyProcedureManual({reviewPilot=false,expanded=false}:{reviewPilot?:boolean;expanded?:boolean}){
+ return <details open={expanded||undefined} className="rounded-lg border border-border bg-card px-3 py-2"><summary className="cursor-pointer text-sm font-semibold">Manual de procedimiento</summary><ol className="mt-3 list-decimal space-y-2 pl-5 text-sm">
+        <li><strong>Registrar un pedido.</strong> Escribe calle, número y municipio; teléfono de contacto (8–15 dígitos, con código de país si aplica); referencia (esquina o lugar visible); peso en kg y largo, ancho y alto en cm. Si hay horario, indica desde y hasta en orden. Pulsa Agregar paquete. En la prueba usa datos ficticios.</li>
+        <li><strong>Rutas.</strong> Cuando tengas todos los paquetes pulsa Continuar a rutas. Selecciona el vehículo y Proponer recorridos; comprueba cuántas entregas hay en cada grupo. Por ahora el mapa es esquemático y no calcula una ruta real.</li>
+        <li><strong>Solicitar revisión.</strong> {reviewPilot?"Revisa el recorrido y pulsa Solicitar revisión de prueba una sola vez. Se guardan únicamente cantidades y modalidad. Consulta Seguimiento para saber si está pendiente, revisada o devuelta. Una prueba revisada no autoriza recogidas ni entregas.":"Cuando se habilite, revisa los destinos y envía la solicitud una sola vez. Espera la confirmación de TukTuk antes de organizar la recogida; consulta Seguimiento. En este piloto visual todavía no se envía."}</li>
+        <li><strong>Seguimiento.</strong> Consulta los estados de tus solicitudes cuando estén disponibles. Si vuelve devuelta, revisa la indicación y prepara una nueva prueba.</li>
+        <li><strong>Entregas.</strong> Cada entrega se confirma con nombre del receptor, firma y foto. Los comprobantes operativos todavía no están habilitados.</li>
+        <li><strong>Historial.</strong> Consulta las pruebas ya revisadas o devueltas. Los servicios y comprobantes reales solo aparecerán cuando exista operación autorizada.</li>
+      </ol></details>;
+}

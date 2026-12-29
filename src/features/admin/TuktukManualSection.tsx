@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
+import { CompanyProcedureManual } from "@/features/empresas-candidate/CompanyProcedureManual";
 import { getSupabaseClient } from "@/lib/supabase";
 
 const MANUAL_KEYS = ["administracion", "cliente", "conductor"] as const;
@@ -32,6 +33,7 @@ function clean(value: string) {
 
 export default function TuktukManualSection({ projectId }: { projectId: string }) {
   const { user } = useSupabaseAuth();
+  const [companyManual,setCompanyManual]=useState(false);
   const [activeKey, setActiveKey] = useState<ManualKey>("administracion");
   const [searchByKey, setSearchByKey] = useState<Partial<Record<ManualKey, string>>>({});
   const [versionByKey, setVersionByKey] = useState<Partial<Record<ManualKey, string>>>({});
@@ -78,14 +80,17 @@ export default function TuktukManualSection({ projectId }: { projectId: string }
         <div className="flex items-center gap-3"><BookOpen aria-hidden="true" className="h-6 w-6" /><h1 className="text-xl font-semibold">Manual de procedimientos</h1></div>
         <p className="mt-2 text-sm text-muted-foreground">Base de conocimiento interna · Vrixora Solutions · TukTuk</p>
         <nav aria-label="Manuales de TukTuk" className="mt-4 flex flex-wrap gap-2">
-          {MANUAL_KEYS.map(key => <button type="button" key={key} aria-pressed={activeKey === key} className={activeKey === key ? "rounded-lg bg-primary px-4 py-2 text-primary-foreground" : "rounded-lg border px-4 py-2"} onClick={() => setActiveKey(key)}>{MANUAL_LABELS[key]}</button>)}
+          {MANUAL_KEYS.map(key => <button type="button" key={key} aria-pressed={!companyManual&&activeKey === key} className={!companyManual&&activeKey === key ? "rounded-lg bg-primary px-4 py-2 text-primary-foreground" : "rounded-lg border px-4 py-2"} onClick={() => {setCompanyManual(false);setActiveKey(key)}}>{MANUAL_LABELS[key]}</button>)}
+          <button type="button" aria-pressed={companyManual} className={companyManual?"rounded-lg bg-primary px-4 py-2 text-primary-foreground":"rounded-lg border px-4 py-2"} onClick={()=>setCompanyManual(true)}>Empresas</button>
         </nav>
         <button type="button" className="mt-4 text-sm text-primary underline" onClick={() => {
+          setCompanyManual(false);
           setActiveKey("administracion");
           setVersionByKey(previous => ({ ...previous, administracion: undefined }));
           setSearchByKey(previous => ({ ...previous, administracion: "Procedimiento transversal de WhatsApp" }));
         }}>Consultar procedimiento transversal de WhatsApp</button>
       </header>
+      {companyManual?<CompanyProcedureManual expanded reviewPilot={import.meta.env.VITE_EMPRESAS_REVIEW_PILOT_ENABLED==="true"}/>:<>
       <section className="rounded-xl border bg-card p-4 space-y-3">
         <h2 className="text-lg font-semibold">{MANUAL_LABELS[activeKey]}</h2>
         {versions.length > 0 ? <div className="flex flex-wrap items-center gap-3">
@@ -115,6 +120,7 @@ export default function TuktukManualSection({ projectId }: { projectId: string }
             </section>)}
           </article>
         </div>
+      </>}
       </>}
     </section>
   );

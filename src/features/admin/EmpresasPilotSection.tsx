@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getElToqueIntegration } from "@/lib/eltoque-integration";
+import CompanyReviewInbox from "./CompanyReviewInbox";
 import CompanyAccessProvisioning from "./CompanyAccessProvisioning";
 import demoDocument from "./empresas-pilot/demo.html?raw";
 
@@ -60,6 +61,7 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
   return (
     <section className="min-w-0 px-1 sm:px-2" aria-label="Empresas · piloto de logística">
       <CompanyAccessProvisioning projectId={projectId}/>
+      <CompanyReviewInbox projectId={projectId}/>
       {!rate ? <div className="p-4 text-sm">{rateError ? <>No se puede consultar la tasa USD/CUP vigente de elTOQUE. <Button type="button" variant="ghost" onClick={reset}>Reintentar</Button></> : "Consultando la tasa vigente de elTOQUE…"}</div> : <iframe
         ref={frame}
         key={revision}

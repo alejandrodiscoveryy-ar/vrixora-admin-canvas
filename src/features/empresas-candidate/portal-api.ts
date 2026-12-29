@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote } from "./portal-model";
+import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
 export interface PortalAPI {
   readonly mode: "access-pilot" | "fixture";
   currentActor(): Promise<Actor|null>;
@@ -12,6 +12,8 @@ export interface PortalAPI {
   detail(company: Company, orderId: string): Promise<OrderDetail>;
   // Only the synthetic local plan is implemented by the access pilot. Fixture can exercise remaining UI safely.
   propose?(company: Company, deliveries: Delivery[], vehicle: Vehicle): Promise<RoutePlan>;
+  reviewList?(company:Company): Promise<ReviewSummary[]>;
+  reviewSubmit?(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string): Promise<ReviewSummary>;
   submit?(company: Company, deliveries: Delivery[], plan: RoutePlan, request: string, quoteRequest: string): Promise<Quote>;
   accept?(company: Company, quote: Quote, request: string): Promise<Quote>;
 }
@@ -23,6 +25,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
  const env=import.meta.env;
  if(typeof window==="undefined"||!accessPilotEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF,env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID,window.location.origin)||!env.VITE_SUPABASE_PUBLISHABLE_KEY)return null;
  const companyId=uuid(env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID);
+ const reviewEnabled=env.VITE_EMPRESAS_REVIEW_PILOT_ENABLED==="true";
  const client=createClient(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:COMPANY_ACCESS_AUTH_STORAGE_KEY,flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  async function currentActor():Promise<Actor|null>{
   const {data:cached}=await client.auth.getSession();if(!cached.session)return null;
@@ -43,6 +46,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
  }
  return {
   mode:"access-pilot",
+  ...(reviewEnabled?{async reviewList(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");return reviewSummary(data,company.id)}}:{}),
   currentActor,
   subscribe(fn){let timer:ReturnType<typeof setTimeout>|undefined;const {data}=client.auth.onAuthStateChange(()=>{clearTimeout(timer);timer=setTimeout(fn,0)});return()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
   async signIn(){const {error}=await client.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/empresas",queryParams:{prompt:"select_account"}}});if(error)throw new Error("AUTH_FAILED")},
