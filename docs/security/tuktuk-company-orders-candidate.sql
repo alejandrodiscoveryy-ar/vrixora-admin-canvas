@@ -73,6 +73,20 @@ create table app_private.tuktuk_company_order_quotes (
  foreign key(company_id,project_id,order_id) references public.tuktuk_company_orders(company_id,project_id,id),
  foreign key(company_id,contract_version) references app_private.tuktuk_company_contract_versions(company_id,version)
 );
+-- Immutable route accounting lines; future assigned-driver ticket can read only its CUP-only line.
+create table app_private.tuktuk_company_quote_route_lines (
+ company_id uuid not null, project_id uuid not null, order_id uuid not null,
+ quote_id uuid not null, route_id uuid not null, ordinal integer not null check(ordinal between 1 and 500),
+ delivery_count integer not null check(delivery_count between 1 and 500),
+ delivery_cup_cents bigint not null check(delivery_cup_cents>=0),
+ helper_gross_cup_cents bigint not null check(helper_gross_cup_cents>=0),
+ gross_cup_cents bigint not null check(gross_cup_cents=delivery_cup_cents+helper_gross_cup_cents),
+ commission_cup_cents bigint not null check(commission_cup_cents between 0 and gross_cup_cents),
+ driver_net_cup_cents bigint not null check(driver_net_cup_cents=gross_cup_cents-commission_cup_cents),
+ primary key(quote_id,route_id), unique(quote_id,ordinal),
+ foreign key(company_id,project_id,order_id,quote_id) references app_private.tuktuk_company_order_quotes(company_id,project_id,order_id,id),
+ foreign key(company_id,project_id,order_id,route_id) references public.tuktuk_company_routes(company_id,project_id,order_id,id)
+);
 create table app_private.tuktuk_company_quote_acceptances (
  order_id uuid primary key,
  company_id uuid not null, project_id uuid not null, quote_id uuid not null unique,
@@ -93,9 +107,10 @@ alter table public.tuktuk_company_routes enable row level security;
 alter table public.tuktuk_company_route_stops enable row level security;
 alter table app_private.tuktuk_company_order_requests enable row level security;
 alter table app_private.tuktuk_company_order_quotes enable row level security;
+alter table app_private.tuktuk_company_quote_route_lines enable row level security;
 alter table app_private.tuktuk_company_quote_acceptances enable row level security;
 revoke all on public.tuktuk_company_orders,public.tuktuk_company_parcels,public.tuktuk_company_routes,
- public.tuktuk_company_route_stops,app_private.tuktuk_company_order_requests,app_private.tuktuk_company_order_quotes,
+ public.tuktuk_company_route_stops,app_private.tuktuk_company_order_requests,app_private.tuktuk_company_order_quotes,app_private.tuktuk_company_quote_route_lines,
  app_private.tuktuk_company_quote_acceptances from public,anon,authenticated,service_role;
 grant select on public.tuktuk_company_orders,public.tuktuk_company_parcels,public.tuktuk_company_routes,
  public.tuktuk_company_route_stops to authenticated;
@@ -122,6 +137,8 @@ create trigger tuktuk_routes_immutable before update or delete on public.tuktuk_
 create trigger tuktuk_stops_immutable before update or delete on public.tuktuk_company_route_stops
  for each row execute function app_private.tuktuk_company_immutable_order_row();
 create trigger tuktuk_quote_immutable before update or delete on app_private.tuktuk_company_order_quotes
+ for each row execute function app_private.tuktuk_company_immutable_order_row();
+create trigger tuktuk_quote_route_lines_immutable before update or delete on app_private.tuktuk_company_quote_route_lines
  for each row execute function app_private.tuktuk_company_immutable_order_row();
 create trigger tuktuk_acceptance_immutable before update or delete on app_private.tuktuk_company_quote_acceptances
  for each row execute function app_private.tuktuk_company_immutable_order_row();
@@ -235,7 +252,12 @@ returns jsonb language sql stable security invoker set search_path='' as $$
    'contract_version',q.contract_version,'created_at',q.created_at,'delivery_count',q.delivery_count,'route_count',q.route_count,
    'usd_cents_per_delivery',q.usd_cents_per_delivery,'usd_cents',q.usd_cents,'cup_cents',q.cup_cents,
    'delivery_cup_cents',q.delivery_cup_cents,'helper_cup_cents_per_route',q.helper_cup_cents_per_route,'helper_gross_cup_cents',q.helper_gross_cup_cents,
-   'exchange_source',q.exchange_source,'exchange_rate',q.exchange_rate,'exchange_updated_at',q.exchange_updated_at)
+   'exchange_source',q.exchange_source,'exchange_rate',q.exchange_rate,'exchange_updated_at',q.exchange_updated_at,
+   'routes',(select coalesce(jsonb_agg(jsonb_build_object('route_id',l.route_id,'ordinal',l.ordinal,'delivery_count',l.delivery_count,
+       'delivery_cup_cents',l.delivery_cup_cents,'helper_gross_cup_cents',l.helper_gross_cup_cents,'gross_cup_cents',l.gross_cup_cents)
+       ||case when p_internal then jsonb_build_object('commission_cup_cents',l.commission_cup_cents,'driver_net_cup_cents',l.driver_net_cup_cents)
+         else '{}'::jsonb end order by l.ordinal),'[]'::jsonb)
+     from app_private.tuktuk_company_quote_route_lines l where l.quote_id=q.id))
  || case when p_internal then jsonb_build_object('commission_bps',q.commission_bps,'commission_cup_cents',q.commission_cup_cents,'driver_net_cup_cents',q.driver_net_cup_cents,'net_cup_cents',q.cup_cents-q.commission_cup_cents)
     else '{}'::jsonb end
 $$;
@@ -269,6 +291,29 @@ begin
    usd_cents,delivery_cup_cents,helper_cup_cents_per_route,helper_gross_cup_cents,cup_cents,commission_bps,commission_cup_cents,driver_net_cup_cents)
  values(c.id,c.project_id,p_order,p_request_key,app_private.tuktuk_company_actor(),v.company_name,v.version,v.usd_cents_per_delivery,n,nr,
    'elTOQUE',fx,fx_at,v.usd_cents_per_delivery::bigint*n,delivery_gross,v.helper_cup_cents,helper_gross,cup,v.commission_bps,comm,cup-comm) returning * into q;
+ -- Cumulative commission rounding assigns residue by stable route ordinal:
+ -- the sum of line commissions exactly equals the once-rounded order commission, even at fractional cents.
+ insert into app_private.tuktuk_company_quote_route_lines(company_id,project_id,order_id,quote_id,route_id,ordinal,
+   delivery_count,delivery_cup_cents,helper_gross_cup_cents,gross_cup_cents,commission_cup_cents,driver_net_cup_cents)
+ with amounts as (
+   select r.id as route_id,r.ordinal,count(*)::integer as deliveries,
+     round(v.usd_cents_per_delivery*fx)::bigint*count(*) as delivery_amount,
+     v.helper_cup_cents as helper_amount,
+     round(v.usd_cents_per_delivery*fx)::bigint*count(*)+v.helper_cup_cents as gross_amount
+   from public.tuktuk_company_routes r join public.tuktuk_company_route_stops s on s.route_id=r.id
+   where r.order_id=p_order group by r.id,r.ordinal
+ ), cumulative as (
+   select *,sum(gross_amount) over(order by ordinal rows unbounded preceding) as running_gross from amounts
+ ), allocation as (
+   select *, (round(running_gross*v.commission_bps/10000)-round((running_gross-gross_amount)*v.commission_bps/10000))::bigint as fee
+   from cumulative
+ )
+ select c.id,c.project_id,p_order,q.id,route_id,ordinal,deliveries,delivery_amount,helper_amount,gross_amount,fee,gross_amount-fee from allocation;
+ if not exists(select 1 from app_private.tuktuk_company_quote_route_lines where quote_id=q.id group by quote_id
+     having count(*)=nr and sum(delivery_count)=n and sum(delivery_cup_cents)=q.delivery_cup_cents and sum(helper_gross_cup_cents)=q.helper_gross_cup_cents
+       and sum(gross_cup_cents)=q.cup_cents and sum(commission_cup_cents)=q.commission_cup_cents and sum(driver_net_cup_cents)=q.driver_net_cup_cents) then
+   raise exception 'QUOTE_ROUTE_ALLOCATION_MISMATCH' using errcode='22023';
+ end if;
  return app_private.tuktuk_company_order_quote_json(q,false);
 end $$;
 
