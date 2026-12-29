@@ -20,6 +20,10 @@ try {
     assert.ok(Math.abs(brandName.width - brandSection.width) < 1, "Empresas ocupa el ancho de TukTuk");
     assert.equal(await f.locator(".brand-section").textContent(), "EMPRESAS");
     assert.equal(await f.locator("main > .eyebrow").count(),0);
+    assert.equal(await f.locator(".brand-name path[fill='#FFFFFF']").count(),3);
+    assert.equal(await f.locator(".brand-name path[fill='#E5A84E']").count(),3);
+    assert.equal(await f.locator("#heading").isVisible(),false);
+    assert.equal(await f.locator("#subheading").isVisible(),false);
     assert.equal(await f.locator(".route").count(),3);
     await f.getByRole("button",{name:"Rutas",exact:true}).click();
     await f.locator("#count").selectOption("2");
