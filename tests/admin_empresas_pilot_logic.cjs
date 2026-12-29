@@ -4,7 +4,7 @@ const items={};const el=id=>items[id]??=( {value:'',innerHTML:'',classList:{togg
 const sandbox={document:{querySelector:el,getElementById:el,querySelectorAll:()=>[]},setTimeout:()=>0,clearTimeout:()=>{},console,Blob,URL,Date,Math};
 vm.createContext(sandbox);vm.runInContext(code,sandbox);const run=s=>vm.runInContext(s,sandbox),eq=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
 
-eq(run('stats()'),[0,0,0,0]);
+eq(run('stats()'),[0,0,0,0]);eq(run('demoCompanies.map(c=>c.name)'),['Print Market']);run("demoCompanies.push({id:'other',name:'Empresa de prueba',usdCents:300,commissionBps:1500,helperCupCents:0,version:1});render()");
 eq(run('normalizeDeliveryPhone("+1 202 555 0101")'),'+12025550101');eq(run('normalizeDeliveryPhone("invalid")'),'');
 run('role="admin";render()');assert(items['#app'].innerHTML.includes('<h2>Empresas</h2>'));assert(!items['#app'].innerHTML.includes('Mapa de distribución'));run('role="proposal";render()');assert(items['#app'].innerHTML.includes('Todavía no hay recorridos'));
 run('role="driver";render()');assert(items['#app'].innerHTML.includes('Sin recorridos'));

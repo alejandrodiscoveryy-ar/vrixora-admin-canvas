@@ -13,7 +13,16 @@ try {
     await page.setContent('<html><body style="margin:0"><iframe title="Empresas" style="width:100%;height:880px;border:0" sandbox="allow-scripts allow-forms allow-downloads" srcdoc="'+quote(html)+'"></iframe></body></html>');
     const f=page.frameLocator("iframe");
     await f.locator(".agreement-row").first().waitFor();
-    assert.equal(await f.locator(".agreement-row").count(),2,"Administración abre directamente el directorio");
+    assert.equal(await f.locator(".agreement-row").count(),1,"Administración abre solo Print Market");
+    assert.match(await f.locator(".agreement-row").first().innerText(),/Print Market/);
+    assert.doesNotMatch(await f.locator(".agreement-list").innerText(),/Empresa de ejemplo/);
+    // Explicitly create second company only for cross-tenant fixture.
+    await f.getByRole("button",{name:"+ Nueva empresa"}).click();
+    await f.locator("#agreementName").fill("Empresa de prueba");
+    await f.locator("#agreementRate").fill("3");
+    await f.getByRole("button",{name:"Guardar acuerdo de prueba"}).click();
+    await f.locator("#company-360-back").click();
+    assert.equal(await f.locator(".agreement-row").count(),2);
     assert.equal(await f.locator(".kpi").count(),0,"Pedidos no ocupa la entrada");
     assert.equal(await f.locator('[data-role="company"]').isVisible(),false,"vistas internas plegadas inicialmente");
     await f.locator(".agreement-row").first().click();
@@ -152,18 +161,18 @@ try {
     await f.locator("#company-360-tab-summary").click();
     assert.match(await f.locator(".company-manager").innerText(),/gestor@example.test/);
     await f.locator("#company-360-back").click();
-    await f.locator("#agreementCompany").selectOption("other");
+    await f.locator("#agreementCompany").selectOption("company-2");
     assert.equal(await f.locator("#agreementContactEmail").inputValue(),"");
     assert.equal(await f.locator("#agreementWhatsApp").inputValue(),"");
     await f.locator("#open-company-portal").click();
-    assert.match(await f.locator(".company-preview-head").innerText(),/Empresa de ejemplo/);
+    assert.match(await f.locator(".company-preview-head").innerText(),/Empresa de prueba/);
     assert.equal(await f.locator("#demoViews").isVisible(),false);
     assert.equal(await f.locator("#add").count(),0);
     assert.doesNotMatch(await f.locator("#app").innerText(),/Print Market|Destino de prueba uno/);
     await f.getByRole("button",{name:"Historial",exact:true}).click();
     assert.match(await f.locator("#app").innerText(),/Sin registros/);
     await f.locator("#return-company-360").click();
-    assert.match(await f.locator(".company-360-head").innerText(),/Empresa de ejemplo/);
+    assert.match(await f.locator(".company-360-head").innerText(),/Empresa de prueba/);
     await f.locator("#company-360-tab-access").click();
     assert.match(await f.locator(".company-360-table").innerText(),/Sin usuarios/);
     assert.doesNotMatch(await f.locator(".company-360-table").innerText(),/gestor@example.test/);
@@ -300,6 +309,14 @@ try {
     assert.equal(await ef.locator(".agreement-row").count(),0);
     assert.ok(await ef.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"ficha 360 adaptable");
     assert.match(await ef.locator(".company-manager").innerText(),/Correo del gestor/);
+    const contactBox=await ef.locator(".company-contact").boundingBox(),termsBox=await ef.locator(".company-rate-section").boundingBox();
+    const rateBox=await ef.locator(".agreement-unit-usd").boundingBox(),cupBox=await ef.locator(".agreement-unit-equivalent").boundingBox(),helperBox=await ef.locator("#agreementHelper").boundingBox(),commissionBox=await ef.locator("#agreementCommission").boundingBox(),saveBox=await ef.locator(".agreement-actions button").boundingBox(),editorBox=await ef.locator(".agreement-editor").boundingBox();
+    if(width>=920){assert.ok(termsBox.x>=contactBox.x+contactBox.width+10,"datos y acuerdo equilibrados en dos columnas");assert.ok(Math.abs(termsBox.y-contactBox.y)<4,"títulos alineados");assert.ok(Math.abs(termsBox.width-contactBox.width)<4,"bloques equilibrados");assert.ok(Math.abs(saveBox.x+saveBox.width-editorBox.x-editorBox.width)<4,"Guardar al final derecho");}
+    else assert.ok(termsBox.y>=contactBox.y+contactBox.height,"bloques apilados en móvil");
+    assert.ok(cupBox.x>rateBox.x&&Math.abs(cupBox.y-rateBox.y)<2,"tarifa y equivalente en columnas alineadas");
+    assert.ok(Math.abs(helperBox.y-commissionBox.y)<3,"ayudante y comisión alineados");
+    assert.ok(helperBox.width<140&&commissionBox.width<140,"campos ajustados");
+    assert.equal(await ef.locator(".agreement-unit small").count(),0,"sin texto duplicado");
     assert.equal(await ef.locator("body").getAttribute("data-watermark-placement"),"record");
     const rateIds=await ef.locator(".company-rate-grid input").evaluateAll(els=>els.map(e=>e.id));assert.deepEqual(rateIds,["agreementRate","agreementHelper","agreementCommission"]);
     assert.match(await ef.locator("#agreementCupEquivalent").innerText(),/CUP/);
