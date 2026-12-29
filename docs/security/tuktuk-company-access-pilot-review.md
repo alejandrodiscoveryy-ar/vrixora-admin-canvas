@@ -60,7 +60,7 @@ accounts. Confirm redirect allowlist and existing sign-in behavior before activa
    d. After exact portal build flags are present, explicit checkbox and Habilitar acceso invokes `tuktuk_company_set_access_pilot_enabled(company_uuid,true)` only after confirmed
       tenant scope/identity, permitted invite or active membership and deployment gate;
       refuses if prerequisites absent. User uses private link
-      `https://admin.vrixora.com/empresas?invitacion=<private token>`, which strips token
+      `https://admin.vrixora.com/empresas#invitacion=<private token>`, which keeps the fragment out of HTTP requests and strips token
       from address and holds it temporarily in isolated session storage. Manager can
       claim once using existing verified Google account. No project role/license grant.
 5. In existing Cloudflare Workers Builds (automatic from main, manual GitHub workflow inactive), set build-time variables, not runtime bindings. For provisioning only, set `VITE_EMPRESAS_ACCESS_PROVISIONING_ENABLED=true` and exact project ref; keep portal disabled until company UUID is created via the authorized panel. Enable exact portal build flags only after owner approves access and prior checks pass:

@@ -42,9 +42,11 @@ try {
  for(const width of [390,1280]){
  const p=await b.newPage({viewport:{width,height:900}});const errors=[];p.on("pageerror",e=>errors.push(e.message));
  await p.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8917/")?r.continue():r.abort());
- await p.goto("http://127.0.0.1:8917/?mode=access");
+ await p.goto("http://127.0.0.1:8917/?mode=access#invitacion=77777777-7777-4777-8777-777777777777");
  await p.getByRole("button",{name:"Continuar con Google"}).click();
- await p.getByLabel("Código de invitación").fill("77777777-7777-4777-8777-777777777777");
+ await p.getByLabel("Código de invitación").waitFor();
+ assert.equal(await p.getByLabel("Código de invitación").inputValue(),"77777777-7777-4777-8777-777777777777");
+ assert.equal(new URL(p.url()).hash,"","private fragment stripped before claim");
  await p.getByRole("button",{name:"Aceptar invitación"}).click();
  await p.getByRole("heading",{name:"Pedidos registrados · 0"}).waitFor();
  assert.equal(await p.getByLabel("Empresa",{exact:true}).count(),0,"solo Print Market, sin selector de otras empresas");

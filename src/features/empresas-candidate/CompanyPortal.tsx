@@ -9,8 +9,12 @@ function readInvite(pilot=false): string {
   const inviteKey=inviteStorageKey(pilot);
   if(typeof window==="undefined") return "";
   try {
-    const url=new URL(window.location.href), value=invitationId(url.searchParams.get("invitacion"));
-    if(url.searchParams.has("invitacion")) { if(!value)window.sessionStorage.removeItem(inviteKey);url.searchParams.delete("invitacion"); window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash); }
+    const url=new URL(window.location.href), fragment=new URLSearchParams(url.hash.slice(1));
+    const hasFragment=fragment.has("invitacion"),hasQuery=url.searchParams.has("invitacion");
+    // Production invitations only use a fragment so the token never reaches HTTP logs.
+    // Reject conflicting URL sources; keep legacy query parsing for isolated fixture only.
+    const value=invitationId(hasFragment&&!hasQuery?fragment.get("invitacion"):!pilot&&!hasFragment?url.searchParams.get("invitacion"):null);
+    if(hasFragment||hasQuery) { if(!value)window.sessionStorage.removeItem(inviteKey);url.searchParams.delete("invitacion");if(hasFragment)url.hash="";window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash); }
     if(value) window.sessionStorage.setItem(inviteKey,value);
     return value||invitationId(window.sessionStorage.getItem(inviteKey))||"";
   } catch { return ""; }
