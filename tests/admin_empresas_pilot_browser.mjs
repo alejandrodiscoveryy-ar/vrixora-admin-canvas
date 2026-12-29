@@ -237,6 +237,13 @@ try {
     const ef=embedPage.frameLocator("iframe");
     await ef.locator(".agreement-row").first().waitFor();
     assert.equal(await ef.locator("#demoViews[open]").count(),0);
+    const watermark=ef.locator("#workspaceWatermark");
+    assert.equal(await watermark.getAttribute("aria-hidden"),"true");
+    assert.equal(await watermark.evaluate(el=>getComputedStyle(el).pointerEvents),"none");
+    assert.equal(await watermark.locator("svg").count(),2);
+    assert.deepEqual(await watermark.locator("path").evaluateAll(ps=>ps.map(p=>p.getAttribute("d"))),await ef.locator("header .brand path").evaluateAll(ps=>ps.map(p=>p.getAttribute("d"))));
+    assert.equal(await ef.locator("#proofDialog #workspaceWatermark,.delivery-contact #workspaceWatermark,.proof #workspaceWatermark,.map #workspaceWatermark").count(),0);
+    assert.equal(await ef.locator("body").getAttribute("data-watermark-placement"),"workspace");
     assert.equal(await ef.locator(".kpi").count(),0);
     await ef.locator("#demoViews summary").click();
     await ef.locator('[data-role="company"]').click();
@@ -279,6 +286,9 @@ try {
       await ef.locator('html[data-theme="'+theme+'"]').waitFor();
       assert.equal(await ef.locator("html").evaluate(el=>getComputedStyle(el).colorScheme),theme);
       assert.equal(await ef.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+      const opacity=await watermark.evaluate(el=>Number(getComputedStyle(el).opacity));assert.ok(opacity>0&&opacity<=.15,"marca de agua discreta");
+      assert.equal(await watermark.evaluate(el=>getComputedStyle(el).position),"absolute");
+      const box=await watermark.boundingBox();assert.ok(box&&box.width>0&&box.width<=132,"marca de agua proporcionada");
       if(await ef.locator(".agreement-head").count()) assert.equal(await ef.locator(".agreement-head").isVisible(),width>760);
     };
     await setTheme("light");
@@ -290,6 +300,7 @@ try {
     assert.equal(await ef.locator(".agreement-row").count(),0);
     assert.ok(await ef.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"ficha 360 adaptable");
     assert.match(await ef.locator(".company-manager").innerText(),/Correo del gestor/);
+    assert.equal(await ef.locator("body").getAttribute("data-watermark-placement"),"record");
     const rateIds=await ef.locator(".company-rate-grid input").evaluateAll(els=>els.map(e=>e.id));assert.deepEqual(rateIds,["agreementRate","agreementHelper","agreementCommission"]);
     assert.match(await ef.locator("#agreementCupEquivalent").innerText(),/CUP/);
     const originalEquivalent=await ef.locator("#agreementCupEquivalent").innerText();
