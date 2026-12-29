@@ -38,7 +38,12 @@ test("Las operaciones conservan todos sus accesos y controles", () => {
   for (const method of ["setDriver360Id", "setCustomerId", "setJobId", "setIncidentState", "setTopupStatus", "setExpandedOperationId"]) {
     assert.ok(panel.includes(method), "Acción faltante: " + method);
   }
-  assert.match(panel, /grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:flex-wrap/);
+  assert.match(panel, /<MarketplaceJobsToolbar/);
+  const jobsToolbar = source("MarketplaceJobsToolbar.tsx");
+  assert.match(jobsToolbar, /data-testid="jobs-compact-toolbar"/);
+  assert.match(jobsToolbar, /<PopoverTrigger asChild>/);
+  assert.match(jobsToolbar, /<FilterSelect appearance="premium" labelText="Estado"/);
+  assert.match(jobsToolbar, /<FilterSelect appearance="premium" labelText="Servicio"/);
   // El filtro móvil reside ahora en su componente visual reutilizable.
   assert.match(listPrimitives, /sm:min-w-52/);
   assert.match(panel, /<FilterSelect/);

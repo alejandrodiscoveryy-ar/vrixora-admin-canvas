@@ -131,8 +131,16 @@ test('disponibilidad separa contacto de GPS y cuenta descansos sin otra consulta
 
 test('la referencia se integra en la cabecera y busca únicamente a demanda', () => {
   const jobsView = section.slice(section.indexOf('<TabsContent value="trabajos"'), section.indexOf('</TabsContent>', section.indexOf('<TabsContent value="trabajos"')));
+  assert.match(jobsView, /<MarketplaceJobsToolbar/);
   assert.ok(jobsView.indexOf('jobRows.length') < jobsView.indexOf('<MarketplaceDispatchReferenceSearch'));
-  assert.ok(jobsView.indexOf('<MarketplaceDispatchReferenceSearch') < jobsView.indexOf('Publicados'));
+  assert.match(jobsView, /enabled=\{canManageMarketplace && canCustomers\} compact/);
+  assert.match(jobsView, /onDeleteTests=\{canManageMarketplace/);
+  assert.match(jobsView, /window.confirm/);
+  const toolbar = readFileSync('src/features/admin/MarketplaceJobsToolbar.tsx','utf8');
+  assert.match(toolbar, /data-testid="jobs-compact-toolbar"/);
+  const panel = toolbar.slice(toolbar.indexOf('<PopoverContent'));
+  for(const text of ['Publicados','Activos','Incidencias','Borrar pruebas','labelText="Estado"','labelText="Servicio"']) assert.ok(panel.includes(text),text);
+  assert.doesNotMatch(toolbar.slice(0,toolbar.indexOf('<PopoverContent')), /Borrar pruebas|labelText="Estado"|labelText="Servicio"/);
   const search = readFileSync('src/features/admin/MarketplaceDispatchReference.tsx','utf8');
   assert.match(search, /<PopoverTrigger asChild>/);
   assert.match(search, /<PopoverContent/);

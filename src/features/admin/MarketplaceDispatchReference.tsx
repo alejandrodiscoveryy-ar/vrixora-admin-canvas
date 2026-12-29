@@ -55,8 +55,8 @@ const kindLabels: Record<DispatchEntityKind, string> = {
   quote: "Cotización", open_offer: "Oferta programada", assignment: "Reserva", request: "Solicitud", job: "Carrera",
 };
 
-export function MarketplaceDispatchReferenceSearch({ projectId, enabled = true, onOpenJob, onPending }: {
-  projectId: string; enabled?: boolean; onOpenJob: (jobId: string) => void;
+export function MarketplaceDispatchReferenceSearch({ projectId, enabled = true, compact = false, onOpenJob, onPending }: {
+  projectId: string; enabled?: boolean; compact?: boolean; onOpenJob: (jobId: string) => void;
   onPending?: (match: DispatchReferenceMatch) => void;
 }) {
   const ready = useDispatchReferenceReady(projectId, enabled);
@@ -79,8 +79,8 @@ export function MarketplaceDispatchReferenceSearch({ projectId, enabled = true, 
   };
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <Button type="button" variant="outline" size="sm" aria-label="Buscar referencia de servicio" title="Buscar referencia de servicio" className="min-h-11 shrink-0 gap-1.5 px-2.5 sm:min-h-9">
-        <Search className="size-4" aria-hidden="true" /> <span>Referencia</span>
+      <Button type="button" variant="outline" size="sm" aria-label="Buscar referencia de servicio" title="Buscar referencia de servicio" className={compact ? "min-h-11 min-w-11 shrink-0 gap-1.5 px-2 sm:min-h-9 sm:min-w-9" : "min-h-11 shrink-0 gap-1.5 px-2.5 sm:min-h-9"}>
+        <Search className="size-4" aria-hidden="true" /> <span className={compact ? "hidden sm:inline" : undefined}>Referencia</span>
       </Button>
     </PopoverTrigger>
     <PopoverContent align="end" collisionPadding={12} className="w-72 max-w-[calc(100vw-1.5rem)] space-y-2 p-3">
