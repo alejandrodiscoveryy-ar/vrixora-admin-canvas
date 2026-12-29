@@ -70,8 +70,27 @@ assert.equal(g.group_observations.billetera.member,true);
 assert(g.groups_checked_at);
 assert.deepEqual(g.labels,['Cliente','Conductores','Pagado','Verificado']);
 await observe(g,'general',false);
+assert.equal((await groupRow()).group_sync_state,'pendiente'); // historical behavior prior to migration
+const historical=(await query("select * from app_private.tuktuk_group_observation_v1 where project_id=$1 and group_code='general'",[pid]))[0];
+await db.exec(readFileSync(new URL('../supabase/migrations/20261229111400_tuktuk_directory_without_general.sql',import.meta.url),'utf8'));
+g=await groupRow();
+assert.equal(g.group_sync_state,'sincronizado');
+assert.equal(g.group_observations.general,undefined);
+assert.deepEqual((await query("select * from app_private.tuktuk_group_observation_v1 where project_id=$1 and group_code='general'",[pid]))[0],historical);
+assert(g.groups_checked_at);
+// All other four observations are required; General cannot substitute for an unknown group.
+await db.exec("delete from app_private.tuktuk_group_observation_v1 where phone='5350000001' and group_code='avisos'");
+assert.equal((await groupRow()).group_sync_state,'sin_cotejar');
+await observe(await groupRow(),'avisos',false);
 assert.equal((await groupRow()).group_sync_state,'pendiente');
-await observe(await groupRow(),'general',true);
+await observe(await groupRow(),'avisos',true);
+assert.equal((await groupRow()).group_sync_state,'sincronizado');
+// No General observation at all is equally valid for a new conductor.
+await db.exec(`update driver_profiles set photo_asset_id='${a}' where user_id='${v}'; insert into media_assets values('${a}','${pid}','${v}','available','driver_photo','marketplace-media')`);
+for(const [grp,member] of [['billetera',false],['verificados',false],['conductor',true],['avisos',true]]) await observe(await groupRow('5350000002'),grp,member);
+assert.equal((await groupRow('5350000002')).group_sync_state,'sincronizado');
+assert.equal((await groupRow('5350000002')).group_observations.general,undefined);
+await db.exec(`update driver_profiles set photo_asset_id=null where user_id='${v}'`);
 await db.exec(`insert into marketplace_topup_reversals values('${pid}','${a}')`);
 g=await groupRow();
 assert.equal(g.expected_group,'verificados');
@@ -79,7 +98,7 @@ assert.equal(g.group_sync_state,'pendiente');
 assert(g.labels.includes('Verificado')); assert(!g.labels.includes('Pagado'));
 await db.exec(`delete from marketplace_topup_reversals where project_id='${pid}'; update driver_profiles set photo_asset_id=null where user_id='${u}'`);
 assert.equal((await groupRow()).expected_group,'billetera');
-assert.equal((await groupRow('5350000002')).group_observations.billetera,undefined);
+assert.equal((await groupRow('5350000002')).group_observations.billetera.member,false);
 // Group-only history is never carried to a different identity sharing an old number.
 await db.exec(`update profiles set phone='50000010' where id='${u}'; update profiles set phone='50000001' where id='${v}'`);
 const reused=(await query('select * from app_private.tuktuk_group_directory_v1($1)',[pid])).find(r=>r.phone==='5350000001'&&r.driver);
