@@ -31,7 +31,7 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 -- First-company pilot roster requires the actual paid + verified intersection, not promo credit.
 create or replace function app_private.tuktuk_company_admin_verified_roster(p_project uuid,p_approval uuid,p_prefix text default '',p_limit integer default 20)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare a app_private.tuktuk_company_dispatch_approvals%rowtype; va app_private.tuktuk_company_verified_acceptances%rowtype;
  r app_private.tuktuk_company_route_proof_routes%rowtype; p public.tuktuk_company_route_plans%rowtype;
  e app_private.tuktuk_company_route_proofs%rowtype; b app_private.tuktuk_company_geocode_batches%rowtype;
@@ -100,7 +100,7 @@ begin
  select jsonb_build_object('approval_id',a.id,'route_id',a.route_id,'snapshot_only',true,'checked_at',statement_timestamp(),'truncated',(select count(*)>100 from pool) or (select count(*)>p_limit from eligible),
  'candidates',(select coalesce(jsonb_agg(jsonb_build_object('driver_id',z.user_id,'display_name',z.display_name,'vehicle_id',z.vehicle_id,'category_code',z.category_code) order by z.display_name,z.user_id,z.vehicle_id),'[]'::jsonb) from (select * from eligible order by display_name,user_id,vehicle_id limit p_limit) z)) into result;
  return result;
-end $;
+end $$;
 -- Must be called while the selected driver's existing native scheduling lock and row locks are held.
 -- The same accepted commercial snapshot and live verified/paid/compatible native driver must still match.
 create function app_private.tuktuk_company_offer_context_v2(p_project uuid,p_approval uuid)
