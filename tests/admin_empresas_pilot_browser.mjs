@@ -25,8 +25,9 @@ try {
     assert.equal(await f.locator("#heading").isVisible(),false);
     assert.equal(await f.locator("#subheading").isVisible(),false);
     assert.equal(await f.locator(".route").count(),0);
-    await f.locator("#expectedCount").fill("3");
-    await f.getByRole("button",{name:"Definir",exact:true}).click();
+    assert.equal(await f.locator("#expectedCount").count(),0);
+    assert.equal(await f.locator("#add").count(),0);
+    await f.getByRole("button",{name:"+ Agregar paquete",exact:true}).click();
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),false);
     await f.locator('[name="place"]').fill("Destino de prueba uno");
     await f.locator('[name="address"]').fill("Calle de prueba uno");
@@ -37,15 +38,17 @@ try {
     assert.equal(await f.locator('[name="zone"]').count(),0);
     await f.locator('[name="from"]').fill("09:00");
     await f.locator('[name="until"]').fill("12:00");
-    await f.getByRole("button",{name:"Añadir pedido"}).click();
+    await f.getByRole("button",{name:"Guardar y agregar otro",exact:true}).click();
     for (const [label,x,y] of [["Dos",22,45],["Tres",85,40]]) {
       await f.locator('[name="place"]').fill("Destino "+label);
       await f.locator('[name="address"]').fill("Calle "+label);
+      await f.getByText('Coordenadas de prueba (opcional)',{exact:true}).click();
       await f.locator('#pointX').fill(String(x));
       await f.locator('#pointY').fill(String(y));
-      await f.getByRole("button",{name:"Añadir pedido"}).click();
+      await f.getByRole("button",{name:label==="Tres"?"Guardar paquete":"Guardar y agregar otro",exact:true}).click();
     }
     assert.deepEqual(await f.locator(".kpi b").allTextContents(),["3","0","0","0"]);
+    assert.equal(await f.locator("#add").count(),0);
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),true);
     assert.ok(await f.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"sin desbordamiento");
     await f.getByRole("button",{name:"Continuar a rutas"}).click();

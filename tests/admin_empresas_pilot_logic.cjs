@@ -9,9 +9,9 @@ run('role="admin";render()');assert(items['#app'].innerHTML.includes('Todavía n
 run('role="driver";render()');assert(items['#app'].innerHTML.includes('Sin recorridos'));
 run('role="company";render()');assert(items['#app'].innerHTML.includes('No hay pedidos'));
 run('plan(3)');eq(run('routes.length'),0);
-run('expectedCount=4;orders=[{id:"PK-001",place:"Uno",address:"Prueba",municipality:"Demo",x:20,y:40,kg:3,dimensions:[30,25,20],from:"10:00",until:"12:00",state:"Pendiente",proof:null},{id:"PK-002",place:"Dos",address:"Prueba",municipality:"Demo",x:22,y:45,kg:2,dimensions:[30,25,20],from:"09:00",until:"11:00",state:"Pendiente",proof:null},{id:"PK-003",place:"Tres",address:"Prueba",municipality:"Demo",x:80,y:40,kg:2,dimensions:[30,25,20],from:"",until:"",state:"Pendiente",proof:null}]');
+run('orders=[{id:"PK-001",place:"Uno",address:"Prueba",municipality:"Demo",x:20,y:40,kg:3,dimensions:[30,25,20],from:"10:00",until:"12:00",state:"Pendiente",proof:null},{id:"PK-002",place:"Dos",address:"Prueba",municipality:"Demo",x:22,y:45,kg:2,dimensions:[30,25,20],from:"09:00",until:"11:00",state:"Pendiente",proof:null},{id:"PK-003",place:"Tres",address:"Prueba",municipality:"Demo",x:80,y:40,kg:2,dimensions:[30,25,20],from:"",until:"",state:"Pendiente",proof:null}]');
 run('submitPlan()');eq(run('submitted'),false);
-run('expectedCount=3;plan(1)');eq(run('stats()'),[3,1,0,0]);eq(run('routes[0].ids[0]'),'PK-002');
+run('plan(1)');eq(run('stats()'),[3,1,0,0]);eq(run('routes[0].ids[0]'),'PK-002');
 run('plan(2)');eq(run('routes.map(r=>r.ids.length)'),[2,1]);eq(run('new Set(routes.flatMap(r=>r.ids)).size'),3);
 run('maxPackages=1;submitPlan()');eq(run('submitted'),false);run('maxPackages=20');
 run('departureTime="13:00";submitPlan()');eq(run('submitted'),false);run('departureTime="08:00"');
