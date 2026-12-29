@@ -25,7 +25,7 @@ do $$begin
  begin perform app_private.tuktuk_company_issue_private_offer_v2('00000000-0000-0000-0000-000000000100',current_setting('v2.appr1')::uuid,gen_random_uuid());raise exception 'reversed recharge eligible';exception when insufficient_privilege then null;end;
 end $$;
 delete from public.marketplace_topup_reversals;
-do $begin
+do $$begin
  if not exists(select 1 from jsonb_array_elements(app_private.tuktuk_company_admin_verified_roster('00000000-0000-0000-0000-000000000100',current_setting('v2.appr1')::uuid,'',20)->'candidates') x where x->>'driver_id'='00000000-0000-0000-0000-000000000802' and x->>'vehicle_id'='fixture-tricycle') then raise exception 'paid verified roster missing';end if;
 end $$;
 select app_private.tuktuk_company_issue_private_offer_v2('00000000-0000-0000-0000-000000000100',current_setting('v2.appr1')::uuid,'00000000-0000-0000-0000-000000000991') offer1 \gset
