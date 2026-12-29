@@ -21,12 +21,14 @@ const IntegracionesSection = lazy(() => import("@/features/admin/IntegracionesSe
 const PlanesPreciosSection = lazy(() => import("@/features/admin/PlanesPreciosSection"));
 const AuditoriaSection = lazy(() => import("@/features/admin/AuditoriaSection"));
 const ComercialSection = lazy(() => import("@/features/admin/ComercialSection"));
+const EmpresasPilotSection = lazy(() => import("@/features/admin/EmpresasPilotSection"));
 const MarketplaceSection = lazy(() => import("@/features/admin/MarketplaceSection"));
 const AdministrationWorkspace = lazy(() => import("@/features/admin/AdministrationWorkspace"));
 
 import { Card, CardContent } from "@/components/ui/card";
 
 const SECTION_PERMISSION: Record<string, ProjectPermission> = {
+  empresas: "settings.manage",
   etiquetas: "settings.manage",
   salud: "settings.manage",
   "manual-procedimientos": "settings.manage",
@@ -112,6 +114,8 @@ function SectionPage() {
 
   const content = (() => {
     switch (section) {
+    case "empresas":
+      return project.slug === "tuktuk-control" ? <EmpresasPilotSection /> : <div>Sección no disponible.</div>;
     case "etiquetas":
       return project.slug === "tuktuk-control" ? <TuktukLabelDirectory projectId={id} /> : <div>Sección no disponible.</div>;
     case "manual-procedimientos":
