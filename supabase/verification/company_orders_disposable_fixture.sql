@@ -72,6 +72,10 @@ begin
  if q->>'quote_id'<>current_setting('orders.old_quote') or q->>'delivery_count'<>'5' or q->>'route_count'<>'2'
   or q->>'exchange_source'<>'elTOQUE' or q->>'cup_cents'<>'1812500' or q->>'helper_cup_cents_per_route'<>'300000' or q->>'helper_gross_cup_cents'<>'600000'
   or q ? 'commission_bps' or q ? 'commission_cup_cents' or q ? 'helper_net_cup_cents' then raise exception 'quote snapshot or company privacy incorrect: %',q;end if;
+ if jsonb_array_length(q->'routes')<>2 or q->'routes'->0->>'gross_cup_cents'<>'1027500'
+   or q->'routes'->1->>'gross_cup_cents'<>'785000'
+   or exists(select 1 from jsonb_array_elements(q->'routes') x where x ? 'commission_cup_cents' or x ? 'driver_net_cup_cents') then
+   raise exception 'company route quote visibility/scope incorrect: %',q;end if;
 end $$;
 
 reset role;
@@ -127,6 +131,9 @@ begin
  select x into q from jsonb_array_elements(h) x where x->>'quote_id'=current_setting('orders.print_quote');
  if q->>'cup_cents'<>'1812500' or q->>'commission_cup_cents'<>'271875' or q->>'driver_net_cup_cents'<>'1540625'
    or q->>'net_cup_cents'<>'1540625' or q->>'accepted_at' is null then raise exception 'internal accepted snapshot mismatch: %',q;end if;
+ if q->'routes'->0->>'commission_cup_cents'<>'154125' or q->'routes'->0->>'driver_net_cup_cents'<>'873375'
+  or q->'routes'->1->>'commission_cup_cents'<>'117750' or q->'routes'->1->>'driver_net_cup_cents'<>'667250' then
+   raise exception 'internal route allocation mismatch: %',q;end if;
  begin perform public.tuktuk_company_accept_quote(current_setting('orders.print')::uuid,current_setting('orders.print_order')::uuid,current_setting('orders.print_quote')::uuid,gen_random_uuid());raise exception 'commercial manager accepted as client';exception when insufficient_privilege then null;end;
 end $$;
 select public.tuktuk_company_save_contract('00000000-0000-0000-0000-000000000100',:'print_company','Print Market',275,1600,400000);
@@ -155,14 +162,30 @@ begin
  if exists(select 1 from jsonb_array_elements(h) x where x ? 'commission_cup_cents' or x ? 'helper_net_cup_cents') then raise exception 'company history leaked commission';end if;
 end $$;
 
+-- Fractional-cent route commission is allocated cumulatively, not independently rounded.
+select public.tuktuk_company_create_order(:'print_company','00000000-0000-0000-0000-000000000302',
+ (select jsonb_agg(x) from (select value as x from jsonb_array_elements(current_setting('orders.deliveries')::jsonb) limit 3) subset),
+ '[{"vehicle_type":"moto","parcel_keys":["P1"]},{"vehicle_type":"moto","parcel_keys":["P2"]},{"vehicle_type":"moto","parcel_keys":["P3"]}]'::jsonb) as round_order \gset
+select public.tuktuk_company_quote_order(:'print_company',:'round_order','00000000-0000-0000-0000-000000000313')->>'quote_id' as round_quote \gset
+select set_config('orders.round_quote',:'round_quote',false);
 reset role;
+do $$declare fees bigint[];
+begin
+ select array_agg(commission_cup_cents order by ordinal) into fees from app_private.tuktuk_company_quote_route_lines
+ where quote_id=current_setting('orders.round_quote')::uuid;
+ if fees is distinct from array[115552,115553,115552]::bigint[] then raise exception 'rounding residue allocation wrong: %',fees;end if;
+ if (select commission_cup_cents from app_private.tuktuk_company_order_quotes where id=current_setting('orders.round_quote')::uuid)<>346657 then raise exception 'aggregate commission rounding wrong';end if;
+end $$;
+
 -- Privileged accidental update still fails via immutable history trigger.
 do $$begin
  begin update app_private.tuktuk_company_order_quotes set cup_cents=cup_cents;raise exception 'quote changed';exception when object_not_in_prerequisite_state then null;end;
  begin delete from app_private.tuktuk_company_quote_acceptances;raise exception 'acceptance deleted';exception when object_not_in_prerequisite_state then null;end;
+ begin update app_private.tuktuk_company_quote_route_lines set driver_net_cup_cents=0;raise exception 'route quote modified';exception when object_not_in_prerequisite_state then null;end;
  begin update public.tuktuk_company_route_stops set ordinal=ordinal;raise exception 'accepted plan mutable';exception when object_not_in_prerequisite_state then null;end;
  if (select count(*) from app_private.tuktuk_company_quote_acceptances)<>1 then raise exception 'acceptance count invalid';end if;
  if has_table_privilege('anon','public.tuktuk_company_orders','SELECT') or has_table_privilege('service_role','app_private.tuktuk_company_order_quotes','UPDATE')
+  or has_table_privilege('authenticated','app_private.tuktuk_company_quote_route_lines','SELECT')
   or has_function_privilege('anon','public.tuktuk_company_create_order(uuid,uuid,jsonb,jsonb)','EXECUTE')
   or has_function_privilege('anon','public.tuktuk_company_accept_quote(uuid,uuid,uuid,uuid)','EXECUTE') then raise exception 'unsafe grants';end if;
 end $$;
