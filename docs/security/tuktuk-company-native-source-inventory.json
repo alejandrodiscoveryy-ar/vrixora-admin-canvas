@@ -1,0 +1,725 @@
+{
+  "main_commit": "e935b280f64c764ae4fc4c162a2da4b61f518a5f",
+  "scope": "Git blob identities of reviewed main sources, not production function definitions. functions_declared is lexical inventory, including embedded SQL in patches.",
+  "files": [
+    {
+      "path": "supabase/migrations/20260914150000_tuktuk_marketplace_jobs_state_machine.sql",
+      "blob_sha": "7550ddf5d5ce5868f24e1d0923686ec61d26c5a1",
+      "anchors": [
+        "public.jobs",
+        "public.job_events",
+        "marketplace_job_transition_allowed"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_job_transition_allowed",
+        "app_private.protect_job_pricing_snapshot",
+        "app_private.lock_service_request_on_job_publication",
+        "app_private.protect_published_service_request",
+        "app_private.prevent_job_event_mutation"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20260914160000_tuktuk_marketplace_atomic_acceptance.sql",
+      "blob_sha": "db645166ca291342028c78bee4bbb3e333f93388",
+      "anchors": [
+        "public.job_assignments",
+        "public.commission_reservations",
+        "protect_job_assignment_provenance",
+        "accept_job",
+        "cancel_my_marketplace_job"
+      ],
+      "functions_declared": [
+        "app_private.protect_job_assignment_provenance",
+        "app_private.protect_commission_reservation_provenance",
+        "app_private.marketplace_wallet_reserved_balance",
+        "app_private.marketplace_wallet_available_balance",
+        "public.accept_job",
+        "public.advance_my_marketplace_job",
+        "public.cancel_my_marketplace_job"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20260914180000_tuktuk_marketplace_privacy_rls_rpc.sql",
+      "blob_sha": "55528b5cf300e1563de326eee7c91b9ff5ab6e7c",
+      "anchors": [
+        "list_my_marketplace_available_jobs",
+        "cancel_marketplace_customer_job",
+        "enable row level security"
+      ],
+      "functions_declared": [
+        "app_private.resolve_marketplace_customer_session",
+        "public.start_marketplace_customer_session",
+        "public.get_my_marketplace_work_access",
+        "public.list_my_marketplace_available_jobs",
+        "public.get_my_marketplace_customer_contact",
+        "public.get_marketplace_customer_job",
+        "public.cancel_marketplace_customer_job"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20260914190000_tuktuk_marketplace_admin_operations.sql",
+      "blob_sha": "48ea6b666419ae5324260fca05a322f4ac94de69",
+      "anchors": [
+        "admin_resolve_marketplace_incident"
+      ],
+      "functions_declared": [
+        "app_private.prevent_marketplace_incident_resolution_mutation",
+        "public.admin_get_marketplace_overview",
+        "public.admin_list_marketplace_drivers",
+        "public.admin_list_marketplace_jobs",
+        "public.admin_get_marketplace_job_detail",
+        "public.admin_list_marketplace_customers",
+        "public.admin_list_marketplace_topups",
+        "public.admin_list_marketplace_wallets",
+        "public.admin_get_marketplace_financial_settings",
+        "public.admin_list_marketplace_incidents",
+        "public.admin_resolve_marketplace_incident",
+        "public.admin_set_marketplace_driver_suspension"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20260916020000_tuktuk_marketplace_customer_gateway_correction.sql",
+      "blob_sha": "30e0be58ff70c9330c85262afb815a502183b1cb",
+      "anchors": [
+        "cancel_marketplace_customer_job"
+      ],
+      "functions_declared": [
+        "public.marketplace_customer_gateway_rate_limit"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20260916100000_tuktuk_marketplace_notifications.sql",
+      "blob_sha": "96a54965c0c4a6bc083a6dea3f712fcbccf6a3fb",
+      "anchors": [
+        "marketplace_driver_can_receive_job"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_driver_can_receive_job",
+        "app_private.enqueue_marketplace_job_offers",
+        "public.claim_push_notification_batch"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261007153827_marketplace_progressive_dispatch_engine.sql",
+      "blob_sha": "d58f3969ee7acb08be2e6d2b91b6d60280ba04ce",
+      "anchors": [
+        "marketplace_dispatch_candidate_state",
+        "enqueue_marketplace_job_offer_wave",
+        "dispatch_marketplace_offer_waves"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_haversine_km",
+        "app_private.marketplace_dispatch_candidate_state",
+        "app_private.marketplace_dispatch_policy_allows",
+        "app_private.enqueue_marketplace_job_offer_wave",
+        "app_private.enqueue_marketplace_job_offers",
+        "app_private.dispatch_marketplace_offer_waves",
+        "app_private.enforce_marketplace_dispatch_acceptance",
+        "public.list_my_marketplace_available_jobs"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261008214000_marketplace_accept_and_depart_atomic.sql",
+      "blob_sha": "1b74c83bbbca0ca684ab9a9622c23dc687a4f992",
+      "anchors": [
+        "accept_job",
+        "advance_my_marketplace_job"
+      ],
+      "functions_declared": [
+        "public.accept_and_start_my_marketplace_job"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261008220000_marketplace_unified_finish.sql",
+      "blob_sha": "7a320bd8dd4dc4f2c04c4ebebe03c84c225e1c4f",
+      "anchors": [
+        "finish_marketplace_job_core",
+        "finish_my_marketplace_job",
+        "finish_marketplace_customer_job",
+        "admin_finish_marketplace_job",
+        "create_my_marketplace_customer_rating",
+        "create_marketplace_customer_rating",
+        "list_my_marketplace_income_verification"
+      ],
+      "functions_declared": [
+        "app_private.finish_marketplace_job_core",
+        "public.finish_my_marketplace_job",
+        "public.finish_marketplace_customer_job",
+        "public.admin_finish_marketplace_job",
+        "public.list_my_marketplace_income_changes",
+        "public.advance_my_marketplace_job",
+        "public.get_my_marketplace_customer_rating",
+        "public.create_my_marketplace_customer_rating",
+        "public.create_marketplace_customer_rating",
+        "public.list_marketplace_customer_history",
+        "public.list_my_marketplace_income_verification"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261012235500_marketplace_commission_global_switch.sql",
+      "blob_sha": "6cdb4498395a6d53ffc7064c5b07382e6d87183f",
+      "anchors": [
+        "job_assignments_billing_mode_check",
+        "platform_free",
+        "wallet_commission"
+      ],
+      "functions_declared": [
+        "public.admin_get_marketplace_commission_policy",
+        "public.admin_set_marketplace_commission_enabled",
+        "public.admin_list_marketplace_commission_policy_events"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261022175058_marketplace_customer_cancel_before_departure_20261022.sql",
+      "blob_sha": "2ffc4b8cdb7a3af8166631d59cea6ffa0c031e88",
+      "anchors": [
+        "cancel_marketplace_customer_job"
+      ],
+      "functions_declared": []
+    },
+    {
+      "path": "supabase/migrations/20261025181043_marketplace_job_reminders_60s_3.sql",
+      "blob_sha": "f94bea9f7264988c52d1e84d450975ea8b1e6ef5",
+      "anchors": [
+        "enqueue_marketplace_job_reminders",
+        "marketplace_driver_can_receive_job"
+      ],
+      "functions_declared": [
+        "public.admin_get_marketplace_job_reminder_settings",
+        "public.admin_set_marketplace_job_reminder_settings",
+        "app_private.enqueue_marketplace_job_reminders",
+        "public.marketplace_reminder_recipient_eligible"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261102113231_marketplace_customer_cancel_pretrip_reason_guard.sql",
+      "blob_sha": "46306fcf267eba6c0dc7b9c721b78cf562397cca",
+      "anchors": [
+        "cancel_marketplace_customer_job"
+      ],
+      "functions_declared": []
+    },
+    {
+      "path": "supabase/migrations/20261112194534_customer_assigned_tracking_private_rpc.sql",
+      "blob_sha": "0b63b1484f6f775e8cbbe0e46169e7073d613977",
+      "anchors": [
+        "get_marketplace_customer_tracking_snapshot"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_customer_tracking_snapshot",
+        "public.get_marketplace_customer_tracking_snapshot"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261114134246_marketplace_admin_republish_unassigned.sql",
+      "blob_sha": "585ba7d85e6453bd06379b1cd7723279180fb321",
+      "anchors": [
+        "republish"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_job_offer_key",
+        "public.admin_republish_marketplace_job"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261114195607_marketplace_impulsa_commercial_commissions.sql",
+      "blob_sha": "9821b943e06c15080141cd61a40b7f0a526a3317",
+      "anchors": [
+        "job_commission",
+        "marketplace_impulsa"
+      ],
+      "functions_declared": [
+        "public.admin_get_marketplace_impulsa_policy_v1",
+        "public.admin_save_marketplace_impulsa_policy_v1",
+        "app_private.impulsa_guard_general_rate",
+        "app_private.impulsa_snapshot_on_publish",
+        "app_private.impulsa_effective_rate",
+        "app_private.impulsa_enqueue_reward",
+        "app_private.impulsa_validate_wallet_entry",
+        "app_private.impulsa_on_commission_reversal",
+        "app_private.impulsa_process_one",
+        "app_private.impulsa_summary",
+        "public.admin_get_marketplace_impulsa_summary_v1",
+        "public.get_my_marketplace_impulsa_summary_v1",
+        "public.accept_job",
+        "app_private.finish_marketplace_job_core",
+        "app_private.marketplace_promo_preferred_eligible",
+        "app_private.marketplace_classify_wallet_transaction",
+        "public.list_my_marketplace_available_jobs"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261114215438_marketplace_wallet_credit_engine_staged.sql",
+      "blob_sha": "88d200b40ac352361553feb64d96f8700b955fb9",
+      "anchors": [
+        "marketplace_incident_resolutions_billing_mode_check",
+        "wallet_debt",
+        "marketplace_classify_wallet_transaction",
+        "finish_marketplace_job_core",
+        "admin_resolve_marketplace_incident",
+        "marketplace_driver_can_receive_job"
+      ],
+      "functions_declared": [
+        "app_private.wallet_transition_active",
+        "app_private.wallet_debt",
+        "app_private.wallet_debt_for_job",
+        "app_private.wallet_open_debt_job",
+        "app_private.wallet_impulsa_balance",
+        "app_private.wallet_withdrawal_hold",
+        "app_private.wallet_impulsa_available",
+        "app_private.wallet_credit_unused",
+        "app_private.wallet_can_finance",
+        "app_private.marketplace_wallet_reserved_balance",
+        "app_private.marketplace_wallet_source_balances",
+        "app_private.marketplace_attribute_commission_reservation",
+        "app_private.wallet_cash_collected",
+        "app_private.marketplace_classify_wallet_transaction",
+        "app_private.wallet_transition_summary",
+        "public.get_my_marketplace_wallet_transition_v1",
+        "public.request_my_marketplace_impulsa_withdrawal_v1",
+        "public.admin_resolve_marketplace_impulsa_withdrawal_v1",
+        "public.cancel_my_marketplace_impulsa_withdrawal_v1",
+        "public.admin_list_marketplace_impulsa_withdrawals_v1",
+        "public.admin_get_marketplace_wallet_transition_summary_v1",
+        "app_private.wallet_transition_snapshot",
+        "app_private.wallet_job_charge_enabled",
+        "public.accept_job",
+        "app_private.finish_marketplace_job_core",
+        "public.admin_resolve_marketplace_incident",
+        "public.list_my_marketplace_available_jobs",
+        "app_private.marketplace_driver_can_receive_job",
+        "app_private.marketplace_promo_preferred_eligible",
+        "public.get_my_marketplace_wallet",
+        "public.get_my_marketplace_work_access",
+        "app_private.has_active_marketplace_work_trial",
+        "app_private.protect_commission_reservation_provenance",
+        "app_private.impulsa_enqueue_reward",
+        "app_private.impulsa_validate_wallet_entry",
+        "app_private.impulsa_process_one",
+        "public.admin_save_marketplace_wallet_transition_v1",
+        "app_private.marketplace_wallet_transition_guard",
+        "public.admin_get_marketplace_overview",
+        "public.admin_list_marketplace_drivers",
+        "public.admin_get_marketplace_radar_readiness",
+        "public.admin_activate_marketplace_wallet_transition_v1",
+        "public.admin_get_commercial_referral_network_v1"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261115132609_marketplace_driver_service_details.sql",
+      "blob_sha": "60bbdcad27b3eb0caec07f8f1553fd4b3a1a2b5c",
+      "anchors": [
+        "list_my_marketplace_jobs_with_details"
+      ],
+      "functions_declared": [
+        "public.list_my_marketplace_available_jobs_with_details",
+        "public.list_my_marketplace_jobs_with_details"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261115153944_marketplace_cancellation_policy_v1.sql",
+      "blob_sha": "5e56c6fb946781286fea141a19db866c95a9173d",
+      "anchors": [
+        "marketplace_no_show_guard",
+        "marketplace_recover_cancelled_job",
+        "recover_marketplace_customer_job",
+        "admin_recover_marketplace_customer_job",
+        "marketplace_retry_excludes_driver"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_no_show_guard",
+        "public.get_my_marketplace_cancellation_policy",
+        "public.admin_get_marketplace_cancellation_settings",
+        "public.admin_set_marketplace_cancellation_settings",
+        "app_private.marketplace_recover_cancelled_job",
+        "public.recover_marketplace_customer_job",
+        "public.admin_recover_marketplace_customer_job",
+        "app_private.marketplace_retry_excludes_driver",
+        "app_private.marketplace_cancellation_notice",
+        "public.admin_get_marketplace_driver_cancellation_summary"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261124194500_impulsa_suspension_revokes_identity_and_resets_application.sql",
+      "blob_sha": "e418b453218ba473bb6f8ae9bacb2a4b079f27bf",
+      "anchors": [
+        "marketplace_impulsa_applications"
+      ],
+      "functions_declared": [
+        "public.admin_deactivate_marketplace_promo_card_v1"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261129184000_marketplace_skip_empty_radar_phases.sql",
+      "blob_sha": "c914dabdeca626b31b0f7eea6cb726de2231f0af",
+      "anchors": [
+        "marketplace_driver_can_view_job",
+        "enqueue_marketplace_job_offer_wave"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_dispatch_candidate_state",
+        "app_private.enqueue_marketplace_job_offer_wave"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261204001000_marketplace_expire_unassigned_jobs_v1.sql",
+      "blob_sha": "bcfe714b01013036c9104e5ddc857dfcf8d342e9",
+      "anchors": [
+        "expire_unassigned_marketplace_jobs_v1"
+      ],
+      "functions_declared": [
+        "app_private.expire_unassigned_marketplace_jobs_v1"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261222194439_marketplace_driver_route_waypoints.sql",
+      "blob_sha": "fe230dde094098cc2578bc74218ed4f966977839",
+      "anchors": [
+        "list_my_marketplace_jobs_with_details"
+      ],
+      "functions_declared": [
+        "public.list_my_marketplace_jobs_with_details",
+        "public.marketplace_route_waypoints_ready"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261226150000_marketplace_open_scheduled_offers.sql",
+      "blob_sha": "fda0b74639d28d8ca15c1bc1489071dbb6548235",
+      "anchors": [
+        "driver_claim_marketplace_open_scheduled_offer",
+        "admin_cancel_marketplace_open_scheduled_offer",
+        "marketplace_open_scheduled_push_current"
+      ],
+      "functions_declared": [
+        "app_private.open_scheduled_live",
+        "app_private.require_open_scheduled_admin_actor",
+        "app_private.require_open_scheduled_admin",
+        "app_private.open_scheduled_actor_eligible",
+        "app_private.open_scheduled_valid_point",
+        "app_private.open_scheduled_valid_area",
+        "app_private.open_scheduled_route_details",
+        "public.admin_marketplace_open_scheduled_ready",
+        "public.service_record_marketplace_open_scheduled_route",
+        "app_private.open_scheduled_offer_admin_json",
+        "public.admin_prepare_marketplace_open_scheduled_offer",
+        "app_private.open_scheduled_customer_conflict",
+        "app_private.guard_private_against_open_booking",
+        "public.admin_publish_marketplace_open_scheduled_offer",
+        "public.admin_list_marketplace_open_scheduled_offers",
+        "public.driver_marketplace_open_scheduled_ready",
+        "public.driver_list_marketplace_open_scheduled_offers",
+        "public.driver_list_my_open_scheduled_reservations",
+        "app_private.open_scheduled_skip_announcements",
+        "public.driver_claim_marketplace_open_scheduled_offer",
+        "public.admin_cancel_marketplace_open_scheduled_offer",
+        "public.marketplace_open_scheduled_push_current"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261226151200_marketplace_private_scheduled_manual_finish.sql",
+      "blob_sha": "753ea4246ebce40f9c6a97863b1833e601fa6da8",
+      "anchors": [
+        "driver_finish_private_scheduled_job_with_rating",
+        "finish_marketplace_job_core"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_private_scheduled_finish_at",
+        "public.driver_marketplace_scheduled_manual_finish_policy",
+        "public.driver_finish_private_scheduled_job_with_rating"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261226152200_marketplace_private_scheduled_departure_stale_tests.sql",
+      "blob_sha": "5f20c8ee0a9ad2a02069db5f56b03eafc81a5720",
+      "anchors": [],
+      "functions_declared": []
+    },
+    {
+      "path": "supabase/migrations/20261226233100_marketplace_comfort_runtime_dark.sql",
+      "blob_sha": "799f928ccc2b773112cb3b7c6f24237ed07080de",
+      "anchors": [
+        "accept_job",
+        "marketplace_driver_can_receive_job",
+        "marketplace_driver_can_view_job",
+        "dispatch_marketplace_offer_waves",
+        "list_my_marketplace_available_jobs",
+        "publish_marketplace_customer_job_protected",
+        "md5(pg_get_functiondef"
+      ],
+      "functions_declared": [
+        "app_private.guard_marketplace_comfort_category",
+        "app_private.guard_marketplace_comfort_vehicle_category",
+        "app_private.guard_marketplace_comfort_curve_category",
+        "app_private.marketplace_comfort_tariff_active",
+        "app_private.marketplace_comfort_enabled",
+        "app_private.marketplace_comfort_driver_vehicle_eligible",
+        "app_private.marketplace_comfort_has_capacity",
+        "app_private.marketplace_comfort_job_is_comfort",
+        "app_private.marketplace_comfort_job_eligible",
+        "app_private.guard_marketplace_comfort_service_request",
+        "app_private.guard_marketplace_comfort_job",
+        "app_private.guard_marketplace_comfort_job_assignment",
+        "app_private.marketplace_comfort_initial_adjustments",
+        "public.admin_publish_marketplace_comfort_tariff",
+        "public.admin_get_marketplace_comfort_settings",
+        "public.admin_set_marketplace_comfort_enabled",
+        "public.list_marketplace_published_modalities_v2",
+        "app_private.guard_marketplace_comfort_care",
+        "app_private.list_my_marketplace_available_jobs_comfort_core",
+        "app_private.accept_job_comfort_core",
+        "app_private.calculate_marketplace_customer_quote_smart_v1",
+        "public.create_marketplace_customer_request_v2",
+        "app_private.marketplace_dispatch_candidate_state",
+        "app_private.enqueue_marketplace_job_offer_wave",
+        "app_private.dispatch_marketplace_offer_waves",
+        "app_private.enqueue_marketplace_job_reminders",
+        "public.marketplace_reminder_recipient_eligible",
+        "app_private.marketplace_global_pricing_snapshot",
+        "public.create_marketplace_customer_request_promo_v1",
+        "public.create_marketplace_customer_request_ally_v1",
+        "public.list_my_marketplace_jobs_with_details",
+        "public.list_my_marketplace_available_jobs",
+        "public.accept_job",
+        "app_private.publish_marketplace_customer_job_comfort_core",
+        "public.publish_marketplace_customer_job_v2",
+        "public.publish_marketplace_customer_job_v3",
+        "public.publish_marketplace_customer_job",
+        "public.admin_publish_marketplace_care_job",
+        "public.accept_job_v2",
+        "public.accept_and_start_my_marketplace_job_v2",
+        "public.list_my_marketplace_available_jobs_with_details_v2",
+        "public.admin_apply_marketplace_global_adjustment",
+        "public.admin_publish_marketplace_pricing_adjustment",
+        "public.admin_publish_marketplace_pricing_tariff",
+        "public.admin_revert_marketplace_global_adjustment"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261226234000_marketplace_comfort_runtime_certification.sql",
+      "blob_sha": "99fa6fee06ea5045327c375ddd4af60dd176d171",
+      "anchors": [
+        "list_my_marketplace_jobs_with_details",
+        "enqueue_marketplace_job_offer_wave"
+      ],
+      "functions_declared": [
+        "app_private.marketplace_comfort_runtime_certified"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261226234600_marketplace_comfort_source_cap_guard.sql",
+      "blob_sha": "e9af23a335f96d239a05b18b6e4b8e73730b8c82",
+      "anchors": [
+        "marketplace_comfort"
+      ],
+      "functions_declared": []
+    },
+    {
+      "path": "supabase/migrations/20261227124520_admin_operational_pulse_v1.sql",
+      "blob_sha": "6a3170b5b100e3734083c88cc52d29799e1828a4",
+      "anchors": [
+        "commission",
+        "wallet_transactions"
+      ],
+      "functions_declared": [
+        "public.admin_get_operational_pulse_v1"
+      ]
+    },
+    {
+      "path": "supabase/functions/marketplace-customer-gateway/index.ts",
+      "blob_sha": "02aa0ea637a140eb1b0478e2c6dc62cdad3b96ec",
+      "anchors": [],
+      "functions_declared": []
+    },
+    {
+      "path": "supabase/functions/marketplace-map-gateway/index.ts",
+      "blob_sha": "72507926b268f792ed80c730fe8e994c2fafa18f",
+      "anchors": [],
+      "functions_declared": []
+    },
+    {
+      "path": "supabase/functions/send-push-notifications/index.ts",
+      "blob_sha": "4283aaeead14e1ddfa0b92e9628a91aa755f22a3",
+      "anchors": [],
+      "functions_declared": []
+    },
+    {
+      "path": "supabase/migrations/20261217183619_marketplace_private_scheduled_assignments.sql",
+      "blob_sha": "672b43c3dfef4f0014203f4dffd8d822d81aca31",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.marketplace_scheduled_assignments_enabled",
+        "app_private.marketplace_scheduled_admin_actor",
+        "app_private.marketplace_scheduled_driver_eligible",
+        "app_private.marketplace_scheduled_assignment_status",
+        "app_private.marketplace_scheduled_assignment_view",
+        "public.admin_marketplace_scheduled_assignments_ready",
+        "public.admin_list_marketplace_scheduled_drivers",
+        "public.admin_create_marketplace_scheduled_assignment",
+        "public.admin_list_marketplace_scheduled_assignments",
+        "public.driver_list_marketplace_scheduled_assignments",
+        "public.driver_respond_marketplace_scheduled_assignment",
+        "public.admin_cancel_marketplace_scheduled_assignment",
+        "public.admin_reassign_marketplace_scheduled_assignment"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261001104047_marketplace_driver_job_distance_for_income.sql",
+      "blob_sha": "aaf131109499bcca7c5cf8c5f2e1ab5ebdfe605c",
+      "anchors": [],
+      "functions_declared": [
+        "public.list_my_marketplace_jobs"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261025230302_marketplace_job_notification_recipients_admin.sql",
+      "blob_sha": "7e41ddf8bf14326633f292f3195f4755483b76c9",
+      "anchors": [],
+      "functions_declared": [
+        "public.admin_get_marketplace_job_notification_recipients"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261115002454_marketplace_impulsa_priority_and_staged_rate.sql",
+      "blob_sha": "e94d69f82e33ff0e4d268d83c8007a7c91b8d8f3",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.marketplace_promo_preferred_eligible",
+        "app_private.marketplace_dispatch_candidate_state"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261115002543_marketplace_impulsa_priority_recheck.sql",
+      "blob_sha": "d18a460040895b652d2c6f5addb27216630cea9b",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.marketplace_dispatch_candidate_state"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261114120851_marketplace_driver360_impulsa_verification.sql",
+      "blob_sha": "d3ae02d64bd4727554b2c07f9a7ecc1ece98e9ce",
+      "anchors": [],
+      "functions_declared": [
+        "public.admin_get_marketplace_driver_verifications_v1",
+        "public.admin_deactivate_marketplace_promo_card_v1"
+      ]
+    },
+    {
+      "path": "supabase/migrations/20261124195000_impulsa_require_fresh_application_before_reverification.sql",
+      "blob_sha": "d71f9bd839c75100e4add3ec28a7cb264d4dbbec",
+      "anchors": [],
+      "functions_declared": [
+        "public.admin_set_marketplace_driver_identity_review_v1"
+      ]
+    },
+    {
+      "path": "supabase/verification/marketplace_settlement_fixture.sql",
+      "blob_sha": "4b87c0f2a50ab293b40e37bb3851eaf8c79044cc",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.wallet_apply_debit",
+        "app_private.marketplace_wallet_total_balance",
+        "app_private.marketplace_customer_project_id",
+        "app_private.resolve_marketplace_customer_session",
+        "app_private.marketplace_customer_abuse_check",
+        "app_private.require_project_permission",
+        "app_private.marketplace_job_transition_allowed"
+      ]
+    },
+    {
+      "path": "supabase/verification/wallet_credit_engine_fixture.sql",
+      "blob_sha": "4624660c545b521aacf65bd87562084b54884512",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.require_project_permission",
+        "app_private.marketplace_wallet_total_balance",
+        "app_private.marketplace_wallet_source_balances",
+        "app_private.marketplace_test_job_targets_driver",
+        "app_private.marketplace_job_transition_allowed",
+        "app_private.has_active_marketplace_work_trial",
+        "app_private.marketplace_onboarding_requirements_complete",
+        "app_private.has_confirmed_marketplace_initial_deposit",
+        "app_private.marketplace_wallet_reserved_balance",
+        "app_private.marketplace_wallet_available_balance",
+        "app_private.marketplace_dispatch_policy_allows",
+        "app_private.resolve_marketplace_promo_profile",
+        "app_private.marketplace_promo_base_candidate_state",
+        "app_private.has_project_permission",
+        "app_private.issue_marketplace_topup_receipt",
+        "public.admin_set_marketplace_commission_only",
+        "public.admin_set_marketplace_commission_enabled",
+        "public.admin_set_marketplace_welcome_policy",
+        "public.admin_confirm_marketplace_topup"
+      ]
+    },
+    {
+      "path": "docs/security/mi-tuktuk-impulsa-finance-adapter-candidate.sql",
+      "blob_sha": "b9613089ec57e0cf2c11350e886102ea429b41c7",
+      "anchors": [],
+      "functions_declared": [
+        "public.accept_job",
+        "app_private.finish_marketplace_job_core",
+        "app_private.marketplace_promo_preferred_eligible",
+        "app_private.marketplace_classify_wallet_transaction",
+        "public.list_my_marketplace_available_jobs"
+      ]
+    },
+    {
+      "path": "docs/security/tuktuk-wallet-credit-adapter-candidate.sql",
+      "blob_sha": "7558b00c54627b1e10f0fed270d6844f5db822c0",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.wallet_transition_snapshot",
+        "app_private.wallet_job_charge_enabled",
+        "public.accept_job",
+        "app_private.finish_marketplace_job_core",
+        "public.admin_resolve_marketplace_incident",
+        "public.list_my_marketplace_available_jobs",
+        "app_private.marketplace_driver_can_receive_job",
+        "app_private.marketplace_promo_preferred_eligible",
+        "public.get_my_marketplace_wallet",
+        "public.get_my_marketplace_work_access",
+        "app_private.has_active_marketplace_work_trial",
+        "app_private.protect_commission_reservation_provenance",
+        "app_private.impulsa_enqueue_reward",
+        "app_private.impulsa_validate_wallet_entry",
+        "app_private.impulsa_process_one",
+        "public.admin_save_marketplace_wallet_transition_v1",
+        "app_private.marketplace_wallet_transition_guard",
+        "public.admin_get_marketplace_overview",
+        "public.admin_list_marketplace_drivers",
+        "public.admin_get_marketplace_radar_readiness",
+        "public.admin_activate_marketplace_wallet_transition_v1",
+        "public.admin_get_commercial_referral_network_v1"
+      ]
+    },
+    {
+      "path": "supabase/verification/marketplace_cancellation_policy_fixture.sql",
+      "blob_sha": "a7b56c32933594471bf21b55f62ffc7c0ebff16f",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.kick_admin_operational_push",
+        "app_private.require_project_permission",
+        "app_private.resolve_marketplace_customer_session",
+        "app_private.marketplace_dispatch_candidate_state"
+      ]
+    },
+    {
+      "path": "supabase/proposals/marketplace_cancellation_policy_v1.sql",
+      "blob_sha": "5e56c6fb946781286fea141a19db866c95a9173d",
+      "anchors": [],
+      "functions_declared": [
+        "app_private.marketplace_no_show_guard",
+        "public.get_my_marketplace_cancellation_policy",
+        "public.admin_get_marketplace_cancellation_settings",
+        "public.admin_set_marketplace_cancellation_settings",
+        "app_private.marketplace_recover_cancelled_job",
+        "public.recover_marketplace_customer_job",
+        "public.admin_recover_marketplace_customer_job",
+        "app_private.marketplace_retry_excludes_driver",
+        "app_private.marketplace_cancellation_notice",
+        "public.admin_get_marketplace_driver_cancellation_summary"
+      ]
+    }
+  ]
+}
