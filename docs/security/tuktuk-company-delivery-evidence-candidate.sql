@@ -204,7 +204,7 @@ begin
  join storage.objects o on o.id=a.object_id and o.name=a.storage_path and o.bucket_id=a.storage_bucket and o.metadata->>'mimetype'=a.mime_type and o.metadata->>'size'=a.byte_size::text
  where r.id=p_receipt;
  if not found then raise exception 'DELIVERY_FORBIDDEN' using errcode='42501';end if;
- return jsonb_build_object('bucket',asset.storage_bucket,'path',asset.storage_path);
+ return jsonb_build_object('bucket',asset.storage_bucket,'path',asset.storage_path,'object_id',asset.object_id,'sha256',asset.sha256,'byte_size',asset.byte_size,'mime_type',asset.mime_type);
 end $$;
 revoke all on function app_private.tuktuk_company_require_execution(uuid,uuid,boolean),app_private.tuktuk_company_delivery_asset_path(uuid,text) from public,anon,authenticated,service_role;
 revoke all on function public.service_tuktuk_company_prepare_delivery(uuid,uuid,uuid,uuid),public.service_tuktuk_company_verify_delivery_asset(uuid,uuid,text,uuid,text,integer,text),public.service_tuktuk_company_receipt_asset(uuid,uuid,text) from public,anon,authenticated,service_role;
