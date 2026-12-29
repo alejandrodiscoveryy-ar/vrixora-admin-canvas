@@ -4,8 +4,9 @@ import { cup, invitationId, validDelivery, validPhone, validPlan, type Actor, ty
 const tabs = ["Pedidos","Rutas","Seguimiento","Entregas","Historial"] as const;
 type Tab = typeof tabs[number];
 const EMPTY = {address:"",phone:"",reference:"",kg:3,length:30,width:25,height:20,from:"",until:""};
-const inviteKey = "vrixora-empresa-invite-staging";
-function readInvite(): string {
+const inviteStorageKey=(pilot:boolean)=>pilot?"vrixora-empresa-invite-access-pilot":"vrixora-empresa-invite-staging";
+function readInvite(pilot=false): string {
+  const inviteKey=inviteStorageKey(pilot);
   if(typeof window==="undefined") return "";
   try {
     const url=new URL(window.location.href), value=invitationId(url.searchParams.get("invitacion"));
@@ -14,7 +15,7 @@ function readInvite(): string {
     return value||invitationId(window.sessionStorage.getItem(inviteKey))||"";
   } catch { return ""; }
 }
-function removeInvite(){try{window.sessionStorage.removeItem(inviteKey)}catch{/* no persistence fallback */}}
+function removeInvite(pilot=false){try{window.sessionStorage.removeItem(inviteStorageKey(pilot))}catch{/* no persistence fallback */}}
 const money = (q:Quote) => cup(q.totalCupCents);
 const button = "rounded-lg border border-neutral-600 px-4 py-2 font-semibold disabled:opacity-40";
 const primary = button+" border-[#e5a84e] bg-[#e5a84e] text-neutral-950";
@@ -28,6 +29,7 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
   const authGeneration=useRef(0), workspaceGeneration=useRef(0), currentActor=useRef<string|null>(null), currentCompany=useRef("");
   const submitKeys=useRef<{order:string;quote:string}|null>(null), acceptKey=useRef<string|null>(null);
   const company=companies.find(c=>c.id===companyId)||null;
+  const localPilot=api.mode==="access-pilot";
   function clearWorkspace() {
     ++workspaceGeneration.current; submitKeys.current=null;acceptKey.current=null;
     setDraft(EMPTY);setDeliveries([]);setPlan(null);setQuote(null);setOrders([]);setDetail(null);setOrderError("");setBusy(false);setTab("Pedidos");
@@ -45,7 +47,7 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
     finally {if(generation===authGeneration.current)setChecking(false)}
   }
   useEffect(()=>{
-    setInvite(readInvite()); void refreshAuth();
+    setInvite(readInvite(localPilot)); void refreshAuth();
     const off=api.subscribe(()=>void refreshAuth());
     const focus=()=>void refreshAuth(); window.addEventListener("focus",focus);
     return()=>{++authGeneration.current;++workspaceGeneration.current;off();window.removeEventListener("focus",focus)};
@@ -56,11 +58,11 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
     return()=>{cancelled=true};
   },[api,companyId,checking]);
   function selectCompany(id:string){if(!companies.some(c=>c.id===id))return;clearWorkspace();currentCompany.current=id;setCompanyId(id)}
-  async function claim(e:FormEvent){e.preventDefault();if(!actor||!invitationId(invite))return;setBusy(true);setError("");try{await api.claim(invite);setInvite("");removeInvite();await refreshAuth()}catch{setError("Invitación no válida, vencida, usada o no asociada a esta cuenta.")}finally{setBusy(false)}}
-  async function signOut(){++authGeneration.current;currentActor.current=null;currentCompany.current="";clearWorkspace();setActor(null);setCompanies([]);setCompanyId("");setInvite("");removeInvite();setChecking(true);try{await api.signOut();await refreshAuth()}catch{setChecking(false);setError("No se pudo cerrar la sesión. El espacio empresarial permanece oculto; vuelve a comprobar el acceso.")}}
-  function add(e:FormEvent){e.preventDefault();if(!company||quote||busy||deliveries.length>=500)return;const d:Delivery={...draft,key:crypto.randomUUID(),address:draft.address.trim(),phone:validPhone(draft.phone)||"",reference:draft.reference.trim()};if(!validDelivery(d)){setError("Completa contacto, dimensiones, peso y una ventana horaria válida.");return}setDeliveries(x=>[...x,d]);setDraft(EMPTY);setPlan(null);submitKeys.current=null;setError("")}
+  async function claim(e:FormEvent){e.preventDefault();if(!actor||!invitationId(invite))return;setBusy(true);setError("");try{await api.claim(invite);setInvite("");removeInvite(localPilot);await refreshAuth()}catch{setError("Invitación no válida, vencida, usada o no asociada a esta cuenta.")}finally{setBusy(false)}}
+  async function signOut(){++authGeneration.current;currentActor.current=null;currentCompany.current="";clearWorkspace();setActor(null);setCompanies([]);setCompanyId("");setInvite("");removeInvite(localPilot);setChecking(true);try{await api.signOut();await refreshAuth()}catch{setChecking(false);setError("No se pudo cerrar la sesión. El espacio empresarial permanece oculto; vuelve a comprobar el acceso.")}}
+  function add(e:FormEvent){e.preventDefault();if(!company||quote||busy||deliveries.length>=(localPilot?20:500))return;const d:Delivery={...draft,key:crypto.randomUUID(),address:draft.address.trim(),phone:validPhone(draft.phone)||"",reference:draft.reference.trim()};if(!validDelivery(d)){setError("Completa contacto, dimensiones, peso y una ventana horaria válida.");return}setDeliveries(x=>[...x,d]);setDraft(EMPTY);setPlan(null);submitKeys.current=null;setError("")}
   function remove(key:string){if(quote||busy)return;setDeliveries(x=>x.filter(d=>d.key!==key));setPlan(null);submitKeys.current=null}
-  async function propose(){if(!company||!api.propose||!deliveries.length||busy||quote)return;const g=workspaceGeneration.current;setBusy(true);setError("");try{const p=await api.propose(company,deliveries,vehicle);if(!validPlan(p,deliveries))throw new Error("PLAN_INVALID");if(g===workspaceGeneration.current){setPlan(p);submitKeys.current=null}}catch{if(g===workspaceGeneration.current){setPlan(null);setError("No hay un recorrido verificado; no se puede enviar.")}}finally{if(g===workspaceGeneration.current)setBusy(false)}}
+  async function propose(){if(!company||!api.propose||!deliveries.length||busy||quote)return;const g=workspaceGeneration.current;setBusy(true);setError("");try{const p=await api.propose(company,deliveries,vehicle);if(!validPlan(p,deliveries,localPilot))throw new Error("PLAN_INVALID");if(g===workspaceGeneration.current){setPlan(p);submitKeys.current=null}}catch{if(g===workspaceGeneration.current){setPlan(null);setError("No hay un recorrido verificado; no se puede enviar.")}}finally{if(g===workspaceGeneration.current)setBusy(false)}}
   async function submit(){if(!company||!api.submit||!plan||!validPlan(plan,deliveries)||busy||quote)return;const g=workspaceGeneration.current;setBusy(true);setError("");try{
     // Stable keys retained across ambiguous transport failures; changed draft resets them.
     submitKeys.current??={order:crypto.randomUUID(),quote:crypto.randomUUID()};
@@ -77,11 +79,11 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
       {actor&&!checking&&<button className={button} onClick={()=>void signOut()}>Cerrar sesión</button>}
     </header>
     <main className="mx-auto max-w-6xl space-y-4 p-4">
-      <div className="rounded-lg border border-amber-800 p-2 text-sm text-amber-200">{api.mode==="fixture"?"Entorno de prueba, datos ficticios":"Candidato de acceso aislado · operaciones reales deshabilitadas"}</div>
+      <div className="rounded-lg border border-amber-800 p-2 text-sm text-amber-200">{api.mode==="fixture"?"Entorno de prueba, datos ficticios":localPilot?"Acceso privado · piloto visual. Usa solo datos ficticios: ningún pedido se envía.":"Candidato de acceso aislado · operaciones reales deshabilitadas"}</div>
       {error&&<p role="alert" className="rounded-lg bg-red-950 p-3 text-red-200">{error}</p>}
       {checking?<p>Cotejando acceso…</p>:!actor?<section className={card}><h1 className="text-xl font-bold">Acceso de empresa</h1><p>Inicia sesión con la cuenta de Google invitada.</p><button className={primary} onClick={()=>{setError("");void api.signIn().catch(()=>setError("No se pudo iniciar sesión."))}}>Continuar con Google</button><button className={button} onClick={()=>void refreshAuth()}>Comprobar acceso</button></section>:
       <>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{actor.email}</span>{companies.length>0&&<label>Empresa <select aria-label="Empresa" className={field} value={companyId} onChange={e=>selectCompany(e.target.value)}>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{actor.email}</span>{companies.length===1?<strong>{companies[0].name}</strong>:companies.length>0&&<label>Empresa <select aria-label="Empresa" className={field} value={companyId} onChange={e=>selectCompany(e.target.value)}>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>
       {(!companies.length||invite)&&<form className={card} onSubmit={claim}><h2 className="font-bold">Aceptar invitación empresarial</h2><p>La invitación solo funciona para el correo autorizado.</p><label>Código de invitación<input className={field} value={invite} autoComplete="off" maxLength={36} onChange={e=>setInvite(e.target.value)} required/></label><button className={primary} disabled={busy||!invitationId(invite)}>Aceptar invitación</button></form>}
       {!company?<p>No tienes acceso a una empresa activa. Solicita una invitación a TukTuk.</p>:<>
       <nav aria-label="Secciones Empresa" className="flex flex-wrap gap-2">{tabs.map(t=><button className={tab===t?primary:button} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
@@ -91,26 +93,26 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
             {[20,40,60,80].map(n=><g key={n} stroke="#344850" strokeWidth=".3"><path d={`M${n},0 V100 M0,${n} H100`}/></g>)}
             {plan&&plan.routes.map((r,i)=><polyline key={i} points={r.keys.map(k=>{const p=plan.points.find(x=>x.key===k)!;return p.x+","+p.y}).join(" ")} fill="none" stroke={["#e5a84e","#70b7f5","#65d6a1"][i%3]} strokeWidth="1"/>)}
             {plan?.points.map((p,i)=><g key={p.key}><circle cx={p.x} cy={p.y} r="4" fill="#e5a84e"/><text x={p.x} y={p.y+1.3} textAnchor="middle" fontSize="3.5" fill="#141414">{i+1}</text></g>)}
-          </svg><p className="text-sm">{api.mode==="fixture"?"Esquema sintético del recorrido":"Geocodificación y recorrido real pendientes de validación del servidor."}</p></div>
+          </svg><p className="text-sm">{api.mode==="fixture"||localPilot?"Mapa esquemático: ubicaciones y recorrido no verificados.":"Geocodificación y recorrido real pendientes de validación del servidor."}</p></div>
         </section>
         <section className={card}>{tab==="Pedidos"?<>
           <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">Pedidos registrados · {deliveries.length}</h2><button className={primary} disabled={!deliveries.length||busy} onClick={()=>setTab("Rutas")}>Continuar a rutas</button></div>
           {!quote&&<form onSubmit={add} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {fieldText("address","Dirección de entrega")}{fieldText("phone","Teléfono de contacto","tel")}{fieldText("reference","Punto de referencia")}{fieldNumber("kg","Peso (kg)")}{fieldNumber("length","Largo (cm)")}{fieldNumber("width","Ancho (cm)")}{fieldNumber("height","Alto (cm)")}
           {(["from","until"] as const).map(k=><label key={k}>{k==="from"?"Entrega desde":"Entrega hasta"}<input className={field} type="time" value={draft[k]} onChange={e=>setDraft(x=>({...x,[k]:e.target.value}))}/></label>)}
-          <button className={primary} disabled={busy}>Agregar paquete</button></form>}
+          <button className={primary} disabled={busy||(localPilot&&deliveries.length>=20)}>Agregar paquete</button></form>}
           <ul className="mt-4 space-y-2">{deliveries.map((d,i)=><li className="rounded-lg border border-neutral-700 p-3" key={d.key}><strong>{i+1}. {d.address}</strong><p>{d.phone} · {d.reference}</p><p className="text-sm">{d.kg} kg · {d.length} × {d.width} × {d.height} cm</p>{!quote&&<button className={button} disabled={busy} onClick={()=>remove(d.key)}>Quitar</button>}</li>)}</ul>
         </>:<>
           <h2 className="text-lg font-semibold">Organizar recorridos</h2><p>{deliveries.length} paquetes · {deliveries.reduce((n,d)=>n+d.kg,0)} kg</p>
           <label>Tipo de vehículo<select className={field} value={vehicle} disabled={!!quote||busy} onChange={e=>{setVehicle(e.target.value as Vehicle);setPlan(null);submitKeys.current=null}}>{["triciclo","moto","furgoneta","camion"].map(v=><option key={v}>{v}</option>)}</select></label>
           {!api.propose&&<p role="status" className="my-3 text-amber-200">Planificación real todavía no habilitada: se requieren geocodificación, geometría, capacidad y horarios validados por el servidor.</p>}
           <button className={primary} disabled={!api.propose||!deliveries.length||busy||!!quote} onClick={()=>void propose()}>Proponer recorridos</button>
-          {plan&&<><h3 className="mt-3 font-semibold">{plan.routes.length} recorridos propuestos</h3>{plan.routes.map((r,i)=><div key={i} className="mt-2 border border-neutral-700 p-2">Recorrido {i+1} · {r.keys.length} entregas · {r.vehicle}</div>)}<button className={primary} disabled={!api.submit||busy||!!quote} onClick={()=>void submit()}>Solicitar cotización</button></>}
+          {plan&&<><h3 className="mt-3 font-semibold">{plan.routes.length} recorridos propuestos</h3>{plan.routes.map((r,i)=><div key={i} className="mt-2 border border-neutral-700 p-2">Recorrido {i+1} · {r.keys.length} entregas · {r.vehicle}</div>)}<button className={primary} disabled={!api.submit||busy||!!quote} onClick={()=>void submit()}>{localPilot?"Cotización real no habilitada":"Solicitar cotización"}</button></>}
           {quote&&<div className="mt-3 rounded-lg border border-[#e5a84e] p-3"><strong>Total empresa: {money(quote)}</strong><p>{quote.deliveries} entregas · {quote.routes} recorridos</p><button className={primary} disabled={!api.accept||busy||!!quote.acceptedAt} onClick={()=>void accept()}>Aceptar cotización</button></div>}
         </>}</section></div>}
       {(tab==="Seguimiento"||tab==="Historial")&&<section className={card}><h2 className="text-lg font-semibold">{tab==="Seguimiento"?"Seguimiento":"Historial de solicitudes"}</h2>
         {quote&&<p>{quote.acceptedAt?"Cotización aceptada":"Cotización pendiente"} · {money(quote)}. Sin asignación ni GPS operativo.</p>}
-        {orderError&&<p role="alert">{orderError}</p>}{orders.length===0&&!quote&&<p>No hay solicitudes registradas.</p>}
+        {orderError&&<p role="alert">{orderError}</p>}{orders.length===0&&!quote&&<p>{localPilot&&deliveries.length?"Borrador local, no enviado. No hay solicitudes registradas.":"No hay solicitudes registradas."}</p>}
         {orders.map(o=><button key={o.id} className={button} disabled={busy} onClick={()=>void openOrder(o)}>Pedido {o.id.slice(0,8)} · {new Date(o.created_at).toLocaleDateString("es-CU")}</button>)}
         {detail&&<div><h3>Detalle {detail.order.id.slice(0,8)}</h3>{detail.quotes.map(q=><p key={q.id}>{q.acceptedAt?"Aceptada":"Propuesta"}: {money(q)}</p>)}<p>{detail.contacts.length} entregas · {detail.routes.length} recorridos</p><ul>{detail.contacts.map(c=><li className="rounded border border-neutral-700 p-2" key={c.id}>{c.address} · {c.phone} · {c.reference}</li>)}</ul></div>}
       </section>}

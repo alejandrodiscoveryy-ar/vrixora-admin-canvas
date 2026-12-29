@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { CompanyPortal } from "../src/features/empresas-candidate/CompanyPortal";
 import type { PortalAPI } from "../src/features/empresas-candidate/portal-api";
+import { syntheticVisualPlan } from "../src/features/empresas-candidate/portal-model";
 import type { Actor, Company, OrderDetail, OrderSummary, Quote } from "../src/features/empresas-candidate/portal-model";
 const root=document.getElementById("root")!;
 const one:Company={id:"11111111-1111-4111-8111-111111111111",project_id:"33333333-3333-4333-8333-333333333333",name:"Print Market de prueba"};
@@ -18,4 +19,5 @@ const detail:Record<string,OrderDetail>={};const api:PortalAPI={
  async submit(c,ds,p,_request,_quoteRequest){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");const summary={id:orderId,company_id:c.id,created_at:"2026-12-29T12:00:00Z"};const q:Quote={id:quoteId,orderId,totalCupCents:ds.length*242500+p.routes.length*300000,deliveries:ds.length,routes:p.routes.length,acceptedAt:null};orders[c.id]=[summary];detail[orderId]={order:summary,contacts:ds.map(d=>({id:d.key,address:d.address,phone:d.phone,reference:d.reference})),routes:p.routes.map((r,i)=>({id:String(i),vehicle_type:r.vehicle,ordinal:i+1})),quotes:[q]};return q},
  async accept(c,q){if(!a||detail[q.orderId]?.order.company_id!==c.id)throw Error("FORBIDDEN");const v={...q,acceptedAt:"2026-12-29T12:01:00Z"};detail[q.orderId].quotes=[v];return v}
 };
-createRoot(root).render(<CompanyPortal api={api}/>);
+const accessPilot:PortalAPI={...api,mode:"access-pilot",async companies(actor){return authorized&&a?.id===actor.id?[one]:[]},async orders(c){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return []},async detail(){throw Error("PILOT_NO_REAL_ORDERS")},async propose(c,deliveries,vehicle){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return syntheticVisualPlan(deliveries,vehicle)},submit:undefined,accept:undefined};
+createRoot(root).render(<CompanyPortal api={new URL(location.href).searchParams.get("mode")==="access"?accessPilot:api}/>);

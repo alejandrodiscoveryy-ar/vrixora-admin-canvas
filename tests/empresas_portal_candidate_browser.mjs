@@ -38,4 +38,38 @@ try {
   await p.close();
   console.log(width+" px: invitación, pedidos, cotización, aislamiento y salida verificados");
  }
+ for(const width of [390,1280]){
+ const p=await b.newPage({viewport:{width,height:900}});const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8917/")?r.continue():r.abort());
+ await p.goto("http://127.0.0.1:8917/?mode=access");
+ await p.getByRole("button",{name:"Continuar con Google"}).click();
+ await p.getByLabel("Código de invitación").fill("77777777-7777-4777-8777-777777777777");
+ await p.getByRole("button",{name:"Aceptar invitación"}).click();
+ await p.getByRole("heading",{name:"Pedidos registrados · 0"}).waitFor();
+ assert.equal(await p.getByLabel("Empresa",{exact:true}).count(),0,"solo Print Market, sin selector de otras empresas");
+ assert.match(await p.locator("main").innerText(),/Print Market de prueba/);assert.doesNotMatch(await p.locator("main").innerText(),/Otra empresa de prueba/);
+ assert.equal(await p.getByRole("button",{name:"Administración",exact:true}).count(),0);
+ await p.getByLabel("Dirección de entrega").fill("Dirección ficticia");
+ await p.getByLabel("Teléfono de contacto").fill("00000000");
+ await p.getByLabel("Punto de referencia").fill("Referencia ficticia");
+ await p.getByRole("button",{name:"Agregar paquete"}).click();
+ await p.getByRole("heading",{name:"Pedidos registrados · 1"}).waitFor();
+ await p.getByRole("button",{name:"Continuar a rutas"}).click();
+ await p.getByRole("button",{name:"Proponer recorridos"}).click();
+ await p.getByText("1 recorridos propuestos").waitFor();
+ assert.equal(await p.getByRole("button",{name:"Cotización real no habilitada"}).isDisabled(),true);
+ assert.match(await p.locator("main").innerText(),/ubicaciones y recorrido no verificados/);
+ await p.getByRole("button",{name:"Seguimiento"}).click();
+ assert.match(await p.locator("main").innerText(),/Borrador local, no enviado/);
+ await p.getByRole("button",{name:"Entregas"}).click();
+ await p.getByRole("heading",{name:"Comprobantes de entrega"}).waitFor();
+ await p.getByRole("button",{name:"Historial"}).click();
+ assert.match(await p.locator("main").innerText(),/No hay solicitudes registradas/);
+ await p.getByRole("button",{name:"Cerrar sesión"}).click();
+ await p.getByRole("button",{name:"Continuar con Google"}).waitFor();
+ assert.equal(await p.getByRole("navigation",{name:"Secciones Empresa"}).count(),0);
+ assert.equal(await p.getByText("Dirección ficticia",{exact:false}).count(),0);
+ assert.deepEqual(errors,[]);
+ await p.close();console.log(width+" px: acceso privado de una sola empresa, cinco tabs, borrador local sintético, sin cotización real y salida");
+ }
 }finally{await b.close()}

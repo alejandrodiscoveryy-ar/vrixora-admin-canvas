@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import { COMPANY_AUTH_STORAGE_KEY, stagingPortalEnabled, invitationId, ownCompanies, customerQuote, type Actor, type Company, type Membership, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote } from "./portal-model";
+import { COMPANY_AUTH_STORAGE_KEY, COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, syntheticVisualPlan, stagingPortalEnabled, invitationId, ownCompanies, customerQuote, type Actor, type Company, type Membership, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote } from "./portal-model";
 export interface PortalAPI {
-  readonly mode: "staging-readonly" | "fixture";
+  readonly mode: "staging-readonly" | "access-pilot" | "fixture";
   currentActor(): Promise<Actor|null>;
   subscribe(fn:()=>void): ()=>void;
   signIn(): Promise<void>;
@@ -79,4 +79,43 @@ export function createStagingPortalAPI(): PortalAPI | null {
       return {order:o.data as OrderSummary,contacts:p.data||[],routes:r.data||[],quotes:(Array.isArray(q.data)?q.data:[]).map(customerQuote).filter(x=>x.orderId===orderId)};
     }
   };
+}
+
+// Production access-only pilot: explicitly gated and separate from staging/operational adapters.
+// This adapter knows only the private pilot RPCs and an in-memory synthetic visual plan.
+// No generic table reads, order submission, quote acceptance, geocoding, payments or job APIs.
+export function createAccessPilotAPI(): PortalAPI|null {
+ const env=import.meta.env;
+ if(typeof window==="undefined"||!accessPilotEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF,env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID,window.location.origin)||!env.VITE_SUPABASE_PUBLISHABLE_KEY)return null;
+ const companyId=uuid(env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID);
+ const client=createClient(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:COMPANY_ACCESS_AUTH_STORAGE_KEY,flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ async function currentActor():Promise<Actor|null>{
+  const {data:cached}=await client.auth.getSession();if(!cached.session)return null;
+  const {data,error}=await client.auth.getUser();if(error)throw new Error("AUTH_UNVERIFIED");
+  const u=data.user;if(!u||!u.id||!u.email||!u.email_confirmed_at||u.is_anonymous)return null;
+  return {id:u.id,email:u.email};
+ }
+ async function companies(actor:Actor):Promise<Company[]>{
+  if((await currentActor())?.id!==actor.id)throw new Error("AUTH_CHANGED");
+  const {data,error}=await client.rpc("tuktuk_company_access_pilot_context",{p_company:companyId});
+  if(error)throw new Error("PILOT_ACCESS_UNAVAILABLE");
+  if(data===null)return [];
+  if(!data||data.id!==companyId||!invitationId(data.project_id)||typeof data.name!=="string"||!data.name.trim())throw new Error("PILOT_ACCESS_UNAVAILABLE");
+  return [{id:companyId,project_id:data.project_id,name:data.name}];
+ }
+ async function requireAccess(company:Company){
+  const actor=await currentActor();if(!actor||company.id!==companyId||!(await companies(actor)).some(c=>c.id===company.id&&c.project_id===company.project_id))throw new Error("PILOT_ACCESS_UNAVAILABLE");
+ }
+ return {
+  mode:"access-pilot",
+  currentActor,
+  subscribe(fn){let timer:ReturnType<typeof setTimeout>|undefined;const {data}=client.auth.onAuthStateChange(()=>{clearTimeout(timer);timer=setTimeout(fn,0)});return()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
+  async signIn(){const {error}=await client.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/empresas",queryParams:{prompt:"select_account"}}});if(error)throw new Error("AUTH_FAILED")},
+  async signOut(){const {error}=await client.auth.signOut({scope:"local"});if(error)throw new Error("SIGNOUT_FAILED")},
+  async claim(invite){if(!await currentActor())throw new Error("AUTH_REQUIRED");const {data,error}=await client.rpc("tuktuk_company_access_pilot_claim",{p_company:companyId,p_invitation:uuid(invite)});if(error||data!==companyId)throw new Error("INVITATION_INVALID")},
+  companies,
+  async orders(company){await requireAccess(company);return []},
+  async detail(){throw new Error("PILOT_NO_REAL_ORDERS")},
+  async propose(company,deliveries,vehicle){await requireAccess(company);return syntheticVisualPlan(deliveries,vehicle)}
+ };
 }

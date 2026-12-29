@@ -1,5 +1,5 @@
 import {test,expect} from "bun:test";
-import { stagingPortalEnabled, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF } from "../src/features/empresas-candidate/portal-model";
+import { stagingPortalEnabled, accessPilotEnabled, syntheticVisualPlan, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF } from "../src/features/empresas-candidate/portal-model";
 import {readFileSync} from "node:fs";
 const file=(p:string)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("explicit isolated staging only, production always forbidden",()=>{
@@ -30,4 +30,14 @@ test("real adapter is staging-auth-only and never creates or dispatches an order
  expect(a).toContain("stagingPortalEnabled");expect(a).toContain("COMPANY_AUTH_STORAGE_KEY");expect(a).toContain("client.auth.getUser()");expect(a).toContain('scope:"local"');expect(a).toContain('.eq("user_id",actor.id)');
  for(const forbidden of [/from\(["']profiles/,/\.rpc\(["']tuktuk_company_create_order/,/\.rpc\(["']tuktuk_company_accept_quote/,/SupabaseAuthProvider/,/admin-push/,/service_role/])expect(a).not.toMatch(forbidden);
  expect(route).toContain("createFileRoute(\"/empresas\")");expect(route).toContain("Acceso empresarial aún no habilitado");expect(root).toContain("!companyCandidate");
+});
+
+test("access-only pilot exact explicit origin/project/company gate and non-verified local route",()=>{
+ const prod="https://"+TUKTUK_PRODUCTION_REF+".supabase.co",c="11111111-1111-4111-8111-111111111111";
+ expect(accessPilotEnabled("true",prod,TUKTUK_PRODUCTION_REF,c,"https://admin.vrixora.com")).toBe(true);
+ for(const [flag,url,ref,company,origin] of [[undefined,prod,TUKTUK_PRODUCTION_REF,c,"https://admin.vrixora.com"],["true",prod,TUKTUK_PRODUCTION_REF,c,"https://evil.test"],["true",prod,TUKTUK_PRODUCTION_REF,"fake","https://admin.vrixora.com"],["true",prod+"/path",TUKTUK_PRODUCTION_REF,c,"https://admin.vrixora.com"],["true",prod,"abcdefghijklmnopqrst",c,"https://admin.vrixora.com"]])expect(accessPilotEnabled(flag,url,ref,company,origin!)).toBe(false);
+ const d={key:"fixture-1",address:"Ficticio",phone:"00000000",reference:"Ficticio",kg:1,length:10,width:10,height:10,from:"",until:""};
+ const plan=syntheticVisualPlan([d],"triciclo");expect(plan.status).toBe("synthetic");expect(validPlan(plan,[d],true)).toBe(true);expect(validPlan(plan,[d])).toBe(false);
+ const a=file("src/features/empresas-candidate/portal-api.ts").split("export function createAccessPilotAPI")[1];expect(a).toContain("tuktuk_company_access_pilot_context");expect(a).toContain("tuktuk_company_access_pilot_claim");expect(a).toContain("COMPANY_ACCESS_AUTH_STORAGE_KEY");
+ expect(a).not.toMatch(/\.from\(|submit\s*\(|accept\s*\(|service_role|tuktuk_company_orders|tuktuk_company_parcels|tuktuk_company_routes|mapbox/);
 });
