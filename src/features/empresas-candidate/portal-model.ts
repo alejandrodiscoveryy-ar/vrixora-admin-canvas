@@ -4,12 +4,12 @@ export const COMPANY_ACCESS_AUTH_STORAGE_KEY = "vrixora-empresa-auth-access-pilo
 export type Actor = { id: string; email: string };
 export type Company = { id: string; project_id: string; name: string };
 export type Membership = { company_id: string; project_id: string; user_id: string; role: string; active: boolean };
-export type Delivery = { key: string; address: string; phone: string; reference: string; kg: number; length: number; width: number; height: number; from: string; until: string };
+export type Delivery = { key: string; recipientName: string; address: string; phone: string; alternatePhone: string; reference: string; kg: number|null; length: number|null; width: number|null; height: number|null; from: string; until: string };
 export type Vehicle = "triciclo" | "moto" | "furgoneta" | "camion";
 export type RoutePlan = { proofId: string; status: "verified" | "synthetic"; routes: { keys: string[]; vehicle: Vehicle }[]; points: { key: string; x: number; y: number }[] };
 export type OrderSummary = { id: string; company_id: string; created_at: string };
 export type Quote = { id: string; orderId: string; totalCupCents: number; deliveries: number; routes: number; acceptedAt: string | null };
-export type OrderDetail = { order: OrderSummary; contacts: { id: string; address: string; phone: string; reference: string }[]; routes: { id: string; vehicle_type: string; ordinal: number }[]; quotes: Quote[] };
+export type OrderDetail = { order: OrderSummary; contacts: { id: string; recipient_name: string; address: string; phone: string; alternate_phone: string|null; reference: string }[]; routes: { id: string; vehicle_type: string; ordinal: number }[]; quotes: Quote[] };
 // Strict separate production access-only gate. Default disabled, exact origin/ref/company.
 export function accessPilotEnabled(enabled:string|undefined,url:string|undefined,expectedRef:string|undefined,companyId:string|undefined,origin:string):boolean {
   if(enabled!=="true"||expectedRef!==TUKTUK_PRODUCTION_REF||!invitationId(companyId)||origin!=="https://admin.vrixora.com")return false;
@@ -24,12 +24,13 @@ export function ownCompanies(actor: Actor, members: Membership[], companies: Com
 export function validPhone(value: string) { const normalized = value.trim().replace(/[\s().-]/g, ""); return /^\+?[0-9]{8,15}$/.test(normalized) ? normalized : null; }
 export function validDelivery(d: Delivery): boolean {
   const time = (v: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
-  return !!d.key && !!d.address.trim() && d.address.trim().length <= 300 && !!d.reference.trim() && d.reference.trim().length <= 300 &&
-    !!validPhone(d.phone) && [d.kg,d.length,d.width,d.height].every(n => Number.isFinite(n) && n > 0 && n <= 300) &&
+  return !!d.key && !!d.recipientName.trim() && d.recipientName.trim().length <= 120 && (!d.alternatePhone.trim() || !!validPhone(d.alternatePhone)) && !!d.address.trim() && d.address.trim().length <= 300 && !!d.reference.trim() && d.reference.trim().length <= 300 &&
+    !!validPhone(d.phone) && [d.kg,d.length,d.width,d.height].every(n => n===null || (Number.isFinite(n) && n > 0 && n <= 300)) &&
     ((!d.from && !d.until) || (time(d.from) && time(d.until) && d.from <= d.until));
 }
+export function hasMeasuredLoad(d:Delivery):boolean { return [d.kg,d.length,d.width,d.height].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>0); }
 export function validPlan(plan: RoutePlan, deliveries: Delivery[], localOnly=false): boolean {
-  if (plan.status !== (localOnly?"synthetic":"verified") || !invitationId(plan.proofId) || !deliveries.length || deliveries.length > 500 || !deliveries.every(validDelivery) || !plan.routes.length || plan.routes.length > deliveries.length) return false;
+  if (plan.status !== (localOnly?"synthetic":"verified") || !invitationId(plan.proofId) || !deliveries.length || deliveries.length > 500 || !deliveries.every(d=>validDelivery(d)&&hasMeasuredLoad(d)) || !plan.routes.length || plan.routes.length > deliveries.length) return false;
   const ids = new Set(deliveries.map(d=>d.key)), seen = new Set<string>(), points = new Set<string>();
   for (const r of plan.routes) {
     if (!["triciclo","moto","furgoneta","camion"].includes(r.vehicle) || !r.keys.length) return false;
@@ -40,7 +41,7 @@ export function validPlan(plan: RoutePlan, deliveries: Delivery[], localOnly=fal
 }
 // Visual planning only: no geocoding, distance, optimization, quote, or persisted location.
 export function syntheticVisualPlan(deliveries:Delivery[],vehicle:Vehicle):RoutePlan{
- if(!deliveries.length||deliveries.length>20||!deliveries.every(validDelivery))throw new Error("DEMO_PLAN_INVALID");
+ if(!deliveries.length||deliveries.length>20||!deliveries.every(d=>validDelivery(d)&&hasMeasuredLoad(d)))throw new Error("DEMO_PLAN_INVALID");
  const limit={moto:5,triciclo:10,furgoneta:20,camion:20}[vehicle];
  if(!limit)throw new Error("DEMO_PLAN_INVALID");
  const routes:RoutePlan["routes"]=[];for(let i=0;i<deliveries.length;i+=limit)routes.push({keys:deliveries.slice(i,i+limit).map(d=>d.key),vehicle});

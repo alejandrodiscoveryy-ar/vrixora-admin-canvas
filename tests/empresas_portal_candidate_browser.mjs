@@ -17,7 +17,7 @@ try {
   assert.equal(await p.getByRole("navigation",{name:"Secciones Empresa"}).isVisible(),true);
   assert.equal(await p.getByRole("button",{name:"Administración",exact:true}).count(),0);
   await p.getByLabel("Dirección de entrega").fill("Calle de prueba");
-  await p.getByLabel("Teléfono de contacto").fill("00000000");
+  await p.getByLabel("Nombre de quien recibe").fill("Receptor ficticio");await p.getByLabel("Teléfono de contacto").fill("00000000");await p.getByText("Datos del paquete (opcionales, para calcular capacidad)",{exact:true}).click();await p.getByLabel("Peso (kg)").fill("3");await p.getByLabel("Largo (cm)").fill("30");await p.getByLabel("Ancho (cm)").fill("25");await p.getByLabel("Alto (cm)").fill("20");
   await p.getByLabel("Punto de referencia").fill("Esquina de prueba");
   await p.getByRole("button",{name:"Agregar paquete"}).click();
   await p.getByRole("heading",{name:"Pedidos registrados · 1"}).waitFor();
@@ -52,13 +52,13 @@ try {
  assert.equal(await p.getByLabel("Empresa",{exact:true}).count(),0,"solo Print Market, sin selector de otras empresas");
  assert.match(await p.locator("main").innerText(),/Print Market de prueba/);assert.doesNotMatch(await p.locator("main").innerText(),/Otra empresa de prueba/);
  await p.getByText("Manual de procedimiento",{exact:true}).click();
- assert.match(await p.locator("details[open]").innerText(),/calle, número y municipio; teléfono de contacto.*referencia/i);
+ assert.match(await p.locator("details[open]").innerText(),/nombre de quien recibe.*teléfono de contacto.*teléfono alternativo.*calle, número y municipio.*referencia/i);
  assert.match(await p.locator("details[open]").innerText(),/nombre del receptor, firma y foto/i);
  assert.doesNotMatch(await p.locator("details[open]").innerText(),/comisión|Administración|Billetera/i);
  await p.getByText("Manual de procedimiento",{exact:true}).click();
  assert.equal(await p.getByRole("button",{name:"Administración",exact:true}).count(),0);
  await p.getByLabel("Dirección de entrega").fill("Dirección ficticia");
- await p.getByLabel("Teléfono de contacto").fill("00000000");
+ await p.getByLabel("Nombre de quien recibe").fill("Receptor ficticio");await p.getByLabel("Teléfono de contacto").fill("00000000");await p.getByText("Datos del paquete (opcionales, para calcular capacidad)",{exact:true}).click();await p.getByLabel("Peso (kg)").fill("3");await p.getByLabel("Largo (cm)").fill("30");await p.getByLabel("Ancho (cm)").fill("25");await p.getByLabel("Alto (cm)").fill("20");
  await p.getByLabel("Punto de referencia").fill("Referencia ficticia");
  await p.getByRole("button",{name:"Agregar paquete"}).click();
  await p.getByRole("heading",{name:"Pedidos registrados · 1"}).waitFor();
@@ -87,7 +87,7 @@ try {
  await p.goto("http://127.0.0.1:8917/?mode=review#invitacion=77777777-7777-4777-8777-777777777777");
  await p.getByRole("button",{name:"Continuar con Google"}).click();await p.getByRole("button",{name:"Aceptar invitación"}).click();
  await p.getByRole("heading",{name:"Pedidos registrados · 0"}).waitFor();
- await p.getByLabel("Dirección de entrega").fill("Privado ficticio");await p.getByLabel("Teléfono de contacto").fill("00000000");await p.getByLabel("Punto de referencia").fill("Esquina ficticia");await p.getByRole("button",{name:"Agregar paquete"}).click();
+ await p.getByLabel("Dirección de entrega").fill("Privado ficticio");await p.getByLabel("Nombre de quien recibe").fill("Receptor ficticio");await p.getByLabel("Teléfono de contacto").fill("00000000");await p.getByText("Datos del paquete (opcionales, para calcular capacidad)",{exact:true}).click();await p.getByLabel("Peso (kg)").fill("3");await p.getByLabel("Largo (cm)").fill("30");await p.getByLabel("Ancho (cm)").fill("25");await p.getByLabel("Alto (cm)").fill("20");await p.getByLabel("Punto de referencia").fill("Esquina ficticia");await p.getByRole("button",{name:"Agregar paquete"}).click();
  await p.getByRole("button",{name:"Continuar a rutas"}).click();await p.getByRole("button",{name:"Proponer recorridos"}).click();await p.getByRole("button",{name:"Solicitar revisión de prueba"}).click();
  await p.getByText("Pendiente de revisión",{exact:true}).waitFor();assert.match(await p.locator("main").innerText(),/1 entregas · 1 recorridos · triciclo/);assert.doesNotMatch(await p.locator("main").innerText(),/Privado ficticio|00000000|Esquina ficticia|Aprobar prueba/);
  await p.getByRole("button",{name:"Historial"}).click();await p.getByText("No hay pruebas cerradas.").waitFor();
@@ -111,4 +111,15 @@ try {
  assert.deepEqual(errors,[]);
  await p.close();console.log(width+" px: ficha comercial privada, guardar y releer sin acceso externo.");
  }
+ const m=await b.newPage({viewport:{width:390,height:900}});
+ await m.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8917/")?r.continue():r.abort());
+ await m.goto("http://127.0.0.1:8917/?mode=access#invitacion=77777777-7777-4777-8777-777777777777");
+ await m.getByRole("button",{name:"Continuar con Google"}).click();await m.getByRole("button",{name:"Aceptar invitación"}).click();
+ await m.getByLabel("Nombre de quien recibe").fill("Receptor ficticio");await m.getByLabel("Dirección de entrega").fill("Calle ficticia");await m.getByLabel("Teléfono de contacto").fill("00000000");await m.getByLabel("Punto de referencia").fill("Esquina ficticia");
+ await m.getByLabel("Teléfono alternativo (opcional)").fill("inválido");await m.getByRole("button",{name:"Agregar paquete"}).click();await m.getByText("Completa el nombre, teléfono y dirección de entrega; verifica la referencia y los datos del paquete.").waitFor();
+ await m.getByLabel("Teléfono alternativo (opcional)").fill("");await m.getByRole("button",{name:"Agregar paquete"}).click();await m.getByText("Medidas o peso pendientes de revisión manual").waitFor();
+ await m.getByRole("button",{name:"Continuar a rutas"}).click();assert.equal(await m.getByRole("button",{name:"Proponer recorridos"}).isDisabled(),true);
+ await m.getByRole("button",{name:"Preparar solicitud para revisión manual (prueba)"}).click();await m.getByText("Revisión manual pendiente (vista de prueba)").waitFor();
+ assert.equal(await m.getByText("1 paquetes; 1 por valorar. No se ha creado una solicitud real.").isVisible(),true);
+ await m.close();
 }finally{await b.close()}
