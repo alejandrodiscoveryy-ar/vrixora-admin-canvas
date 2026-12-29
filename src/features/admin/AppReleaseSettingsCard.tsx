@@ -572,7 +572,7 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                   </div>
                   <Button type="button" size="sm" variant="outline" onClick={() => setDetailFilter(null)}>Cerrar detalle</Button>
                 </div>
-                <Input aria-label="Buscar usuario" placeholder="Buscar nombre o identificador" value={detailSearch} onChange={e => setDetailSearch(e.target.value)} />
+                <Input className="admin-compact-search" aria-label="Buscar usuario" placeholder="Buscar nombre o identificador" value={detailSearch} onChange={e => setDetailSearch(e.target.value)} />
                 {detailsQuery.isError ? <p role="alert" className="text-xs text-destructive">No se pudo consultar el detalle. <button type="button" className="underline" onClick={() => void detailsQuery.refetch()}>Reintentar</button></p>
                   : detailsQuery.isFetching ? <p role="status" className="text-xs text-text-secondary">Consultando usuarios…</p>
                   : <>

@@ -134,7 +134,7 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
       </select>}
      </label>
      {!active&&(rows.length>50||topupOffset>0||search!=="")&&<div className="flex flex-wrap gap-2 items-center">
-      <input aria-label="Filtrar conductores" placeholder="Buscar por nombre" className="admin-graphite-control min-w-0 flex-1 rounded-md border border-border-default bg-surface-3 px-3 py-2 text-sm text-foreground" maxLength={100} disabled={locked} value={searchInput} onChange={e=>setSearchInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();searchNow();}}}/>
+      <input aria-label="Filtrar conductores" placeholder="Buscar por nombre" className="admin-compact-search admin-graphite-control rounded-md border border-border-default bg-surface-3 px-3 py-2 text-sm text-foreground" maxLength={100} disabled={locked} value={searchInput} onChange={e=>setSearchInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();searchNow();}}}/>
       <Button size="sm" variant="outline" disabled={locked} onClick={searchNow}>Buscar</Button>
       {topupOffset>0&&<Button size="sm" variant="ghost" disabled={locked} onClick={()=>{reset();setTopupOffset(n=>Math.max(0,n-50));}}>Anterior</Button>}
       {rows.length>50&&<Button size="sm" variant="ghost" disabled={locked} onClick={()=>{reset();setTopupOffset(n=>n+50);}}>Más conductores</Button>}

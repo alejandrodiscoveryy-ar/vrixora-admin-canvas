@@ -764,7 +764,7 @@ export default function MarketplaceTestCenterV2({
                 )}
                 {driversOpen && (
                   <div id="test-driver-chooser" className="mt-3">
-                    <label className="relative block">
+                    <label className="admin-compact-search relative block">
                       <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                       <span className="sr-only">Buscar conductor</span>
                       <input

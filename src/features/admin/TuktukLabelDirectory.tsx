@@ -114,8 +114,8 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
             {label} <span className="tabular-nums text-xs">{directory.data?.filter(r=>r.labels.includes(label)).length ?? 0}</span>
           </Button>)}
         </div>
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <Input aria-label="Buscar por nombre o número" placeholder="Buscar nombre o número" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} />
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Input className="admin-compact-search" aria-label="Buscar por nombre o número" placeholder="Buscar nombre o número" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} />
           <select className="min-h-11 rounded-lg border border-border-default bg-surface-1 px-3 text-sm" aria-label="Estado del cotejo de WhatsApp" value={sync} onChange={e=>{setSync(e.target.value);setPage(0);}}>
             <option value="">Todos los estados</option>
             {Object.entries(STATUS).map(([value,label])=><option key={value} value={value}>{label}</option>)}

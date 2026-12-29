@@ -25,7 +25,7 @@ function Picker({label, query, selected, excluded, wallets, search, choose}:{
  const hits=key ? wallets.filter((wallet)=>wallet.userId!==excluded && (wallet.driverDisplayName?.toLocaleLowerCase().includes(key)||wallet.userId.toLowerCase().includes(key))).slice(0,12):[];
  return <fieldset className="min-w-0 space-y-2"><legend>{label}</legend>
  {value ? <div className="break-all"><strong>{value.driverDisplayName || "Sin nombre"}</strong><div>ID: {value.userId}</div><Button variant="ghost" type="button" onClick={()=>choose("")}>Cambiar {label.toLowerCase()}</Button></div>
- : <><Input aria-label={`Buscar ${label.toLowerCase()} por nombre o ID`} value={query} onChange={(e)=>search(e.target.value)}/>
+ : <><Input className="admin-compact-search" placeholder="Buscar nombre o ID" aria-label={`Buscar ${label.toLowerCase()} por nombre o ID`} value={query} onChange={(e)=>search(e.target.value)}/>
  <ul>{hits.map((wallet)=><li key={wallet.userId}><button className="w-full break-all rounded border p-2 text-left" type="button" onClick={()=>choose(wallet.userId)}>{wallet.driverDisplayName || "Sin nombre"} · {wallet.userId}</button></li>)}</ul>
  {key && !hits.length && <div>No hay coincidencias.</div>}</>}
  </fieldset>;

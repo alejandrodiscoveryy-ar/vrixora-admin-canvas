@@ -564,7 +564,7 @@ function RecordIdentity({ icon: Icon, name, children, portrait }: { icon: typeof
 }
 
 function RecordSearch({ value, onChange, placeholder, labelText }: { value: string; onChange: (value: string) => void; placeholder: string; labelText: string }) {
-  return <label className="relative block min-w-0 flex-1">
+  return <label className="admin-compact-search relative block">
     <span className="sr-only">{labelText}</span>
     <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
     <Input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className={cn("min-h-11 min-w-0 pl-9", premiumControlSurface)} />
@@ -1949,11 +1949,6 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         </TabsContent>
         <TabsContent value="trabajos" className="mt-3">
           <div className="space-y-3 sm:space-y-4">
-            <MarketplaceDispatchReferenceSearch key={projectId} projectId={projectId} enabled={canManageMarketplace && canCustomers}
-              onOpenJob={setJobId} onPending={(match) => {
-                setDispatchReferenceTarget(match);
-                void navigate({to: "/admin/proyectos/$id/$section", params: {id: projectId, section: "trabajos"}, search: {vista: "atencion"}});
-              }} />
             <section className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-3 sm:p-4", premiumSurface)}>
 
               <div className={cn("relative mb-2 flex min-w-0 flex-col gap-2 rounded-[var(--radius-card)] border p-3 sm:mb-3 sm:gap-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between", premiumHeaderSurface)}>
@@ -1964,6 +1959,11 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                       ? "Consultando..."
                       : `${jobRows.length} ${jobRows.length === 1 ? "trabajo" : "trabajos"}`}
                   </span>
+                  <MarketplaceDispatchReferenceSearch key={projectId} projectId={projectId} enabled={canManageMarketplace && canCustomers}
+                    onOpenJob={setJobId} onPending={(match) => {
+                      setDispatchReferenceTarget(match);
+                      void navigate({to: "/admin/proyectos/$id/$section", params: {id: projectId, section: "trabajos"}, search: {vista: "atencion"}});
+                    }} />
 
                   <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/16 bg-emerald-500/[0.055] px-3 py-2 text-[11px] text-emerald-200">
                     <span>Publicados</span>
@@ -2405,7 +2405,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
             backgroundImage="/admin-premium/drivers.svg"
           >
             <div className={cn("mb-3 min-w-0 space-y-2 rounded-[var(--radius-card)] border p-3", premiumHeaderSurface)}>
-              <label className="relative block">
+              <label className="admin-compact-search relative block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-cyan-300" />
                 <span className="sr-only">Buscar conductor por nombre o número de celular</span>
                 <Input

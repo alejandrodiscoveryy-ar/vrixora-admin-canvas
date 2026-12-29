@@ -21,11 +21,37 @@ try{
  const jobCode=(await job.getByTestId("dispatch-reference").innerText()).match(ref)[0];
  const offerCode=(await offer.getByTestId("dispatch-reference").innerText()).match(ref)[0];
  assert.notEqual(jobCode,offerCode);
- await page.getByLabel("Buscar por referencia de servicio").fill("YO "+jobCode);
+ const trigger=page.getByRole("button",{name:"Buscar referencia de servicio",exact:true});
+ await trigger.waitFor();
+ for (const width of [320,360,412,768,1280]) {
+   await page.setViewportSize({width,height:915});
+   assert.equal(await page.getByLabel("Buscar por referencia de servicio",{exact:true}).count(),0);
+   const buttonBox=await trigger.boundingBox();
+   assert.ok(buttonBox.width<140 && buttonBox.width<width*.46,"compact reference button");
+   for (const label of ["Buscar clientes","Buscar pagos"]) {
+     const field=page.getByLabel(label,{exact:true});
+     const bounds=await field.boundingBox();
+     assert.ok(bounds.width<=210 && bounds.width<Math.min(width*.65,240) && bounds.height>=44,"compact labeled search");
+     await field.fill("Ana");
+     assert.equal(await field.inputValue(),"Ana");
+     await field.fill("");
+   }
+   await trigger.click();
+   const panel=page.getByRole("region",{name:"Buscar referencia de servicio"});
+   await panel.waitFor();
+   const panelBox=await panel.boundingBox();
+   assert.ok(panelBox.x>=0 && panelBox.x+panelBox.width<=width+1,"no viewport overflow");
+   await page.keyboard.press("Escape");
+   await panel.waitFor({state:"hidden"});
+ }
+ await page.setViewportSize({width:412,height:915});
+ await trigger.click();
+ await page.getByLabel("Buscar por referencia de servicio",{exact:true}).fill("YO "+jobCode);
  await page.getByRole("button",{name:"Buscar",exact:true}).click();
  await page.getByRole("button",{name:"Ver carrera",exact:true}).click();
  assert.equal(await page.getByTestId("opened-record").innerText(),"50000000-0000-0000-0000-000000000002");
- await page.getByLabel("Buscar por referencia de servicio").fill(offerCode);
+ await trigger.click();
+ await page.getByLabel("Buscar por referencia de servicio",{exact:true}).fill(offerCode);
  await page.getByRole("button",{name:"Buscar",exact:true}).click();
  await page.getByRole("button",{name:"Ver en Atención al cliente",exact:true}).click();
  assert.equal(await page.getByTestId("opened-record").innerText(),"70000000-0000-0000-0000-000000000002");
@@ -54,6 +80,7 @@ try{
  await page.waitForTimeout(500);
  assert.equal(await page.getByTestId("dispatch-reference").count(),0);
  assert.equal(await page.getByRole("region",{name:"Buscar referencia de servicio"}).count(),0);
+ assert.equal(await page.getByRole("button",{name:"Buscar referencia de servicio",exact:true}).count(),0);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log("Actual UI copy/search + disposable SQL references + stale offer + role isolation passed");
 }finally{await browser.close();}

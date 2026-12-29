@@ -4,6 +4,7 @@ import { Copy, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import {
   dispatchReferencesBuildEnabled, readDispatchReferenceReadiness, readDispatchReference,
@@ -59,6 +60,7 @@ export function MarketplaceDispatchReferenceSearch({ projectId, enabled = true, 
   onPending?: (match: DispatchReferenceMatch) => void;
 }) {
   const ready = useDispatchReferenceReady(projectId, enabled);
+  const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [result, setResult] = useState<DispatchReferenceMatch | null>(null);
   const [failure, setFailure] = useState("");
@@ -75,20 +77,29 @@ export function MarketplaceDispatchReferenceSearch({ projectId, enabled = true, 
     } catch { setFailure("No se pudo verificar la referencia. Reintenta."); }
     finally { setBusy(false); }
   };
-  return <section aria-label="Buscar referencia de servicio" className="space-y-2 rounded-xl border border-border/60 bg-background/45 p-3">
-    <label htmlFor="dispatch-reference-search" className="text-sm font-semibold">Buscar por referencia de servicio</label>
-    <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void run(); }}>
-      <Input id="dispatch-reference-search" className="min-w-[10rem] flex-1 font-mono" autoComplete="off"
-        placeholder="Ej. YO TUK-ABCDE" value={value} disabled={busy} maxLength={24}
-        onChange={(event) => { setValue(event.target.value); setResult(null); setFailure(""); }} />
-      <Button type="submit" variant="outline" disabled={!code || busy} className="gap-1"><Search className="size-4"/> Buscar</Button>
-    </form>
-    {failure ? <p role="alert" className="text-xs text-amber-200">{failure}</p> : null}
-    {result ? <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-      <span><strong className="font-mono text-cyan-100">{result.reference}</strong> · {kindLabels[result.entity_kind]}{result.job_id ? " con carrera" : " aún sin carrera vinculada"}</span>
-      {result.job_id ? <Button type="button" size="sm" onClick={() => onOpenJob(result.job_id!)}>Ver carrera</Button>
-        : onPending ? <Button type="button" size="sm" variant="outline" onClick={() => onPending(result)}>Ver en Atención al cliente</Button> : null}
-    </div> : null}
-    <p className="text-[11px] text-muted-foreground">El código identifica el servicio; no acepta carreras ni sustituye la validación del conductor.</p>
-  </section>;
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger asChild>
+      <Button type="button" variant="outline" size="sm" aria-label="Buscar referencia de servicio" title="Buscar referencia de servicio" className="min-h-11 shrink-0 gap-1.5 px-2.5 sm:min-h-9">
+        <Search className="size-4" aria-hidden="true" /> <span>Referencia</span>
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent align="end" collisionPadding={12} className="w-72 max-w-[calc(100vw-1.5rem)] space-y-2 p-3">
+      <section aria-label="Buscar referencia de servicio" className="space-y-2">
+        <label htmlFor="dispatch-reference-search" className="text-sm font-semibold">Buscar por referencia de servicio</label>
+        <form className="flex items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); void run(); }}>
+          <Input id="dispatch-reference-search" className="min-w-0 flex-1 font-mono" autoComplete="off"
+            placeholder="Ej. YO TUK-ABCDE" value={value} disabled={busy} maxLength={24}
+            onChange={(event) => { setValue(event.target.value); setResult(null); setFailure(""); }} />
+          <Button type="submit" variant="outline" disabled={!code || busy} className="min-h-11 shrink-0 px-2" aria-label="Buscar"><Search className="size-4" aria-hidden="true"/></Button>
+        </form>
+        {failure ? <p role="alert" className="text-xs text-amber-200">{failure}</p> : null}
+        {result ? <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span><strong className="font-mono text-cyan-100">{result.reference}</strong> · {kindLabels[result.entity_kind]}{result.job_id ? " con carrera" : " aún sin carrera vinculada"}</span>
+          {result.job_id ? <Button type="button" size="sm" onClick={() => { setOpen(false); onOpenJob(result.job_id!); }}>Ver carrera</Button>
+            : onPending ? <Button type="button" size="sm" variant="outline" onClick={() => { setOpen(false); onPending(result); }}>Ver en Atención al cliente</Button> : null}
+        </div> : null}
+        <p className="text-[11px] text-muted-foreground">El código identifica el servicio; no acepta carreras ni sustituye la validación del conductor.</p>
+      </section>
+    </PopoverContent>
+  </Popover>;
 }
