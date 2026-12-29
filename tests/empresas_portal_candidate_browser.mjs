@@ -50,7 +50,7 @@ try {
  assert.equal(await p.getByLabel("Empresa",{exact:true}).count(),0,"solo Print Market, sin selector de otras empresas");
  assert.match(await p.locator("main").innerText(),/Print Market de prueba/);assert.doesNotMatch(await p.locator("main").innerText(),/Otra empresa de prueba/);
  await p.getByText("Manual de procedimiento",{exact:true}).click();
- assert.match(await p.locator("details[open]").innerText(),/dirección, teléfono, referencia/i);
+ assert.match(await p.locator("details[open]").innerText(),/calle, número y municipio; teléfono de contacto.*referencia/i);
  assert.match(await p.locator("details[open]").innerText(),/nombre del receptor, firma y foto/i);
  assert.doesNotMatch(await p.locator("details[open]").innerText(),/comisión|Administración|Billetera/i);
  await p.getByText("Manual de procedimiento",{exact:true}).click();
