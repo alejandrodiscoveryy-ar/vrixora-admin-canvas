@@ -396,3 +396,25 @@ do $$begin
  if not exists(select 1 from public.licenses where project_id='00000000-0000-0000-0000-000000000102' and user_id='00000000-0000-0000-0000-000000000211') or exists(select 1 from public.licenses where project_id='00000000-0000-0000-0000-000000000102' and user_id='00000000-0000-0000-0000-000000000210') then raise exception 'profile spoof redirected license';end if;
 end $$;
 \echo Isolated onboarding and canonical identity regressions passed.
+
+-- Delayed callback must not mint an unrelated trial after expiration or revoked invitation.
+insert into auth.users(id,email,email_confirmed_at) values
+ ('00000000-0000-0000-0000-000000000216','late-expired@example.test',now()),
+ ('00000000-0000-0000-0000-000000000217','late-revoked@example.test',now());
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
+select public.tuktuk_company_invite(:'ca','late-expired@example.test',48) as late_expired \gset
+select public.tuktuk_company_invite(:'ca','late-revoked@example.test',48) as late_revoked \gset
+select public.tuktuk_company_revoke_invite(:'ca',:'late_revoked');
+reset role;
+update app_private.tuktuk_company_invitations set created_at=now()-interval '3 days',expires_at=now()-interval '1 day' where id=:'late_expired';
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000216',false);
+insert into public.profiles(id,email) values(auth.uid(),'late-expired@example.test');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000217',false);
+insert into public.profiles(id,email) values(auth.uid(),'late-revoked@example.test');
+reset role;
+do $$begin
+ if exists(select 1 from public.licenses where user_id in ('00000000-0000-0000-0000-000000000216','00000000-0000-0000-0000-000000000217')) then raise exception 'late callback minted trial';end if;
+end $$;
+\echo Revoked and expired invitation callback tests passed.
