@@ -94,4 +94,21 @@ try {
  await p.getByRole("button",{name:"Cerrar sesión"}).click();await p.getByRole("button",{name:"Continuar con Google"}).waitFor();assert.equal(await p.getByText("Pendiente de revisión",{exact:true}).count(),0);assert.deepEqual(errors,[]);
  await p.close();console.log(width+" px: revisión de prueba persistida en fixture, sin contactos, cobro ni admin");
  }
+ for(const width of [390,1280]){
+ const p=await b.newPage({viewport:{width,height:900}});const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8917/")?r.continue():r.abort());
+ await p.goto("http://127.0.0.1:8917/?mode=contact");
+ await p.getByRole("button",{name:"Datos de contacto"}).click();
+ await p.getByLabel("Correo comercial").fill("contact@example.test");
+ await p.getByLabel("WhatsApp comercial (internacional)").fill("+5351234567");
+ await p.getByRole("button",{name:"Guardar datos privados"}).click();
+ await p.getByText("Datos guardados y comprobados. No se ha cambiado el acceso.").waitFor();
+ await p.getByRole("button",{name:"Cerrar"}).click();
+ assert.equal(await p.getByText("contact@example.test").count(),0);
+ await p.getByRole("button",{name:"Datos de contacto"}).click();
+ assert.equal(await p.getByLabel("Correo comercial").inputValue(),"contact@example.test");
+ assert.equal(await p.getByLabel("WhatsApp comercial (internacional)").inputValue(),"+5351234567");
+ assert.deepEqual(errors,[]);
+ await p.close();console.log(width+" px: ficha comercial privada, guardar y releer sin acceso externo.");
+ }
 }finally{await b.close()}
