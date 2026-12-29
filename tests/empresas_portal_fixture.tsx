@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { CompanyContactPanel } from "../src/features/admin/CompanyContactPanel";
 import { CompanyPortal } from "../src/features/empresas-candidate/CompanyPortal";
 import type { PortalAPI } from "../src/features/empresas-candidate/portal-api";
 import { syntheticVisualPlan } from "../src/features/empresas-candidate/portal-model";
@@ -22,4 +23,10 @@ const detail:Record<string,OrderDetail>={};const api:PortalAPI={
 const accessPilot:PortalAPI={...api,mode:"access-pilot",async companies(actor){return authorized&&a?.id===actor.id?[one]:[]},async orders(c){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return []},async detail(){throw Error("PILOT_NO_REAL_ORDERS")},async propose(c,deliveries,vehicle){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return syntheticVisualPlan(deliveries,vehicle)},submit:undefined,accept:undefined};
 const reviewRows:ReviewSummary[]=[];
 const reviewPilot:PortalAPI={...accessPilot,async reviewList(c){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return [...reviewRows]},async reviewSubmit(c,ds,p,_key){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");const r:ReviewSummary={id:crypto.randomUUID(),company_id:c.id,delivery_count:ds.length,vehicle:p.routes[0].vehicle,route_counts:p.routes.map(r=>r.keys.length),state:"pending",reason:null,created_at:new Date().toISOString(),decided_at:null};reviewRows.push(r);return r}};
-const mode=new URL(location.href).searchParams.get("mode");createRoot(root).render(<CompanyPortal api={mode==="review"?reviewPilot:mode==="access"?accessPilot:api}/>);
+const mode=new URL(location.href).searchParams.get("mode");let savedContact:unknown=null;
+const contactRPC=async(name:string,args:Record<string,unknown>)=>{
+ if(name==="admin_tuktuk_company_print_market_contact_get")return savedContact;
+ if(name==="admin_tuktuk_company_print_market_contact_save"){savedContact={company_id:one.id,version:1,email:args.p_email,whatsapp:args.p_whatsapp};return savedContact}
+ throw Error("Unexpected RPC");
+};
+createRoot(root).render(mode==="contact"?<CompanyContactPanel projectId={one.project_id} rpc={contactRPC}/>:<CompanyPortal api={mode==="review"?reviewPilot:mode==="access"?accessPilot:api}/>);

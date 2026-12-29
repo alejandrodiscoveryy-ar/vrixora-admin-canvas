@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 reset role;
+\ir ../../docs/security/tuktuk-company-contact-admin-candidate.sql
 \ir ../../docs/security/tuktuk-company-review-inbox-candidate.sql
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);

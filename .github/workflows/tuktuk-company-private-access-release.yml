@@ -10,6 +10,10 @@ on:
       - 'docs/security/tuktuk-company-review-inbox-candidate.sql'
       - 'supabase/verification/company_review_inbox_fixture.sql'
       - 'src/features/admin/CompanyReviewInbox.tsx'
+      - 'src/features/admin/CompanyContact*.tsx'
+      - 'src/features/admin/CompanyAccessProvisioning.tsx'
+      - 'docs/security/tuktuk-company-contact-admin-candidate.sql'
+      - 'supabase/verification/company_contact_admin_fixture.sql'
       - 'src/features/admin/TuktukManualSection.tsx'
       - 'supabase/verification/company_access*fixture.sql'
       - 'tests/empresas_portal_*'
@@ -47,6 +51,14 @@ jobs:
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d access_release -Atc "select version()" | grep 'PostgreSQL 17'
           psql -h 127.0.0.1 -U postgres -d access_release -v ON_ERROR_STOP=1 -f supabase/verification/company_access_only_base_fixture.sql -f supabase/verification/company_access_pilot_disposable_fixture.sql -f supabase/verification/company_review_inbox_fixture.sql
+      - name: Contact-only administration on a separate disposable database
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          docker run --rm -d --name contact-pg -e POSTGRES_PASSWORD=synthetic -e POSTGRES_DB=contact_only -p 5433:5432 postgres:17
+          trap 'docker stop contact-pg >/dev/null || true' EXIT
+          for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -p 5433 -U postgres && break; sleep 1; done
+          psql -h 127.0.0.1 -p 5433 -U postgres -d contact_only -v ON_ERROR_STOP=1 -f supabase/verification/company_access_only_base_fixture.sql -f supabase/verification/company_contact_admin_fixture.sql
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.2

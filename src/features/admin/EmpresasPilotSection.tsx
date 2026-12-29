@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { getElToqueIntegration } from "@/lib/eltoque-integration";
 import CompanyReviewInbox from "./CompanyReviewInbox";
 import CompanyAccessProvisioning from "./CompanyAccessProvisioning";
+import CompanyContactAdmin from "./CompanyContactAdmin";
 import demoDocument from "./empresas-pilot/demo.html?raw";
 
 function havanaDay(d: Date) { return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Havana",year:"numeric",month:"2-digit",day:"2-digit"}).format(d); }
@@ -60,6 +61,7 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
   }
   return (
     <section className="min-w-0 px-1 sm:px-2" aria-label="Empresas · piloto de logística">
+      <CompanyContactAdmin projectId={projectId}/>
       <CompanyAccessProvisioning projectId={projectId}/>
       <CompanyReviewInbox projectId={projectId}/>
       {!rate ? <div className="p-4 text-sm">{rateError ? <>No se puede consultar la tasa USD/CUP vigente de elTOQUE. <Button type="button" variant="ghost" onClick={reset}>Reintentar</Button></> : "Consultando la tasa vigente de elTOQUE…"}</div> : <iframe

@@ -50,6 +50,6 @@ test("synthetic route intentions and business contacts stay outside company proj
  const c="11111111-1111-4111-8111-111111111111",raw={id:c,company_id:c,delivery_count:4,vehicle:"triciclo",route_counts:[2,2],state:"reviewed",reason:null,created_at:"2026-12-29",decided_at:"2026-12-29",company_name:"Print Market",pilot_assignments:[{route_ordinal:1,synthetic_slot:2,driver_id:"fake"}]};
  const r=reviewSummary(raw,c);expect(r).not.toHaveProperty("pilot_assignments");expect(reviewSummary(raw,undefined,true).pilot_assignments).toEqual([{route_ordinal:1,synthetic_slot:2}]);
  expect(()=>reviewSummary({...raw,pilot_assignments:[{route_ordinal:3,synthetic_slot:1}]},undefined,true)).toThrow();
- const i=file("src/features/admin/CompanyReviewInbox.tsx"),p=file("src/features/admin/CompanyAccessProvisioning.tsx");expect(i).toContain("Guardar intención");expect(i).toContain("Selección sintética");expect(i).not.toMatch(/marketplace_jobs|driver_id|sendWhatsApp|dispatch/);
- expect(p).toContain("VITE_EMPRESAS_COMPANY_CONTACT_ENABLED");expect(p).toContain("tuktuk_company_contact_save");expect(p).toContain("Datos privados de gestión");
+ const i=file("src/features/admin/CompanyReviewInbox.tsx"),p=file("src/features/admin/CompanyContactAdmin.tsx"),cfile=file("src/features/admin/CompanyContactPanel.tsx");expect(i).toContain("Guardar intención");expect(i).toContain("Selección sintética");expect(i).not.toMatch(/marketplace_jobs|driver_id|sendWhatsApp|dispatch/);
+ expect(p).toContain('permissions.includes("members.manage")');expect(cfile).toContain("admin_tuktuk_company_print_market_contact_save");expect(cfile).toContain("No requiere habilitar Google");expect(cfile).not.toContain("tuktuk_company_prepare_print_market");
 });
