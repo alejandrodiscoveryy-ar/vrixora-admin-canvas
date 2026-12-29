@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'docs/security/tuktuk-company-access-candidate.sql'
+      - 'docs/security/tuktuk-company-onboarding-candidate.sql'
       - 'docs/security/tuktuk-company-access-review.md'
       - 'supabase/verification/company_access_disposable_fixture.sql'
       - '.github/workflows/tuktuk-company-access-isolated.yml'
