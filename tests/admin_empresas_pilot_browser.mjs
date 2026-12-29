@@ -53,11 +53,15 @@ try {
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),true);
     assert.ok(await f.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"sin desbordamiento");
     await f.getByRole("button",{name:"Continuar a rutas"}).click();
-    const mapBox=await f.locator(".route-map").boundingBox(), controlBox=await f.locator(".route-planning").boundingBox(), resultBox=await f.locator(".route-results").boundingBox();
-    assert.ok(resultBox.y>=controlBox.y+controlBox.height,"recorridos debajo de la planificación");
+    const mapBox=await f.locator(".route-map").boundingBox(), controlBox=await f.locator(".route-planning").boundingBox();
+    assert.equal(await f.locator(".route-results").count(),0,"solicitud no aparece antes de calcular");
+    assert.match(await f.locator(".load-summary summary").innerText(),/3 paquetes/);
     if(width>720){assert.ok(controlBox.x>=mapBox.x+mapBox.width-1,"controles a la derecha del mapa");assert.ok(Math.abs(controlBox.y-mapBox.y)<3,"planificación y mapa a la misma altura");}else assert.ok(controlBox.y<mapBox.y,"en móvil, planificación antes del mapa");
     await f.getByRole("button",{name:"Proponer recorridos automáticamente"}).click();
     assert.equal(await f.locator(".route").count(),1);
+    const plannedBox=await f.locator(".route-planning").boundingBox(), resultBox=await f.locator(".route-results").boundingBox();
+    assert.ok(resultBox.y>=plannedBox.y+plannedBox.height,"recorridos aparecen debajo de la planificación");
+    assert.ok(await f.getByRole("button",{name:"Solicitar revisión a TukTuk"}).isVisible());
     await f.locator("#capacityPackages").fill("1");
     await f.getByRole("button",{name:"Proponer recorridos automáticamente"}).click();
     assert.equal(await f.locator(".route").count(),3);
