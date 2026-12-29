@@ -15,10 +15,16 @@ run('plan(1)');eq(run('stats()'),[3,1,0,0]);eq(run('routes[0].ids[0]'),'PK-002')
 run('plan(2)');eq(run('routes.map(r=>r.ids.length)'),[2,1]);eq(run('new Set(routes.flatMap(r=>r.ids)).size'),3);
 run('maxPackages=1;submitPlan()');eq(run('submitted'),false);run('maxPackages=20');
 run('departureTime="13:00";submitPlan()');eq(run('submitted'),false);run('departureTime="08:00"');
+eq(run('routes.reduce((a,r)=>a+quoteRoute(r).price,0)'),7500);eq(run('quoteFor(5).usd'),12.5);
+eq(run('quoteFor(5).price'),12500);
 run('submitPlan()');eq(run('routes.map(r=>r.state)'),['Por revisar','Por revisar']);
+eq(run('acceptedQuote.name'),'Conuco');eq(run('routes[0].price'),5000);
+run('demoCompanies[0].usdCents=500;fxCents=120000;');eq(run('quoteRoute(routes[0]).price'),5000);
+eq(run('quoteFor(2,{...demoCompanies[1],fxCents:100000}).price'),6000);
+eq(run('quoteRoute(routes[0]).commission'),750);eq(run('quoteRoute(routes[0]).net'),4250);
 eq(run('eligible(routes[0],"Conductor D")'),false);eq(run('eligible(routes[0],"Conductor E")'),false);
-run('role="admin";selected=0;render()');el('#person').value='Conductor A';el('#vehicle').value='Triciclo';el('#price').value='40000';el('#capacity').value='no';run('offer()');eq(run('routes[0].state'),'Por revisar');
-el('#capacity').value='yes';run('offer()');eq(run('routes[0].state'),'Ofertado');run('role="driver";acceptOffer()');eq(run('routes[0].state'),'Asignado');
+run('role="admin";selected=0;render()');el('#person').value='Conductor A';el('#vehicle').value='Triciclo';el('#price').value='999999';el('#capacity').value='no';run('offer()');eq(run('routes[0].state'),'Por revisar');
+el('#capacity').value='yes';run('offer()');eq(run('routes[0].state'),'Ofertado');eq(run('routes[0].price'),5000);run('role="driver";acceptOffer()');eq(run('routes[0].state'),'Asignado');
 run('pickup()');eq(run('routes[0].state'),'En ruta');el('#recipient').value='Receptor de prueba';run('drawn=false;deliver()');eq(run('stats()[2]'),0);run("drawn=true;photoURL='data:image/png;base64,DEMO';deliver()");eq(run('stats()[2]'),1);
 el('#reason').value='Destinatario ausente';run('issue()');eq(run('stats()[3]'),1);run('finish()');eq(run('routes[0].state'),'Cerrado');
 run('role="company";companyTab="reports";render()');assert(items['#app'].innerHTML.includes('Cerrado')||items['#app'].innerHTML.includes('Entregado'));run('role="proposal";render()');assert(items['#app'].innerHTML.includes('Modelo comercial'));
