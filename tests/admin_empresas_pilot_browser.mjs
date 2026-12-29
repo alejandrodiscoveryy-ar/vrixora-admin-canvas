@@ -31,7 +31,9 @@ try {
     assert.equal(await f.locator("#demoViews").isVisible(),false);
     assert.equal(await f.locator(".company-360-head h2").innerText(),"Print Market");
     assert.equal(await f.locator(".company-360-head .eyebrow").count(),0);
-    await f.locator("#open-company-portal").click();
+    assert.ok(await f.getByRole("button",{name:"Vista del cliente",exact:true}).isVisible());
+    assert.equal(await f.locator("#open-company-portal svg[aria-hidden='true']").count(),1);
+    await f.getByRole("button",{name:"Vista del cliente",exact:true}).click();
     assert.ok(await f.locator("#return-company-360").isVisible());
     assert.equal(await f.locator("#demoViews").isVisible(),false,"portal no muestra navegación de administración");
     assert.match(await f.locator(".company-preview-head").innerText(),/Print Market/);
