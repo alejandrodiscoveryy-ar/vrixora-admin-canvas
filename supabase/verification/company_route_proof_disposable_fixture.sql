@@ -31,7 +31,7 @@ select public.tuktuk_company_invite(:'ca','route-other-member@example.test',48) 
 select set_config('routing.ca',:'ca',false),set_config('routing.cb',:'cb',false);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000231',false);
 select public.tuktuk_company_claim(:'ib');
-select public.tuktuk_company_create_order(:'cb',gen_random_uuid(),'[{"parcel_key":"QB","address":"Otra calle","phone":"55550001","reference":"Puerta"}]','[{"vehicle_type":"moto","parcel_keys":["QB"]}]') as ob \gset
+select public.tuktuk_company_create_order(:'cb',gen_random_uuid(),'[{"parcel_key":"QB","recipient_name":"Receptor ficticio QB","address":"Otra calle","phone":"55550001","reference":"Puerta"}]','[{"vehicle_type":"moto","parcel_keys":["QB"]}]') as ob \gset
 select id as pb from public.tuktuk_company_parcels where order_id=:'ob' \gset
 select set_config('routing.other_order',:'ob',false),set_config('routing.other_parcel',:'pb',false);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000232',false);
@@ -39,9 +39,9 @@ select public.tuktuk_company_claim(:'ic');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000230',false);
 select public.tuktuk_company_claim(:'ia');
 select public.tuktuk_company_create_order(:'ca',gen_random_uuid(),'[
- {"parcel_key":"P1","address":"Calle 1","phone":"55550001","reference":"Puerta 1"},
- {"parcel_key":"P2","address":"Calle 2","phone":"55550002","reference":"Puerta 2"},
- {"parcel_key":"P3","address":"Calle 3","phone":"55550003","reference":"Puerta 3"}]',
+ {"parcel_key":"P1","recipient_name":"Receptor ficticio P1","address":"Calle 1","phone":"55550001","reference":"Puerta 1"},
+ {"parcel_key":"P2","recipient_name":"Receptor ficticio P2","address":"Calle 2","phone":"55550002","reference":"Puerta 2"},
+ {"parcel_key":"P3","recipient_name":"Receptor ficticio P3","address":"Calle 3","phone":"55550003","reference":"Puerta 3"}]',
  '[{"vehicle_type":"triciclo","parcel_keys":["P1","P2"]},{"vehicle_type":"moto","parcel_keys":["P3"]}]') as oa \gset
 select id as p1 from public.tuktuk_company_parcels where order_id=:'oa' and parcel_key='P1' \gset
 select id as p2 from public.tuktuk_company_parcels where order_id=:'oa' and parcel_key='P2' \gset

@@ -95,7 +95,7 @@ select set_config('dispatch.exec',:'exec',false);
 do $$declare b jsonb;e uuid:=current_setting('dispatch.exec')::uuid;begin
  if app_private.tuktuk_company_bind_native_assignment(current_setting('dispatch.approval')::uuid,'00000000-0000-0000-0000-000000000821','00000000-0000-0000-0000-000000000822')<>e then raise exception 'assignment retry changed';end if;
  b:=app_private.tuktuk_company_assigned_itinerary(e);
- if jsonb_array_length(b->'stops')<>1 or b->'stops'->0->>'phone'<>'55550002' or b->'stops'->0->>'address'<>'Calle fixture dos' or b->'stops'->0->>'reference'<>'Puerta 2' then raise exception 'assigned itinerary mismatch';end if;
+ if jsonb_array_length(b->'stops')<>1 or b->'stops'->0->>'recipient_name'<>'Receptor ficticio Q2' or b->'stops'->0->>'phone'<>'55550002' or b->'stops'->0->>'address'<>'Calle fixture dos' or b->'stops'->0->>'reference'<>'Puerta 2' then raise exception 'assigned itinerary mismatch';end if;
  begin update app_private.tuktuk_company_execution_links set quote_id=gen_random_uuid() where id=e;raise exception 'link rewrite allowed';exception when object_not_in_prerequisite_state then null;end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000802',false);
