@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -157,10 +158,11 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const companyCandidate = useRouterState({select:state=>/^\/empresas(?:\/|$)/.test(state.location.pathname)});
 
   return (
     <QueryClientProvider client={queryClient}>
-      <PwaExperience />
+      {!companyCandidate && <PwaExperience />}
       <Outlet />
     </QueryClientProvider>
   );
