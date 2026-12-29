@@ -173,6 +173,7 @@ jobs:
           export PULSE_VISUAL_SCREENSHOTS="$RUNNER_TEMP/pulse-visual-screenshots"
           bun tests/admin_pulso_visual_fixture.tsx > "$PULSE_VISUAL_HTML"
           node tests/admin_pulso_visual_browser.mjs
+          node tests/admin_empresas_pilot_browser.mjs
           ./node_modules/.bin/vite --config tests/pulse-dashboard-browser.vite.mjs > "$RUNNER_TEMP/pulse-dashboard-vite.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/pulse-dashboard-vite.log"' EXIT
