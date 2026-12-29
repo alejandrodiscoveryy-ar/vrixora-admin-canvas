@@ -81,18 +81,24 @@ try {
     assert.equal(await f.locator(".route").count(),2);
     await f.getByRole("button",{name:"Solicitar revisión a TukTuk"}).click();
     await f.locator('[data-role="admin"]').click();
-    assert.equal(await f.locator("#person option").filter({hasText:"Conductor D"}).count(),0);
-    await f.locator("#person").selectOption("Conductor A");
-    await f.locator("#vehicle").selectOption("Triciclo");
-    assert.equal(await f.locator("#price").getAttribute("readonly"),"");
+    assert.equal(await f.locator(".kpi").count(),0);
+    assert.equal(await f.locator(".map").count(),0);
+    assert.equal(await f.locator("#person").count(),0);
     assert.match(await f.locator("#quoteSummary").innerText(),/Conuco/);
     assert.match(await f.locator("#quoteSummary").innerText(),/7[.,]50 USD/);
     await f.locator("#agreementCompany").selectOption("other");
     await f.locator("#agreementRate").fill("4");
+    await f.locator("#agreementCommission").fill("20");
+    assert.equal(await f.locator("#agreementFx").count(),0);
     await f.getByRole("button",{name:"Guardar acuerdo de prueba"}).click();
     assert.match(await f.locator("#quoteSummary").innerText(),/Conuco/);
     assert.match(await f.locator("#quoteSummary").innerText(),/7[.,]50 USD/);
-    await f.locator("#capacity").selectOption("yes");
+    await f.locator('[data-role="proposal"]').click();
+    assert.equal(await f.locator("#agreementName").count(),0);
+    assert.equal(await f.locator("#person option").filter({hasText:"Conductor D"}).count(),0);
+    await f.locator("#person").selectOption("Conductor A");
+    await f.locator("#vehicle").selectOption("Triciclo");
+    assert.equal(await f.locator("#price").getAttribute("readonly"),"");
     await f.locator("#capacity").selectOption("yes");
     assert.match(await f.locator("#financeBox").innerText(),/750 CUP/);
     await f.getByRole("button",{name:"Buscar conductor verificado (demo)"}).click();
@@ -127,7 +133,7 @@ try {
     if(process.env.PULSE_VISUAL_SCREENSHOTS) await page.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-"+width+".png")});
     assert.deepEqual(errors,[]);
     // Repeat the initial flow with the production-style opaque frame and resize protocol.
-    const embedded = html.replace("<body>","<body data-embedded=\"true\">");
+    const embedded = html.replace("<body>","<body data-embedded=\"true\" data-fx-cents=\"97000\" data-fx-date=\"2026-12-29T17:05:00Z\">");
     const embedPage=await browser.newPage({viewport:{width,height:900}});
     embedPage.on("pageerror",e=>errors.push(e.message));
     await embedPage.setContent('<html><body style="margin:0"><script>window.addEventListener("message",e=>{let el=document.querySelector("iframe");if(e.origin==="null"&&e.source===el?.contentWindow&&e.data?.kind==="TUKTUK_EMPRESAS_SHOW_TOP"){el.dataset.shown="true";el.scrollIntoView({block:"start",behavior:"auto"})};if(e.origin==="null"&&e.source===el?.contentWindow&&e.data?.kind==="TUKTUK_EMPRESAS_HEIGHT"&&Number.isFinite(e.data.height)&&e.data.height>0&&e.data.height<150000){el.style.height=Math.max(180,Math.ceil(e.data.height)+2)+"px";el.dataset.measured="true"}})</script><iframe onload="this.contentWindow.postMessage({kind:\'TUKTUK_EMPRESAS_MEASURE\'},\'*\')" title="Empresas" scrolling="no" style="width:100%;height:600px;border:0" sandbox="allow-scripts allow-forms allow-downloads" srcdoc="'+quote(embedded)+'"></iframe></body></html>');

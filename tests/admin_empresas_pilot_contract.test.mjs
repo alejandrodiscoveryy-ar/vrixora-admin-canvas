@@ -44,3 +44,5 @@ test('Empresas se integra en la cabecera y ajusta su altura sin scroll anidado',
   assert.match(demo,/parent\.postMessage\(\{kind:'TUKTUK_EMPRESAS_HEIGHT',height:h\}/);
   assert.doesNotMatch(demo,/max-height:360px;overflow:auto/);
 });
+
+test('Empresas reuses the read-only elTOQUE integration without changing the iframe network boundary',()=>{const component=read('src/features/admin/EmpresasPilotSection.tsx'),demo=read('src/features/admin/empresas-pilot/demo.html');assert.match(component,/getElToqueIntegration\(projectId\)/);assert.match(component,/rateSource !== "elTOQUE"/);assert.match(component,/lastAutoSyncStatus !== "ok"/);assert.match(component,/havanaDay\(updated\)/);assert.match(component,/data-fx-cents/);assert.doesNotMatch(component,/saveElToqueIntegration|syncElToqueNow/);assert.doesNotMatch(demo,/id="agreementFx"/);assert.match(demo,/id="agreementCommission"/);assert.match(demo,/id="agreementName"/);assert.match(demo,/Nueva empresa/);});

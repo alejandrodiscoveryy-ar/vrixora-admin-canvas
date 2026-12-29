@@ -1,16 +1,31 @@
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getElToqueIntegration } from "@/lib/eltoque-integration";
 import demoDocument from "./empresas-pilot/demo.html?raw";
 
-const embeddedDocument = demoDocument.replace("<body>", '<body data-embedded="true">');
+function havanaDay(d: Date) { return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Havana",year:"numeric",month:"2-digit",day:"2-digit"}).format(d); }
+function exchangeSnapshot(settings: Awaited<ReturnType<typeof getElToqueIntegration>>) {
+  const updated = new Date(settings.rateUpdatedAt);
+  if (settings.rateSource !== "elTOQUE" || settings.baseCurrency !== "USD" || settings.chargeCurrency !== "CUP" || settings.autoCurrency !== "USD" || !settings.autoSyncEnabled || settings.lastAutoSyncStatus !== "ok" || !Number.isFinite(settings.currentRate) || settings.currentRate <= 0 || settings.currentRate > 100000 || !Number.isFinite(updated.getTime()) || havanaDay(updated) !== havanaDay(new Date())) throw new Error("La tasa USD/CUP de elTOQUE de hoy no está disponible.");
+  return { cents: Math.round(settings.currentRate * 100), date: updated.toISOString() };
+}
 /**
  * Isolated review only: opaque origin and deny-by-default CSP remain intact.
- * Parent/child communication is limited to bounded visual height and a scroll-to-section signal.
+ * Only a validated read-only USD/CUP rate/date is embedded; messaging remains limited to visual height and scroll.
  */
-export default function EmpresasPilotSection() {
+export default function EmpresasPilotSection({ projectId }: { projectId: string }) {
   const [revision, setRevision] = useState(0);
   const [height, setHeight] = useState(600);
+  const [rate, setRate] = useState<{cents:number;date:string} | null>(null);
+  const [rateError,setRateError] = useState(false);
+  useEffect(() => {
+    let cancelled=false;
+    setRate(null);setRateError(false);
+    getElToqueIntegration(projectId).then(exchangeSnapshot).then(value=>{if(!cancelled)setRate(value)}).catch(()=>{if(!cancelled)setRateError(true)});
+    return ()=>{cancelled=true};
+  },[projectId,revision]);
+  const embeddedDocument=rate ? demoDocument.replace("<body>", `<body data-embedded="true" data-fx-cents="${rate.cents}" data-fx-date="${rate.date}">`) : "";
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const measure = (event: MessageEvent) => {
@@ -33,7 +48,7 @@ export default function EmpresasPilotSection() {
   }
   return (
     <section className="min-w-0" aria-label="Empresas · piloto de logística">
-      <iframe
+      {!rate ? <div className="p-4 text-sm">{rateError ? <>No se puede consultar la tasa USD/CUP vigente de elTOQUE. <Button type="button" variant="ghost" onClick={reset}>Reintentar</Button></> : "Consultando la tasa vigente de elTOQUE…"}</div> : <iframe
         ref={frame}
         key={revision}
         title="TukTuk Empresas - demostración interactiva"
@@ -44,7 +59,7 @@ export default function EmpresasPilotSection() {
         onLoad={() => frame.current?.contentWindow?.postMessage({kind: "TUKTUK_EMPRESAS_MEASURE"}, "*")}
         className="block w-full scroll-mt-14 border-0 bg-transparent"
         style={{ height }}
-      />
+      />}
       <div className="flex justify-end">
         <Button type="button" variant="ghost" size="sm" onClick={reset}>
           <RotateCcw className="size-4" /> Reiniciar demostración
