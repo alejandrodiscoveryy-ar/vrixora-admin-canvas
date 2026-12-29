@@ -53,8 +53,15 @@ try {
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),true);
     assert.ok(await f.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"sin desbordamiento");
     await f.getByRole("button",{name:"Continuar a rutas"}).click();
+    const mapBox=await f.locator(".route-map").boundingBox(), controlBox=await f.locator(".route-planning").boundingBox();
+    assert.equal(await f.locator(".route-results").count(),0,"solicitud no aparece antes de calcular");
+    assert.match(await f.locator(".load-summary summary").innerText(),/3 paquetes/);
+    if(width>720){assert.ok(controlBox.x>=mapBox.x+mapBox.width-1,"controles a la derecha del mapa");assert.ok(Math.abs(controlBox.y-mapBox.y)<3,"planificación y mapa a la misma altura");}else assert.ok(controlBox.y<mapBox.y,"en móvil, planificación antes del mapa");
     await f.getByRole("button",{name:"Proponer recorridos automáticamente"}).click();
     assert.equal(await f.locator(".route").count(),1);
+    const plannedBox=await f.locator(".route-planning").boundingBox(), resultBox=await f.locator(".route-results").boundingBox();
+    assert.ok(resultBox.y>=plannedBox.y+plannedBox.height,"recorridos aparecen debajo de la planificación");
+    assert.ok(await f.getByRole("button",{name:"Solicitar revisión a TukTuk"}).isVisible());
     await f.locator("#capacityPackages").fill("1");
     await f.getByRole("button",{name:"Proponer recorridos automáticamente"}).click();
     assert.equal(await f.locator(".route").count(),3);
@@ -106,7 +113,7 @@ try {
     const embedded = html.replace("<body>","<body data-embedded=\"true\">");
     const embedPage=await browser.newPage({viewport:{width,height:900}});
     embedPage.on("pageerror",e=>errors.push(e.message));
-    await embedPage.setContent('<html><body style="margin:0"><script>window.addEventListener("message",e=>{let el=document.querySelector("iframe");if(e.origin==="null"&&e.source===el?.contentWindow&&e.data?.kind==="TUKTUK_EMPRESAS_HEIGHT"&&Number.isFinite(e.data.height)&&e.data.height>0&&e.data.height<150000){el.style.height=Math.max(180,Math.ceil(e.data.height)+2)+"px";el.dataset.measured="true"}})</script><iframe onload="this.contentWindow.postMessage({kind:\'TUKTUK_EMPRESAS_MEASURE\'},\'*\')" title="Empresas" scrolling="no" style="width:100%;height:600px;border:0" sandbox="allow-scripts allow-forms allow-downloads" srcdoc="'+quote(embedded)+'"></iframe></body></html>');
+    await embedPage.setContent('<html><body style="margin:0"><script>window.addEventListener("message",e=>{let el=document.querySelector("iframe");if(e.origin==="null"&&e.source===el?.contentWindow&&e.data?.kind==="TUKTUK_EMPRESAS_SHOW_TOP"){el.dataset.shown="true";el.scrollIntoView({block:"start",behavior:"auto"})};if(e.origin==="null"&&e.source===el?.contentWindow&&e.data?.kind==="TUKTUK_EMPRESAS_HEIGHT"&&Number.isFinite(e.data.height)&&e.data.height>0&&e.data.height<150000){el.style.height=Math.max(180,Math.ceil(e.data.height)+2)+"px";el.dataset.measured="true"}})</script><iframe onload="this.contentWindow.postMessage({kind:\'TUKTUK_EMPRESAS_MEASURE\'},\'*\')" title="Empresas" scrolling="no" style="width:100%;height:600px;border:0" sandbox="allow-scripts allow-forms allow-downloads" srcdoc="'+quote(embedded)+'"></iframe></body></html>');
     const ef=embedPage.frameLocator("iframe");
     await ef.locator(".kpi b").first().waitFor();
     await embedPage.locator("iframe[data-measured=true]").waitFor();
@@ -118,6 +125,10 @@ try {
     for(let i=0;i<20&&!(await insideFits());i++) await new Promise(r=>setTimeout(r,100));
     assert.ok(await insideFits(),"un solo desplazamiento principal al abrir formulario");
     assert.equal(await ef.locator(".company-orders > .row button").filter({hasText:"Continuar a rutas"}).count(),1);
+    await ef.getByRole("button",{name:"Cancelar",exact:true}).click();
+    await ef.getByRole("button",{name:"Rutas",exact:true}).click();
+    await embedPage.locator("iframe[data-shown=true]").waitFor();
+    assert.equal(await ef.getByRole("heading",{name:"Organizar recorridos"}).isVisible(),true);
     assert.deepEqual(errors,[]);
     console.log(width+"px: planificación, identidad, altura dinámica, reparto, firma y evidencia verificados, sin red");
     await embedPage.close();

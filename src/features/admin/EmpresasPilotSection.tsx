@@ -6,7 +6,7 @@ import demoDocument from "./empresas-pilot/demo.html?raw";
 const embeddedDocument = demoDocument.replace("<body>", '<body data-embedded="true">');
 /**
  * Isolated review only: opaque origin and deny-by-default CSP remain intact.
- * The sole parent/child communication is a bounded visual height measurement.
+ * Parent/child communication is limited to bounded visual height and a scroll-to-section signal.
  */
 export default function EmpresasPilotSection() {
   const [revision, setRevision] = useState(0);
@@ -15,6 +15,10 @@ export default function EmpresasPilotSection() {
   useEffect(() => {
     const measure = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== "null") return;
+      if (event.data?.kind === "TUKTUK_EMPRESAS_SHOW_TOP") {
+        frame.current?.scrollIntoView({ block: "start", behavior: "auto" });
+        return;
+      }
       if (event.data?.kind !== "TUKTUK_EMPRESAS_HEIGHT" ||
           typeof event.data.height !== "number" || !Number.isFinite(event.data.height) ||
           event.data.height < 1 || event.data.height > 150000) return;
@@ -38,7 +42,7 @@ export default function EmpresasPilotSection() {
         srcDoc={embeddedDocument}
         scrolling="no"
         onLoad={() => frame.current?.contentWindow?.postMessage({kind: "TUKTUK_EMPRESAS_MEASURE"}, "*")}
-        className="block w-full border-0 bg-transparent"
+        className="block w-full scroll-mt-14 border-0 bg-transparent"
         style={{ height }}
       />
       <div className="flex justify-end">
