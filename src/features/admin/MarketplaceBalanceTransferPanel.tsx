@@ -1,3 +1,4 @@
+import { ArrowLeftRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -30,8 +31,8 @@ function Picker({label, query, selected, excluded, wallets, search, choose}:{
  {key && !hits.length && <div>No hay coincidencias.</div>}</>}
  </fieldset>;
 }
-export default function MarketplaceBalanceTransferPanel({projectId, canManage, wallets, onTransferred}:{
- projectId:string; canManage:boolean; wallets:Wallet[]; onTransferred:()=>void;
+export default function MarketplaceBalanceTransferPanel({projectId, canManage, wallets, onTransferred, compact=false}:{
+ projectId:string; canManage:boolean; wallets:Wallet[]; onTransferred:()=>void; compact?:boolean;
 }) {
  const readiness=useQuery({
   queryKey:["marketplace-real-balance-transfer-ready",projectId], enabled:canManage,
@@ -93,7 +94,7 @@ export default function MarketplaceBalanceTransferPanel({projectId, canManage, w
  }
  if(!active) return null;
  return <Dialog open={open} onOpenChange={(next)=>{if(!next&&(stage||uncertain))return;setOpen(next);if(!next){setConflict(false);setForm(empty);setPreview(null);setNotice("");setFolio("");setReview(false);setSameOwner(false);}}}>
- <DialogTrigger asChild><Button type="button" size="sm" variant="outline">Trasladar saldo por cambio de cuenta</Button></DialogTrigger>
+ <DialogTrigger asChild><Button type="button" size="sm" variant="outline" aria-label="Trasladar saldo por cambio de cuenta" title="Trasladar saldo por cambio de cuenta" className={compact ? "min-h-11 min-w-11 gap-1.5 px-2 sm:min-h-9" : undefined}>{compact && <ArrowLeftRight className="size-4" aria-hidden="true"/>}<span className={compact ? "admin-compact-control-label" : undefined}>Trasladar saldo por cambio de cuenta</span></Button></DialogTrigger>
  <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
  <DialogHeader><DialogTitle>Trasladar saldo por cambio de cuenta</DialogTitle><DialogDescription>Solo entre cuentas verificadas de la misma persona. No incluye saldo promocional, crédito ni fondos reservados.</DialogDescription></DialogHeader>
  {folio?<p role="status" className="break-all">Traslado confirmado: {cup(amount)}. Folio común: <strong>{folio}</strong></p>:conflict?null:<>

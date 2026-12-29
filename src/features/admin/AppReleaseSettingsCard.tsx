@@ -1,3 +1,4 @@
+import { CompactSearchPopover } from "@/components/admin/CompactListToolbar";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellRing, CheckCheck, ChevronDown, ChevronUp, CircleHelp, ExternalLink, Loader2, Megaphone, RefreshCw, ShieldCheck, Smartphone, Users, Wrench } from "lucide-react";
@@ -570,9 +571,8 @@ export default function AppReleaseSettingsCard({ projectId, canManage, hasUnsave
                     <h4 className="text-sm font-semibold text-text-primary">{detailLabels[detailFilter]}</h4>
                     <p className="text-xs text-text-secondary">{adoptionSegments.find(([value]) => value === adoptionScope)?.[1]} · detalle bajo demanda · fechas de Cuba</p>
                   </div>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setDetailFilter(null)}>Cerrar detalle</Button>
+                  <div className="flex shrink-0 items-center gap-1"><CompactSearchPopover appearance="premium" label="Buscar usuario" placeholder="Nombre o identificador" value={detailSearch} onChange={setDetailSearch}/><Button type="button" size="sm" variant="outline" onClick={() => setDetailFilter(null)}>Cerrar detalle</Button></div>
                 </div>
-                <Input className="admin-compact-search" aria-label="Buscar usuario" placeholder="Buscar nombre o identificador" value={detailSearch} onChange={e => setDetailSearch(e.target.value)} />
                 {detailsQuery.isError ? <p role="alert" className="text-xs text-destructive">No se pudo consultar el detalle. <button type="button" className="underline" onClick={() => void detailsQuery.refetch()}>Reintentar</button></p>
                   : detailsQuery.isFetching ? <p role="status" className="text-xs text-text-secondary">Consultando usuarios…</p>
                   : <>

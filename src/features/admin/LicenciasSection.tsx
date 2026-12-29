@@ -69,7 +69,6 @@ import { ResponsiveContainer, BarChart, Bar, CartesianGrid, XAxis, YAxis, Toolti
 import { adminChartTooltipProps } from "@/lib/chart-theme";
 import {
   MobileActionsMenu,
-  MobileFiltersPanel,
   MobileLoadMore,
 } from "@/components/admin/MobileAdminSystem";
 import { DataToolbar } from "@/components/admin/DataToolbar";
@@ -415,7 +414,7 @@ export default function LicenciasSection({ projectId }: { projectId: string }) {
         title="Listado de licencias"
         description="Control y acciones de licenciamiento"
         actions={
-          <DataToolbar
+          <DataToolbar density="compact" appearance="premium" embedded
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Buscar por clave, correo o plan..."
@@ -429,15 +428,6 @@ export default function LicenciasSection({ projectId }: { projectId: string }) {
               setExpiry("all");
             }}
             filters={
-              <MobileFiltersPanel
-                activeFilters={[status, plan, expiry].filter((value) => value !== "all").length}
-                onClear={() => {
-                  setStatus("all");
-                  setPlan("all");
-                  setType("all");
-                  setExpiry("all");
-                }}
-              >
                 <div className="grid gap-2 sm:grid-cols-3">
                   <FilterSelect
                     value={status}
@@ -469,7 +459,6 @@ export default function LicenciasSection({ projectId }: { projectId: string }) {
                     ]}
                   />
                 </div>
-              </MobileFiltersPanel>
             }
           />
         }

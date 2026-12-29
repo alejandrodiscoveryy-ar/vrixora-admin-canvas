@@ -1,9 +1,6 @@
-import { Filter, RotateCcw, Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { compactToolbarControls, compactToolbarSurface, embeddedToolbarSurface, premiumControlSurface, type AdminAppearance, type AdminDensity } from "./density";
+import { CompactListToolbar, CompactSearchPopover, CompactFiltersPopover } from "./CompactListToolbar";
+import { compactToolbarControls, compactToolbarSurface, embeddedToolbarSurface, type AdminAppearance, type AdminDensity } from "./density";
 
 export function DataToolbar({
   searchValue,
@@ -43,41 +40,14 @@ export function DataToolbar({
         className,
       )}
     >
-      <div className={cn("flex flex-wrap items-center gap-2 lg:gap-3", density === "compact" && "gap-2")}>
-        {onSearchChange ? (
-          <div className="admin-compact-search relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
-            <Input
-              value={searchValue ?? ""}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder={searchPlaceholder}
-              aria-label={searchPlaceholder}
-              className={cn("pl-9", appearance === "premium" && premiumControlSurface)}
-            />
-          </div>
-        ) : null}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          {filters}
-          {activeFilterCount > 0 ? (
-            <Badge variant="info" className="gap-1 rounded-full">
-              <Filter className="h-3 w-3" /> {activeFilterCount}
-            </Badge>
-          ) : null}
-          {onReset && activeFilterCount > 0 ? (
-            <Button variant="ghost" size="sm" onClick={onReset}>
-              <RotateCcw className="h-3.5 w-3.5" /> Limpiar
-            </Button>
-          ) : null}
-        </div>
-        <div className={cn("flex items-center justify-between gap-3 lg:justify-end", density === "compact" && "min-w-0 flex-wrap gap-2 lg:justify-between xl:justify-end")}>
-          {resultCount !== undefined ? (
-            <span className="whitespace-nowrap text-xs text-text-tertiary">
-              {resultCount} {resultCount === 1 ? "resultado" : "resultados"}
-            </span>
-          ) : null}
-          {actions}
-        </div>
-      </div>
+      <CompactListToolbar
+        summary={resultCount !== undefined ? `${resultCount} ${resultCount === 1 ? "resultado" : "resultados"}` : undefined}
+        controls={<>
+          {onSearchChange && <CompactSearchPopover value={searchValue ?? ""} onChange={onSearchChange} label={searchPlaceholder} appearance={appearance}/>}
+          {(filters || (onReset && activeFilterCount > 0)) && <CompactFiltersPopover appearance={appearance} activeCount={activeFilterCount} onClear={onReset} alwaysClear>{filters}</CompactFiltersPopover>}
+        </>}
+        actions={actions}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import MarketplaceBalanceTransferPanel from "./MarketplaceBalanceTransferPanel";
 import MarketplaceCashRefundPanel, { RefundBalanceSummary, downloadReceipt } from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import { MarketplaceDispatchReference, MarketplaceDispatchReferenceSearch } from "@/features/admin/MarketplaceDispatchReference";
+import { CompactListToolbar, CompactSearchPopover, CompactFiltersPopover } from "@/components/admin/CompactListToolbar";
 import { MarketplaceJobsToolbar } from "@/features/admin/MarketplaceJobsToolbar";
 import type { DispatchReferenceMatch } from "@/lib/marketplace-dispatch-reference";
 import MarketplaceRecoverServiceButton from "@/features/admin/MarketplaceRecoverServiceButton";
@@ -565,11 +566,7 @@ function RecordIdentity({ icon: Icon, name, children, portrait }: { icon: typeof
 }
 
 function RecordSearch({ value, onChange, placeholder, labelText }: { value: string; onChange: (value: string) => void; placeholder: string; labelText: string }) {
-  return <label className="admin-compact-search relative block">
-    <span className="sr-only">{labelText}</span>
-    <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-    <Input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className={cn("min-h-11 min-w-0 pl-9", premiumControlSurface)} />
-  </label>;
+  return <CompactSearchPopover value={value} onChange={onChange} placeholder={placeholder} label={labelText} appearance="premium"/>;
 }
 
 function RecordLoadError({ onRetry }: { onRetry: () => void }) {
@@ -2355,19 +2352,21 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
             tone="cyan"
             backgroundImage="/admin-premium/drivers.svg"
           >
-            <div className={cn("mb-3 min-w-0 space-y-2 rounded-[var(--radius-card)] border p-3", premiumHeaderSurface)}>
-              <label className="admin-compact-search relative block">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-cyan-300" />
-                <span className="sr-only">Buscar conductor por nombre o número de celular</span>
-                <Input
-                  value={driverSearch}
-                  onChange={(event) => setDriverSearch(event.target.value)}
-                  placeholder="Buscar por nombre o número de celular"
-                  autoComplete="off"
-                  className={cn("h-11 min-w-0 rounded-[var(--radius-control)] bg-surface-1 pl-9 text-sm sm:h-10", premiumControlSurface)}
-                />
-              </label>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            <CompactListToolbar className="mb-2"
+              summary={drivers.isLoading || drivers.hasNextPage || verificationFilterLoading ? "Consultando conductores…" :
+                verificationFilterUnavailable ? "Verificación no disponible" : `${filteredDriverRows.length}/${driverRows.length} conductores`}
+              controls={<>
+                <RecordSearch value={driverSearch} onChange={setDriverSearch} placeholder="Buscar por nombre o número de celular" labelText="Buscar conductor por nombre o número de celular"/>
+                <CompactFiltersPopover label="Filtros de conductores" appearance="premium"
+                  activeCount={[driverStatusFilter,driverAvailabilityFilter,driverCategoryFilter,driverVerificationFilter,driverPeriodFilter].filter(Boolean).length}
+                  onClear={() => {
+                    setDriverSearch("");
+                    setDriverStatusFilter("");
+                    setDriverAvailabilityFilter("");
+                    setDriverCategoryFilter("");
+                    setDriverPeriodFilter("");
+                    setDriverVerificationFilter("");
+                  }} alwaysClear>
                 <FilterSelect appearance="premium" labelText="Estado del perfil" value={driverStatusFilter} onChange={setDriverStatusFilter}>
                   <option value="">Todos los estados</option>
                   <option value="active">Activos</option>
@@ -2397,25 +2396,10 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                   <option value="7">Últimos 7 días</option>
                   <option value="30">Últimos 30 días</option>
                 </FilterSelect>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span aria-live="polite">
-                  {drivers.isLoading || drivers.hasNextPage || verificationFilterLoading ? "Cargando directorio completo…" :
-                    verificationFilterUnavailable ? "Verificación no disponible" :
-                    `${filteredDriverRows.length} coincidencias de ${driverRows.length} conductores registrados`}
-                </span>
-                {driverFiltersActive ? (
-                  <Button type="button" variant="ghost" size="sm" className="max-sm:min-h-11" onClick={() => {
-                    setDriverSearch("");
-                    setDriverStatusFilter("");
-                    setDriverAvailabilityFilter("");
-                    setDriverCategoryFilter("");
-                    setDriverPeriodFilter("");
-                    setDriverVerificationFilter("");
-                  }}>Limpiar filtros</Button>
-                ) : null}
-              </div>
-            </div>
+
+                </CompactFiltersPopover>
+              </>}
+            />
             {driverMedia.isError ? (
               <div role="alert" className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-xs text-amber-200">
                 <span>No se pudieron cargar las fotos de los conductores. Los perfiles y sus archivos siguen guardados.</span>
@@ -2570,19 +2554,18 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         {canCustomers ? (
           <TabsContent value="clientes">
             <section aria-label="Clientes" data-nav-tone="usuarios" className="marketplace-record-workspace min-w-0 space-y-2.5">
-              <div className={cn("marketplace-record-toolbar rounded-xl border p-2.5", premiumSurface)}>
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <CompactListToolbar summary={customers.isLoading ? "Consultando clientes…" : `${customerRows.length} clientes`}
+                controls={<>
                   <RecordSearch value={customerSearchInput} onChange={setCustomerSearchInput} placeholder="Buscar nombre o WhatsApp" labelText="Buscar clientes" />
-                  <FilterSelect appearance="premium" labelText="Ordenar" value={customerSort} onChange={(value) => setCustomerSort(value === "recent" ? "recent" : "points_desc")}>
-                    <option value="points_desc">Más puntos</option>
-                    <option value="recent">Más recientes</option>
-                  </FilterSelect>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary">
-                  <span aria-live="polite">{customers.isLoading ? "Consultando clientes…" : `${customerRows.length} clientes cargados`}</span>
-                  {customerSearchInput || customerSort !== "points_desc" ? <Button variant="ghost" size="sm" onClick={() => { setCustomerSearchInput(""); setCustomerSort("points_desc"); }}>Limpiar filtros</Button> : null}
-                </div>
-              </div>
+                  <CompactFiltersPopover appearance="premium" label="Filtros de clientes" activeCount={Number(customerSort !== "points_desc")}
+                    onClear={() => { setCustomerSearchInput(""); setCustomerSort("points_desc"); }} alwaysClear>
+                    <FilterSelect appearance="premium" labelText="Ordenar" value={customerSort} onChange={(value) => setCustomerSort(value === "recent" ? "recent" : "points_desc")}>
+                      <option value="points_desc">Más puntos</option>
+                      <option value="recent">Más recientes</option>
+                    </FilterSelect>
+                  </CompactFiltersPopover>
+                </>}
+              />
               {customers.isError ? <RecordLoadError onRetry={() => void customers.refetch()} /> : null}
               {customers.isLoading ? <LoadingState /> : !customerRows.length ? (
                 !customers.isError ? <EmptyMarketplaceState appearance="premium" title={customerSearch ? "No encontramos clientes" : "No hay clientes"} description={customerSearch ? "Prueba con otro nombre o número de WhatsApp." : "Todavía no existen clientes registrados en Marketplace."} icon={UserRound} /> : null
@@ -2625,23 +2608,14 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
           <>
           <TabsContent value="billeteras" className="mt-3">
             <section aria-label="Billeteras" data-nav-tone="finanzas" className="marketplace-record-workspace min-w-0 space-y-2.5">
-              <div className={cn("marketplace-record-toolbar marketplace-wallet-toolbar relative isolate overflow-hidden rounded-[var(--radius-card)] border p-3", premiumHeaderSurface)}>
+              <div className={cn("marketplace-wallet-toolbar marketplace-wallet-toolbar-top relative isolate overflow-hidden rounded-lg px-1",premiumHeaderSurface)}>
                 <WalletCards aria-hidden="true" className="pointer-events-none absolute marketplace-finance-watermark" />
-                <div className="marketplace-wallet-toolbar-top relative z-10 grid min-w-0 gap-2.5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border-default bg-surface-3 text-[var(--nav-accent,var(--primary))]">
-                      <Wallet className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-base font-semibold leading-snug text-foreground sm:text-lg">Billeteras</h2>
-                      <p className="text-xs text-text-secondary">Saldos disponibles, reservas y actividad financiera</p>
-                    </div>
-                  </div>
-                  <div className="marketplace-wallet-search min-w-0">
-                    <RecordSearch value={walletSearch} onChange={setWalletSearch} placeholder="Buscar conductor o teléfono" labelText="Buscar todas las billeteras" />
-                  </div>
-                </div>
-                <div className="relative mt-2.5 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h2 className="sr-only">Billeteras</h2>
+                <CompactListToolbar className="relative z-10" summary={wallets.isSuccess&&!wallets.isError ? filteredWalletRows.length+"/"+walletRows.length+" billeteras" : "Consultando inventario"}
+                  controls={<>
+                    <div className="marketplace-wallet-search"><RecordSearch value={walletSearch} onChange={setWalletSearch} placeholder="Buscar conductor o teléfono" labelText="Buscar todas las billeteras" /></div>
+                    <CompactFiltersPopover appearance="premium" label="Filtros de billeteras" activeCount={Number(walletFilter !== "has_available")}
+                      onClear={() => { setWalletSearch(""); setWalletFilter("has_available"); }} alwaysClear>
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Filtrar billeteras">
                     {([
                       ["has_available", "Con saldo"],
@@ -2662,13 +2636,14 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                       </Button>
                     ))}
                   </div>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-text-secondary">
-                    {tab === "billeteras" && <MarketplaceCashRefundPanel key={projectId} projectId={projectId} canManage={canManagePayments && canCorrectPayments} /> }
-                    {tab === "billeteras" && <MarketplaceBalanceTransferPanel key={`transfer:${projectId}`} projectId={projectId} canManage={canManagePayments && canManageMarketplace} wallets={wallets.isSuccess && !wallets.isError ? wallets.data : []} onTransferred={() => { void wallets.refetch(); }} />}
-                    <span aria-live="polite">{wallets.isSuccess&&!wallets.isError ? filteredWalletRows.length+" de "+walletRows.length+" billeteras" : "Consultando inventario"} · Mayor saldo primero</span>
-                    {walletSearch || walletFilter !== "has_available" ? <Button variant="ghost" size="sm" onClick={() => { setWalletSearch(""); setWalletFilter("has_available"); }}>Limpiar filtros</Button> : null}
-                  </div>
-                </div>
+                      <p className="text-xs text-muted-foreground">Mayor saldo primero.</p>
+                    </CompactFiltersPopover>
+                  </>}
+                  actions={<>
+                    {tab === "billeteras" && <MarketplaceCashRefundPanel compact key={projectId} projectId={projectId} canManage={canManagePayments && canCorrectPayments} /> }
+                    {tab === "billeteras" && <MarketplaceBalanceTransferPanel compact key={`transfer:${projectId}`} projectId={projectId} canManage={canManagePayments && canManageMarketplace} wallets={wallets.isSuccess && !wallets.isError ? wallets.data : []} onTransferred={() => { void wallets.refetch(); }} />}
+                  </>}
+                />
               </div>
               {wallets.isSuccess&&!wallets.isError && <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Resumen financiero de todas las billeteras">
                 <MetricCard density="compact" appearance="premium" label="Real disponible" value={walletCurrencies.length===1?formatWalletAmount(walletRows.reduce((n,w)=>n+w.realAvailableBalance,0),walletCurrencies[0]):"—"} icon={Wallet}/>
@@ -2718,19 +2693,14 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
           </TabsContent>
           <TabsContent value="recargas">
             <section aria-label="Recargas" data-nav-tone="recargas" className="marketplace-record-workspace min-w-0 space-y-2.5">
-              <div className={cn("marketplace-record-toolbar marketplace-topup-toolbar relative overflow-hidden rounded-[var(--radius-card)] border p-3", premiumHeaderSurface)}>
+              <div className={cn("marketplace-topup-toolbar marketplace-topup-toolbar-top relative isolate overflow-hidden rounded-lg px-1",premiumHeaderSurface)}>
                 <Banknote aria-hidden="true" className="pointer-events-none absolute marketplace-finance-watermark" />
-                <div className="marketplace-topup-toolbar-top relative grid min-w-0 gap-2.5">
-                  <div className="marketplace-topup-heading flex min-w-0 items-center gap-3">
-                    <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-border-default bg-surface-3 text-[var(--nav-accent,var(--primary))]"><Banknote className="h-5 w-5" /></span>
-                    <div className="min-w-0">
-                      <h2 className="text-base font-semibold leading-snug text-foreground sm:text-lg">Recargas</h2>
-                      <p className="text-xs text-text-secondary">Solicitudes, verificaciones y comprobantes</p>
-                    </div>
-                  </div>
+                <h2 className="sr-only">Recargas</h2>
+                <CompactListToolbar className="relative z-10" summary={`${filteredTopupRows.length}/${topupRows.length} recargas`}
+                  controls={<>
                   {canManagePayments ? <div className="marketplace-topup-account min-w-0">
                     <Dialog>
-                      <DialogTrigger asChild><Button variant="outline" className="min-h-11 w-full gap-2"><Banknote className="h-4 w-4"/>Datos de recarga</Button></DialogTrigger>
+                      <DialogTrigger asChild><Button variant="outline" size="sm" aria-label="Datos de recarga" title="Datos de recarga" className="min-h-11 min-w-11 gap-1.5 px-2 sm:min-h-9"><Banknote className="h-4 w-4" aria-hidden="true"/><span className="admin-compact-control-label">Datos de recarga</span></Button></DialogTrigger>
                       <DialogContent className="admin-graphite-dialog max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-2xl overflow-y-auto">
                         <DialogHeader><DialogTitle>Datos de recarga</DialogTitle><DialogDescription>Cuenta receptora para transferencias</DialogDescription></DialogHeader>
                 <MarketplaceTopupPaymentDestination
@@ -2744,22 +2714,20 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                       </DialogContent>
                     </Dialog>
                   </div> : null}
-                  <div className="marketplace-topup-search min-w-0">
-                    <RecordSearch value={topupSearch} onChange={setTopupSearch} placeholder="Buscar conductor, teléfono o referencia" labelText="Buscar recargas cargadas" />
-                  </div>
-                  {canManagePayments ? <Button className="marketplace-topup-create min-h-11 shrink-0" onClick={() => { setError(null); setNewTopup(true); }}><Plus className="mr-2 h-4 w-4" />Registrar recarga</Button> : null}
-                </div>
-                <div className="relative mt-2.5 flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+
+                    <div className="marketplace-topup-search"><RecordSearch value={topupSearch} onChange={setTopupSearch} placeholder="Buscar conductor, teléfono o referencia" labelText="Buscar recargas cargadas" /></div>
+                    <CompactFiltersPopover appearance="premium" label="Filtros de recargas" activeCount={Number(Boolean(topupStatus))}
+                      onClear={() => { setTopupSearch(""); setTopupStatus(""); }} alwaysClear>
                   <div className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Filtrar por estado de recarga">
                     {[["requested", "Pendientes"], ["confirmed", "Confirmadas"], ["reconciled", "Conciliadas"], ["reversed", "Anuladas"], ["rejected", "Rechazadas"], ["", "Todas"]].map(([value, name]) => (
                       <Button key={value || "all"} size="sm" className="marketplace-record-filter min-h-11 sm:min-h-8" data-finance-tone={value === "requested" ? "warning" : value === "rejected" ? "danger" : value === "confirmed" || value === "reconciled" ? "success" : "neutral"} variant={topupStatus === value ? "default" : "ghost"} aria-pressed={topupStatus === value} onClick={() => setTopupStatus(value)}>{name}</Button>
                     ))}
                   </div>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-text-secondary">
-                    <span aria-live="polite">{filteredTopupRows.length} de {topupRows.length} recargas cargadas{topups.hasNextPage ? " · Cargar más para ampliar la búsqueda" : ""}</span>
-                    {topupSearch || topupStatus ? <Button variant="ghost" size="sm" onClick={() => { setTopupSearch(""); setTopupStatus(""); }}>Limpiar filtros</Button> : null}
-                  </div>
-                </div>
+                      {topups.hasNextPage && <p className="text-xs text-muted-foreground">Cargar más para ampliar la búsqueda.</p>}
+                    </CompactFiltersPopover>
+                  </>}
+                  actions={canManagePayments ? <Button size="sm" aria-label="Registrar recarga" title="Registrar recarga" className="marketplace-topup-create min-h-11 min-w-11 shrink-0 gap-1.5 px-2 sm:min-h-9" onClick={() => { setError(null); setNewTopup(true); }}><Plus className="h-4 w-4" aria-hidden="true"/><span className="admin-compact-control-label">Registrar recarga</span></Button> : null}
+                />
               </div>
               {!topups.isError && agedTopups.length > 0 ? (
                 <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">

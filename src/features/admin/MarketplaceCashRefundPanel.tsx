@@ -46,7 +46,7 @@ const DEFAULT_REASON="Devolución voluntaria al conductor";
 type ActiveRefund=Omit<Refund,"events"|"display_name"> & {display_name?:string|null};
 const validAmount=(value:string,limit:number)=>{const n=Number(value);return value.trim()!==""&&Number.isFinite(n)&&n>0&&n<=limit&&Math.abs(n*100-Math.round(n*100))<1e-6;};
 const statusText=(status:string)=>status==="paying"?"Pendiente de confirmar transferencia":status==="reserved"?"Fondos reservados":statusNames[status]||status;
-export default function MarketplaceCashRefundPanel({projectId,canManage}:{projectId:string;canManage:boolean}){
+export default function MarketplaceCashRefundPanel({projectId,canManage,compact=false}:{projectId:string;canManage:boolean;compact?:boolean}){
  const qc=useQueryClient();
  const [opened,setOpened]=useState(false),[search,setSearch]=useState(""),[searchInput,setSearchInput]=useState("");
  const [topupOffset,setTopupOffset]=useState(0),[refundOffset,setRefundOffset]=useState(0);
@@ -119,7 +119,7 @@ export default function MarketplaceCashRefundPanel({projectId,canManage}:{projec
  const duplicatePending=!!selected&&history.some(r=>r.topup_id===selected.id&&["requested","reserved","paying"].includes(r.status));
  return <Dialog open={opened} onOpenChange={next=>{if(!busy)setOpened(next);}}>
   <DialogTrigger asChild>
-   <Button size="sm" variant="outline" className="marketplace-record-filter min-h-11 sm:min-h-8 gap-2 whitespace-nowrap" disabled={busy}><Wallet aria-hidden="true" className="h-4 w-4"/>Devoluciones</Button>
+   <Button size="sm" variant="outline" aria-label="Devoluciones" title="Devoluciones" className={compact ? "marketplace-record-filter min-h-11 min-w-11 gap-1.5 px-2 sm:min-h-9" : "marketplace-record-filter min-h-11 sm:min-h-8 gap-2 whitespace-nowrap"} disabled={busy}><Wallet aria-hidden="true" className="h-4 w-4"/><span className={compact ? "admin-compact-control-label" : undefined}>Devoluciones</span></Button>
   </DialogTrigger>
   <DialogContent className="admin-graphite-dialog sm:max-w-xl" onEscapeKeyDown={e=>{if(busy)e.preventDefault();}} onInteractOutside={e=>{if(busy)e.preventDefault();}}>
    <DialogHeader className="pr-7"><DialogTitle className="flex items-center gap-2"><Wallet aria-hidden="true" className="h-5 w-5 text-primary"/>Devoluciones</DialogTitle><DialogDescription className="sr-only">Gestión de devoluciones voluntarias de saldo real y registro de transferencias.</DialogDescription></DialogHeader>

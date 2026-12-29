@@ -1,10 +1,10 @@
+import { CompactSearchPopover } from "@/components/admin/CompactListToolbar";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Coins, Gift, Search, UsersRound, Wallet } from "lucide-react";
+import { ChevronDown, ChevronRight, Coins, Gift, UsersRound, Wallet } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
 import { commercialPremium as cp } from "@/features/admin/commercial-premium";
 import { CommercialPageHeader } from "@/features/admin/CommercialPageHeader";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { MetricCard } from "@/components/admin/MetricCard";
 
@@ -159,11 +159,7 @@ export default function CommercialReferralsPanel({ projectId }: { projectId: str
           <h3 className="text-base font-semibold">Red de conductores</h3>
           <p className="text-xs text-muted-foreground">Todos los vínculos de cada referente, sin límite de uno o dos invitados.</p>
         </div>
-        <div className="admin-compact-search relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Buscar referente o referido" value={search} onChange={(event) => setSearch(event.target.value)}
-            placeholder="Buscar referente, referido o código" className={cp.control + " pl-9"} />
-        </div>
+        <CompactSearchPopover appearance="premium" label="Buscar referente o referido" placeholder="Buscar referente, referido o código" value={search} onChange={setSearch}/>
       </div>
 
       {groups.length === 0 ? (

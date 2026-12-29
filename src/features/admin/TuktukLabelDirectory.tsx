@@ -1,3 +1,4 @@
+import { CompactListToolbar, CompactSearchPopover, CompactFiltersPopover } from "@/components/admin/CompactListToolbar";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Tags } from "lucide-react";
@@ -107,31 +108,31 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
     {directory.isPending ? <p role="status" className="p-3 text-sm">Cargando directorio…</p> :
      directory.isError ? <div role="alert"><EmptyState title="Directorio no disponible" description="No se pudo consultar la información o tu rol no tiene acceso." density="compact" appearance="premium" action={<Button onClick={()=>void directory.refetch()}>Reintentar</Button>}/></div> :
     <>
-      <SectionCard density="compact" appearance="premium" title="Filtrar etiquetas" description="Las etiquetas se acumulan. Un grupo de ofertas por conductor, según el escalón superior.">
+      <CompactListToolbar summary={`${filtered.length} contactos`} controls={<>
+        <CompactSearchPopover appearance="premium" label="Buscar por nombre o número" placeholder="Nombre o número" value={search} onChange={v=>{setSearch(v);setPage(0);}}/>
+        <CompactFiltersPopover appearance="premium" label="Filtros de etiquetas" activeCount={selected.length+Number(Boolean(sync))+Number(Boolean(offerGroup))+Number(Boolean(groupState))}
+          onClear={()=>{setSelected([]);setSearch("");setSync("");setOfferGroup("");setGroupState("");setPage(0);}} alwaysClear>
         <div className="flex flex-wrap gap-2" aria-label="Filtros de etiquetas">
           {LABELS.map(label => <Button key={label} variant={selected.includes(label)?"default":"outline"} size="sm" aria-pressed={selected.includes(label)}
             onClick={()=>{setSelected(prev=>prev.includes(label)?prev.filter(x=>x!==label):[...prev,label]);setPage(0);}}>
             {label} <span className="tabular-nums text-xs">{directory.data?.filter(r=>r.labels.includes(label)).length ?? 0}</span>
           </Button>)}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Input className="admin-compact-search" aria-label="Buscar por nombre o número" placeholder="Buscar nombre o número" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}} />
-          <select className="min-h-11 rounded-lg border border-border-default bg-surface-1 px-3 text-sm" aria-label="Estado del cotejo de WhatsApp" value={sync} onChange={e=>{setSync(e.target.value);setPage(0);}}>
+          <select className="min-h-11 min-w-0 max-w-full w-full rounded-lg border border-border-default bg-surface-1 px-3 text-sm" aria-label="Estado del cotejo de WhatsApp" value={sync} onChange={e=>{setSync(e.target.value);setPage(0);}}>
             <option value="">Todos los estados</option>
             {Object.entries(STATUS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
-          <Button variant="ghost" onClick={()=>{setSelected([]);setSearch("");setSync("");setOfferGroup("");setGroupState("");setPage(0);}}>Limpiar</Button>
-        </div>
         <div className="mt-2 flex flex-wrap gap-2" aria-label="Escalones de ofertas">
           {OFFER_GROUPS.map(g=><Button key={g} size="sm" variant={offerGroup===g?"default":"outline"} aria-pressed={offerGroup===g} onClick={()=>{setOfferGroup(offerGroup===g?"":g);setPage(0);}}>{GROUPS[g]} <span className="tabular-nums text-xs">{directory.data?.filter(c=>c.expected_group===g).length??0}</span></Button>)}
-          <select className="min-h-11 rounded-lg border border-border-default bg-surface-1 px-3 text-sm" aria-label="Estado de los grupos de WhatsApp" value={groupState} onChange={e=>{setGroupState(e.target.value);setPage(0);}}>
+          <select className="min-h-11 min-w-0 max-w-full w-full rounded-lg border border-border-default bg-surface-1 px-3 text-sm" aria-label="Estado de los grupos de WhatsApp" value={groupState} onChange={e=>{setGroupState(e.target.value);setPage(0);}}>
             <option value="">Todos los estados de grupo</option>
             {Object.entries(GROUP_STATUS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
         </div>
         <p className="mt-2 text-xs text-text-secondary">Pagado tiene prioridad sobre Verificado (Impulsa activo). Avisos es el único canal común; General no forma parte del cotejo. WhatsApp se coteja periódicamente; la fecha indica la última comprobación real, no una conexión en tiempo real.</p>
-      </SectionCard>
-      <SectionCard density="compact" appearance="premium" title={`${filtered.length} contactos`} description="Las etiquetas automáticas reflejan el estado actual de la plataforma.">
+        </CompactFiltersPopover>
+      </>}/>
+      <SectionCard density="compact" appearance="premium" title="Directorio" description="Las etiquetas automáticas reflejan el estado actual de la plataforma.">
         {filtered.length===0 ? <EmptyState title="Sin coincidencias" description="Ajusta los filtros." density="compact"/> :
           <ul className="divide-y divide-border-subtle">
             {filtered.slice(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE).map(c=>
