@@ -21,7 +21,7 @@ run('submitPlan()');eq(run('routes.map(r=>r.state)'),['Por revisar','Por revisar
 eq(run('acceptedQuote.name'),'Conuco');eq(run('routes[0].price'),5000);
 run('demoCompanies[0].usdCents=500;fxCents=120000;');eq(run('quoteRoute(routes[0]).price'),5000);
 eq(run('quoteFor(2,{...demoCompanies[1],fxCents:100000}).price'),6000);
-eq(run('quoteRoute(routes[0]).commission'),750);eq(run('quoteRoute(routes[0]).net'),4250);
+eq(run('quoteFor(2,{...demoCompanies[1],commissionBps:2000,fxCents:97000}).price'),5820);eq(run('quoteFor(2,{...demoCompanies[1],commissionBps:2000,fxCents:97000}).commission'),1164);eq(run('quoteRoute(routes[0]).commission'),750);eq(run('quoteRoute(routes[0]).net'),4250);
 eq(run('eligible(routes[0],"Conductor D")'),false);eq(run('eligible(routes[0],"Conductor E")'),false);
 run('role="admin";selected=0;render()');el('#person').value='Conductor A';el('#vehicle').value='Triciclo';el('#price').value='999999';el('#capacity').value='no';run('offer()');eq(run('routes[0].state'),'Por revisar');
 el('#capacity').value='yes';run('offer()');eq(run('routes[0].state'),'Ofertado');eq(run('routes[0].price'),5000);run('role="driver";acceptOffer()');eq(run('routes[0].state'),'Asignado');
