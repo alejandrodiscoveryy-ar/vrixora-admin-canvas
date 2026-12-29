@@ -148,15 +148,21 @@ test('la referencia se integra en la cabecera y busca únicamente a demanda', ()
   assert.match(search, /if \(!ready\) return null/);
 });
 
-test('los buscadores de Administración usan un ancho secundario compartido', () => {
+test('los buscadores de Administración se abren a demanda, los de formularios conservan ancho compacto', () => {
   const css = readFileSync('src/styles.css','utf8');
   assert.match(css, /\.admin-compact-search \{[\s\S]*?inline-size: min\(9\.5rem, 100%\)/);
   for (const file of [
     'src/components/admin/DataToolbar.tsx','src/components/admin/FilterToolbar.tsx',
     'src/features/admin/MarketplaceSection.tsx','src/features/admin/AuditoriaSection.tsx',
     'src/features/admin/CommercialReferralsPanel.tsx','src/features/admin/TuktukLabelDirectory.tsx',
-    'src/features/admin/TuktukManualSection.tsx','src/features/admin/AppReleaseSettingsCard.tsx',
-    'src/features/admin/MarketplaceBalanceTransferPanel.tsx','src/features/admin/MarketplaceCashRefundPanel.tsx',
-    'src/features/admin/MarketplaceTestCenterV2.tsx'
-  ]) assert.match(readFileSync(file,'utf8'), /admin-compact-search/,file);
+    'src/features/admin/TuktukManualSection.tsx','src/features/admin/AppReleaseSettingsCard.tsx'
+  ]) assert.match(readFileSync(file,'utf8'), /CompactSearchPopover/,file);
+  const toolbar = readFileSync('src/components/admin/CompactListToolbar.tsx','utf8');
+  assert.match(toolbar, /data-testid="admin-compact-list-toolbar"/);
+  assert.match(toolbar, /<PopoverTrigger asChild>/);
+  assert.match(toolbar, /data-search-active/);
+  assert.match(toolbar, /data-filter-count/);
+  for (const file of ['MarketplaceBalanceTransferPanel','MarketplaceCashRefundPanel','MarketplaceTestCenterV2']) {
+    assert.match(readFileSync('src/features/admin/'+file+'.tsx','utf8'),/admin-compact-search/);
+  }
 });

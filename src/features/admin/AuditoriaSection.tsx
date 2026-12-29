@@ -1,3 +1,4 @@
+import { CompactListToolbar, CompactSearchPopover, CompactFiltersPopover } from "@/components/admin/CompactListToolbar";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useProject } from "@/hooks/useProjects";
@@ -5,13 +6,10 @@ import {
   AlertTriangle,
   ChevronDown,
   CircleAlert,
-  Filter,
   Loader2,
-  Search,
   ScrollText,
   ShieldAlert,
   Users,
-  X,
 } from "lucide-react";
 
 import { supabaseServices } from "@/lib/services";
@@ -31,7 +29,6 @@ import {
 } from "@/components/admin/admin-period";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -161,7 +158,6 @@ export default function AuditoriaSection({ projectId }: { projectId: string }) {
   const [search, setSearch] = useState("");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [areaFilter, setAreaFilter] = useState<AreaFilter>("all");
-  const [showFilters, setShowFilters] = useState(false);
 
   const auditWindow = useMemo(() => toAuditWindow(range), [range]);
 
@@ -329,50 +325,17 @@ export default function AuditoriaSection({ projectId }: { projectId: string }) {
         )
       ) : null}
 
-      <SectionCard density="compact" appearance="premium"
-        title="Explorar Auditoría"
-        description="Busca una operación o aplica filtros cuando sea necesario"
-        module="auditoria"
-        contentClassName="space-y-3"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="admin-compact-search relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por usuario, operación o área..."
-              className="pl-9"
-            />
-          </div>
-
-          <Button
-            type="button"
-            variant={showFilters ? "secondary" : "outline"}
-            onClick={() => setShowFilters((current) => !current)}
-            className="shrink-0"
-          >
-            <Filter className="mr-2 h-4 w-4" />
-            Más filtros
-          </Button>
-
-          {hasFilters ? (
-            <Button type="button" variant="ghost" onClick={resetFilters} className="shrink-0">
-              <X className="mr-2 h-4 w-4" />
-              Limpiar
-            </Button>
-          ) : null}
-        </div>
-
-        {showFilters ? (
-          <div className="grid gap-3 rounded-[var(--radius-compact)] border border-border-subtle bg-surface-2 p-3 sm:grid-cols-2">
+      <CompactListToolbar summary={isLoading ? "Consultando auditoría…" : `${filteredEvents.length} operaciones`}
+        controls={<>
+          <CompactSearchPopover value={search} onChange={setSearch} label="Buscar en auditoría" placeholder="Usuario, operación o área" appearance="premium"/>
+          <CompactFiltersPopover label="Filtros de auditoría" appearance="premium" activeCount={Number(severityFilter!=="all")+Number(areaFilter!=="all")} onClear={resetFilters} alwaysClear>
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-text-secondary">Importancia</label>
               <Select
                 value={severityFilter}
                 onValueChange={(value) => setSeverityFilter(value as SeverityFilter)}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Importancia">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -390,7 +353,7 @@ export default function AuditoriaSection({ projectId }: { projectId: string }) {
                 value={areaFilter}
                 onValueChange={(value) => setAreaFilter(value as AreaFilter)}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Área">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -403,9 +366,9 @@ export default function AuditoriaSection({ projectId }: { projectId: string }) {
                 </SelectContent>
               </Select>
             </div>
-          </div>
-        ) : null}
-      </SectionCard>
+          </CompactFiltersPopover>
+        </>}
+      />
 
       <Tabs value={view} onValueChange={(value) => setView(value as AuditView)}>
         <TabsList className="grid h-auto w-full grid-cols-3 sm:w-auto">

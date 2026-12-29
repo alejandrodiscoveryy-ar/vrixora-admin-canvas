@@ -523,7 +523,7 @@ export default function ComercialSection({ projectId }: { projectId: string }) {
             title="Leads y seguimiento"
             description="Listado completo y filtros de seguimiento comercial."
             actions={
-              <FilterToolbar
+              <FilterToolbar density="compact" appearance="premium" embedded resultCount={rows.length} activeFilterCount={[status, source, campaign, responsible].filter(v=>v!=="all").length}
                 searchValue={search}
                 onSearchChange={setSearch}
                 searchPlaceholder="Buscar por nombre, teléfono o email..."

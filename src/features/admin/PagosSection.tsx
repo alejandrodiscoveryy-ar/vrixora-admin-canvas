@@ -521,7 +521,7 @@ export default function PagosSection({ projectId }: { projectId: string }) {
         title="Historial de transacciones"
         description="Las operaciones de prueba se muestran con su marca, pero no entran en los indicadores financieros."
         actions={
-          <FilterToolbar density="compact" embedded
+          <FilterToolbar density="compact" appearance="premium" embedded resultCount={filtered.length} activeFilterCount={[plan, status, currency, method, operator].filter(v=>v!=="all").length}
             searchValue={search}
             onSearchChange={setSearch}
             searchPlaceholder="Buscar por correo, licencia, referencia o plan..."

@@ -131,8 +131,8 @@ for (const Toolbar of [FilterToolbar, DataToolbar]) {
       actions: action,
     });
     assert.match(markup, /aria-label="Buscar usuarios"/);
-    assert.match(markup, /value="ana"/);
-    assert.ok(markup.includes("Limpiar"));
+    assert.match(markup, /data-search-active="true"/);
+    assert.match(markup, /aria-label="Filtros"/);
     assert.ok(markup.includes("Accion de prueba"));
     if (Toolbar === DataToolbar) assert.ok(markup.includes("7 resultados"));
     hasClasses(markup, "border-0", "p-0", "shadow-none", "max-sm:[&_button]:min-h-11");
@@ -272,8 +272,8 @@ test("Premium DataToolbar: graphite search is opt-in and keeps search/reset cont
   assert.equal(standard, render(DataToolbar, { ...props, appearance: "standard" }));
   const markup = render(DataToolbar, { ...props, appearance: "premium" });
   assert.match(markup, /aria-label="Buscar usuarios"/);
-  assert.match(markup, /value="ana"/);
-  assert.ok(markup.includes("Limpiar"));
+  assert.match(markup, /data-search-active="true"/);
+  assert.match(markup, /aria-label="Filtros"/);
   hasClasses(markup, ...premiumControlSurface.split(" "));
   assert.ok(!classTokens(standard).has(premiumControlSurface.split(" ")[0]));
 });
@@ -509,9 +509,9 @@ test("FilterToolbar premium: opt-in graphite preserves search and embedded layou
   assert.equal(standard, render(FilterToolbar, { ...props, appearance: "standard" }));
   const markup = render(FilterToolbar, { ...props, appearance: "premium" });
   assert.match(markup, /data-appearance="premium"/);
-  assert.match(markup, /value="recarga"/);
+  assert.match(markup, /data-search-active="true"/);
   assert.match(markup, /aria-label="Buscar pagos"/);
-  assert.ok(markup.includes("Limpiar filtros"));
+  assert.match(markup, /aria-label="Filtros"/);
   hasClasses(markup, ...premiumSurface.split(" "), ...premiumControlSurface.split(" "));
   const embedded = render(FilterToolbar, { ...props, embedded: true, appearance: "premium" });
   hasClasses(embedded, "bg-transparent", "border-0", "shadow-none");

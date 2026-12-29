@@ -976,7 +976,13 @@ header.admin-graphite-header[data-nav-tone] .admin-workspace-icon {
 /* Shared compact Marketplace directory: one responsive record, no duplicated desktop/mobile card. */
 .marketplace-record-workspace { container-type: inline-size; }
 .marketplace-record-toolbar { min-width: 0; }
-/* Search is a secondary, compact control; never a full-width panel. */
+/* List-level options stay in a single compact row even inside narrow panels. */
+.admin-compact-list-toolbar { container-type: inline-size; }
+.admin-compact-control-label { display: none; }
+@container (min-width: 680px) {
+  .admin-compact-control-label { display: inline; }
+}
+/* Inline search inside focused forms is secondary and never a full-width panel. */
 .admin-compact-search {
   inline-size: min(9.5rem, 100%);
   max-inline-size: 100%;

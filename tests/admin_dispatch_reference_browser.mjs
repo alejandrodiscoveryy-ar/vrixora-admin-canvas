@@ -47,14 +47,37 @@ try{
    assert.equal(await page.getByRole("button",{name:"Borrar pruebas",exact:true}).count(),0);
    const buttonBox=await trigger.boundingBox();
    assert.ok(buttonBox.width<140 && buttonBox.width<width*.46,"compact reference button");
-   for (const label of ["Buscar clientes","Buscar pagos"]) {
-     const field=page.getByLabel(label,{exact:true});
-     const bounds=await field.boundingBox();
-     assert.ok(bounds.width<=210 && bounds.width<Math.min(width*.65,240) && bounds.height>=44,"compact labeled search");
+   for (const [label,fixture] of [["Buscar clientes","data-toolbar-fixture"],["Buscar pagos","filter-toolbar-fixture"]]) {
+     const scope=page.getByTestId(fixture);
+     const menu=scope.getByRole("button",{name:label,exact:true});
+     const bounds=await menu.boundingBox();
+     const row=await scope.getByTestId("admin-compact-list-toolbar").boundingBox();
+     assert.ok(bounds.width<=110 && row.height<=55,"one compact row");
+     assert.equal(await page.getByRole("textbox",{name:label,exact:true}).count(),0);
+     await menu.click();
+     const field=page.getByRole("textbox",{name:label,exact:true});
      await field.fill("Ana");
      assert.equal(await field.inputValue(),"Ana");
+     await page.keyboard.press("Escape");
+     await field.waitFor({state:"hidden"});
+     assert.equal(await menu.getAttribute("data-search-active"),"true");
+     await menu.click();
      await field.fill("");
+     await page.keyboard.press("Escape");
+     await field.waitFor({state:"hidden"});
    }
+   const paymentFilters=page.getByTestId("filter-toolbar-fixture").getByRole("button",{name:"Filtros",exact:true});
+   await paymentFilters.click();
+   const paymentPanel=page.getByRole("region",{name:"Filtros",exact:true});
+   await paymentPanel.getByRole("combobox",{name:"Estado del pago"}).click();
+   await page.getByRole("option",{name:"Pagados",exact:true}).click();
+   assert.equal(await page.getByTestId("payment-filter-value").innerText(),"paid");
+   assert.equal(await paymentFilters.getAttribute("data-filter-count"),"1");
+   if (!(await paymentPanel.isVisible())) await paymentFilters.click();
+   await paymentPanel.getByRole("button",{name:"Limpiar filtros",exact:true}).click();
+   assert.equal(await page.getByTestId("payment-filter-value").innerText(),"all");
+   await page.keyboard.press("Escape");
+   await paymentPanel.waitFor({state:"hidden"});
    await trigger.click();
    const panel=page.getByRole("region",{name:"Buscar referencia de servicio"});
    await panel.waitFor();

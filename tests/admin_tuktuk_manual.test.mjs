@@ -30,7 +30,7 @@ test("No markdown body in UI bundle or arbitrary HTML", () => {
   assert.match(ui, /admin_get_tuktuk_manual_v2/);
   assert.match(ui, /projectId, user\?\.id/);
   assert.match(ui, /gcTime: 0/);
-  assert.match(ui, /aria-label="Buscar en el manual"/);
+  assert.match(ui, /<CompactSearchPopover label="Buscar en el manual"/);
 });
 
 test("Additive separate storage contains no document and keeps v1 history intact", () => {

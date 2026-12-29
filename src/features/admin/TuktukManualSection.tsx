@@ -1,9 +1,9 @@
+import { CompactListToolbar, CompactSearchPopover } from "@/components/admin/CompactListToolbar";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, Search } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
 import { getSupabaseClient } from "@/lib/supabase";
-import { Input } from "@/components/ui/input";
 
 const MANUAL_KEYS = ["administracion", "cliente", "conductor"] as const;
 type ManualKey = typeof MANUAL_KEYS[number];
@@ -99,7 +99,7 @@ export default function TuktukManualSection({ projectId }: { projectId: string }
       {activeVersion && manual.isPending && <p role="status">Cargando manual…</p>}
       {activeVersion && manual.isError && <div role="alert" className="rounded-xl border p-5">Manual no disponible o acceso no autorizado. <button type="button" className="underline" onClick={() => void manual.refetch()}>Volver a comprobar</button></div>}
       {manual.data && !manual.isError && <>
-        <div className="admin-compact-search relative"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" /><Input className="pl-9" aria-label="Buscar en el manual" placeholder="Buscar en este manual…" value={search} onChange={event => setSearchByKey(previous => ({ ...previous, [activeKey]: event.target.value }))} /></div>
+        <CompactListToolbar summary={`${filtered.length} capítulos`} controls={<CompactSearchPopover label="Buscar en el manual" placeholder="Buscar en este manual…" value={search} onChange={value=>setSearchByKey(previous=>({...previous,[activeKey]:value}))}/>}/>
         <div className="grid gap-5 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,3fr)]">
           <nav aria-label="Índice del manual" className="rounded-xl border bg-card p-4 lg:self-start">
             <h2 className="font-semibold">Índice</h2>
