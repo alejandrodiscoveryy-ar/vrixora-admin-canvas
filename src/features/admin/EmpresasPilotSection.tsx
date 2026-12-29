@@ -1,27 +1,48 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import demoDocument from "./empresas-pilot/demo.html?raw";
 
+const embeddedDocument = demoDocument.replace("<body>", '<body data-embedded="true">');
 /**
- * Isolated review only. The embedded document has an opaque origin and
- * a deny-by-default CSP; it contains fictional orders, not operational APIs.
+ * Isolated review only: opaque origin and deny-by-default CSP remain intact.
+ * The sole parent/child communication is a bounded visual height measurement.
  */
 export default function EmpresasPilotSection() {
   const [revision, setRevision] = useState(0);
+  const [height, setHeight] = useState(600);
+  const frame = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const measure = (event: MessageEvent) => {
+      if (event.source !== frame.current?.contentWindow || event.origin !== "null") return;
+      if (event.data?.kind !== "TUKTUK_EMPRESAS_HEIGHT" ||
+          typeof event.data.height !== "number" || !Number.isFinite(event.data.height) ||
+          event.data.height < 1 || event.data.height > 150000) return;
+      setHeight(Math.max(180, Math.ceil(event.data.height) + 2));
+    };
+    window.addEventListener("message", measure);
+    return () => window.removeEventListener("message", measure);
+  }, []);
+  function reset() {
+    setHeight(600);
+    setRevision((n) => n + 1);
+  }
   return (
-    <section className="min-w-0 space-y-2" aria-label="Empresas · piloto de logística">
+    <section className="min-w-0" aria-label="Empresas · piloto de logística">
       <iframe
+        ref={frame}
         key={revision}
         title="TukTuk Empresas - demostración interactiva"
         sandbox="allow-scripts allow-forms allow-downloads"
         referrerPolicy="no-referrer"
-        srcDoc={demoDocument}
-        className="block min-h-[65dvh] w-full rounded-xl border border-border/60 bg-[#101012]"
-        style={{ height: "calc(100dvh - 124px)" }}
+        srcDoc={embeddedDocument}
+        scrolling="no"
+        onLoad={() => frame.current?.contentWindow?.postMessage({kind: "TUKTUK_EMPRESAS_MEASURE"}, "*")}
+        className="block w-full border-0 bg-transparent"
+        style={{ height }}
       />
       <div className="flex justify-end">
-        <Button type="button" variant="ghost" size="sm" onClick={() => setRevision((n) => n + 1)}>
+        <Button type="button" variant="ghost" size="sm" onClick={reset}>
           <RotateCcw className="size-4" /> Reiniciar demostración
         </Button>
       </div>
