@@ -115,7 +115,7 @@ function SectionPage() {
   const content = (() => {
     switch (section) {
     case "empresas":
-      return project.slug === "tuktuk-control" ? <EmpresasPilotSection /> : <div>Sección no disponible.</div>;
+      return project.slug === "tuktuk-control" ? <EmpresasPilotSection projectId={id} /> : <div>Sección no disponible.</div>;
     case "etiquetas":
       return project.slug === "tuktuk-control" ? <TuktukLabelDirectory projectId={id} /> : <div>Sección no disponible.</div>;
     case "manual-procedimientos":
