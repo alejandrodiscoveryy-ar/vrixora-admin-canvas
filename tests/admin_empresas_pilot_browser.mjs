@@ -65,7 +65,7 @@ try {
     assert.equal(await f.locator(".company-orders > .row button").filter({hasText:"Continuar a rutas"}).count(),1);
     await f.getByRole("button",{name:"+ Agregar paquete",exact:true}).click();
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),false);
-    await f.locator('[name="place"]').fill("Destino de prueba uno");
+    await f.locator('[name="recipientName"]').fill("Destino de prueba uno");
     await f.locator('[name="address"]').fill("Calle de prueba uno");
     assert.equal(await f.locator('[name="phone"]').getAttribute("required"),"");
     assert.equal(await f.locator('[name="reference"]').getAttribute("required"),"");
@@ -83,13 +83,13 @@ try {
     await f.locator('[name="phone"]').fill("no-numero");
     await f.getByRole("button",{name:"Guardar y agregar otro",exact:true}).click();
     assert.match(await f.locator("#toast").innerText(),/teléfono/);
-    await f.locator('[name="phone"]').fill("+1 202 555 0101");
+    await f.locator('[name="phone"]').fill("+1 202 555 0101");await f.locator("#optional-load summary").click();await f.locator('[name="kg"]').fill("3");await f.locator('[name="dim0"]').fill("30");await f.locator('[name="dim1"]').fill("25");await f.locator('[name="dim2"]').fill("20");
     await f.getByRole("button",{name:"Guardar y agregar otro",exact:true}).click();
     for (const [label,x,y] of [["Dos",22,45],["Tres",85,40]]) {
-      await f.locator('[name="place"]').fill("Destino "+label);
+      await f.locator('[name="recipientName"]').fill("Destino "+label);
       await f.locator('[name="address"]').fill("Calle "+label);
       await f.locator('[name="phone"]').fill(label==="Dos"?"+1 202 555 0102":"+1 202 555 0103");
-      await f.locator('[name="reference"]').fill("Esquina "+label);
+      await f.locator('[name="reference"]').fill("Esquina "+label);await f.locator("#optional-load summary").click();await f.locator('[name="kg"]').fill("3");await f.locator('[name="dim0"]').fill("30");await f.locator('[name="dim1"]').fill("25");await f.locator('[name="dim2"]').fill("20");
       await f.getByText('Coordenadas de prueba (opcional)',{exact:true}).click();
       await f.locator('#pointX').fill(String(x));
       await f.locator('#pointY').fill(String(y));
@@ -338,4 +338,19 @@ try {
     await embedPage.close();
     await page.close();
   }
+  const manualPage=await browser.newPage({viewport:{width:390,height:900}});
+  const manualErrors=[];manualPage.on("pageerror",e=>manualErrors.push(e.message));
+  await manualPage.setContent('<html><body style="margin:0"><iframe title="Empresas" style="width:100%;height:880px;border:0" sandbox="allow-scripts allow-forms allow-downloads" srcdoc="'+quote(html)+'"></iframe></body></html>');
+  const mf=manualPage.frameLocator("iframe");
+  await mf.locator("#demoViews summary").click();await mf.locator('[data-role="company"]').click();
+  await mf.getByRole("button",{name:"+ Agregar paquete",exact:true}).click();
+  await mf.locator('[name="recipientName"]').fill("Receptor ficticio");await mf.locator('[name="address"]').fill("Calle ficticia");await mf.locator('[name="phone"]').fill("00000000");await mf.locator('[name="reference"]').fill("Esquina ficticia");await mf.getByText("Coordenadas de prueba (opcional)",{exact:true}).click();await mf.locator("#pointX").fill("25");await mf.locator("#pointY").fill("35");
+  await mf.getByRole("button",{name:"Guardar paquete",exact:true}).click();await mf.getByRole("button",{name:"Continuar a rutas",exact:true}).click();
+  assert.equal(await mf.getByRole("button",{name:"Proponer recorridos automáticamente"}).isDisabled(),true);
+  await mf.getByRole("button",{name:"Solicitar revisión manual (demo)"}).click();await mf.getByText("Solicitud pendiente de revisión manual (simulación).",{exact:true}).waitFor();
+  await mf.locator('[data-role="proposal"]').click();await mf.getByText("Revisión manual de carga (demo)",{exact:true}).waitFor();
+  for(const [idx,value] of [[0,"3"],[1,"30"],[2,"25"],[3,"20"]])await mf.locator('[name="m0_'+idx+'"]').fill(value);
+  await mf.getByRole("button",{name:"Preparar propuesta manual (demo)"}).click();await mf.locator(".route").first().waitFor();
+  await mf.locator('[data-role="company"]').click();await mf.getByRole("button",{name:"Solicitar revisión a TukTuk"}).waitFor();
+  assert.deepEqual(manualErrors,[]);await manualPage.close();
 } finally { await browser.close(); }
