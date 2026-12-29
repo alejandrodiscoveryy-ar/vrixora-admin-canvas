@@ -1,0 +1,35 @@
+name: Empresas dispatch selection v2 (candidate)
+on:
+  pull_request:
+    branches: [alex/empresas-quote-revision-v2-candidate]
+    paths:
+      - 'docs/security/tuktuk-company-dispatch-selection-v2-candidate.sql'
+      - 'supabase/verification/company_dispatch_selection_v2_fixture.sql'
+      - '.github/workflows/tuktuk-company-dispatch-selection-v2-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  quote-revision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: company_roster
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d company_roster"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Isolated exact accepted revision and selection
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d company_roster -Atc "select version()" | grep 'PostgreSQL 17'
+          psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql
