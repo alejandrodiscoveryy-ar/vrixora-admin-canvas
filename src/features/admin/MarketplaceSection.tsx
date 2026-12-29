@@ -2,6 +2,7 @@ import MarketplaceBalanceTransferPanel from "./MarketplaceBalanceTransferPanel";
 import MarketplaceCashRefundPanel, { RefundBalanceSummary, downloadReceipt } from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
 import { MarketplaceDispatchReference, MarketplaceDispatchReferenceSearch } from "@/features/admin/MarketplaceDispatchReference";
+import { MarketplaceJobsToolbar } from "@/features/admin/MarketplaceJobsToolbar";
 import type { DispatchReferenceMatch } from "@/lib/marketplace-dispatch-reference";
 import MarketplaceRecoverServiceButton from "@/features/admin/MarketplaceRecoverServiceButton";
 import { lazy, Suspense, type ReactNode, useEffect, useMemo, useState } from "react";
@@ -1947,82 +1948,32 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
             />
           </section>
         </TabsContent>
-        <TabsContent value="trabajos" className="mt-3">
-          <div className="space-y-3 sm:space-y-4">
-            <section className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-3 sm:p-4", premiumSurface)}>
+        <TabsContent value="trabajos" className="mt-2">
+          <div className="space-y-2 sm:space-y-3">
+            <section className={cn("relative min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-2 sm:p-3", premiumSurface)}>
 
-              <div className={cn("relative mb-2 flex min-w-0 flex-col gap-2 rounded-[var(--radius-card)] border p-3 sm:mb-3 sm:gap-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between", premiumHeaderSurface)}>
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/[0.10] px-3 py-2 text-xs font-semibold text-emerald-100 shadow-inner shadow-emerald-500/[0.04]">
-                    <BriefcaseBusiness className="h-4 w-4" />
-                    {jobs.isLoading
-                      ? "Consultando..."
-                      : `${jobRows.length} ${jobRows.length === 1 ? "trabajo" : "trabajos"}`}
-                  </span>
-                  <MarketplaceDispatchReferenceSearch key={projectId} projectId={projectId} enabled={canManageMarketplace && canCustomers}
-                    onOpenJob={setJobId} onPending={(match) => {
-                      setDispatchReferenceTarget(match);
-                      void navigate({to: "/admin/proyectos/$id/$section", params: {id: projectId, section: "trabajos"}, search: {vista: "atencion"}});
-                    }} />
-
-                  <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/16 bg-emerald-500/[0.055] px-3 py-2 text-[11px] text-emerald-200">
-                    <span>Publicados</span>
-                    <strong className="rounded-md bg-emerald-500/[0.10] px-1.5 py-0.5 text-foreground">
-                      {overview.data?.jobsPublished ?? 0}
-                    </strong>
-                  </span>
-
-                  <span className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/16 bg-cyan-500/[0.055] px-3 py-2 text-[11px] text-cyan-200">
-                    <span>Activos</span>
-                    <strong className="rounded-md bg-cyan-500/[0.10] px-1.5 py-0.5 text-foreground">
-                      {overview.data?.jobsActive ?? 0}
-                    </strong>
-                  </span>
-
-                  <span className="inline-flex items-center gap-2 rounded-xl border border-rose-400/16 bg-rose-500/[0.05] px-3 py-2 text-[11px] text-rose-200">
-                    <span>Incidencias</span>
-                    <strong className="rounded-md bg-rose-500/[0.09] px-1.5 py-0.5 text-foreground">
-                      {overview.data?.jobsIncidentOpen ?? 0}
-                    </strong>
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row sm:flex-wrap xl:justify-end">
-                  {canManageMarketplace ? (
-                    <Button type="button" size="sm" variant="outline"
-                      className="min-h-11 self-center border-rose-400/30 text-rose-300 hover:text-rose-200"
-                      disabled={deleteAllTestJobs.isPending || deleteTestJob.isPending}
-                      onClick={() => {
-                        const why = window.prompt("Motivo para eliminar todas las carreras de prueba:", "Limpieza de pruebas");
-                        if (!why?.trim()) return;
-                        if (!window.confirm("Se ocultarán TODAS las carreras de PRUEBA del proyecto, incluso fuera de los filtros. Las carreras reales se conservarán. ¿Continuar?")) return;
-                        deleteAllTestJobs.mutate(why.trim());
-                      }}>
-                      {deleteAllTestJobs.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-                      Borrar pruebas
-                    </Button>
-                  ) : null}
-                  <FilterSelect appearance="premium" labelText="Estado" value={status} onChange={setStatus}>
-                    <option value="">Todos los estados</option>
-                    {statusOptions.map((item) => (
-                      <option key={item} value={item}>
-                        {label(item)}
-                      </option>
-                    ))}
-                  </FilterSelect>
-
-                  <FilterSelect appearance="premium" labelText="Servicio" value={service} onChange={setService}>
-                    <option value="">Todos los servicios</option>
-                    {[...new Set([...services, "passenger", "cargo", "courier", "tourism"])].map(
-                      (item) => (
-                        <option key={item} value={item}>
-                          {label(item)}
-                        </option>
-                      ),
-                    )}
-                  </FilterSelect>
-                </div>
-              </div>
+              <MarketplaceJobsToolbar
+                total={jobRows.length} loading={jobs.isLoading}
+                published={overview.data?.jobsPublished ?? null}
+                active={overview.data?.jobsActive ?? null}
+                incidents={overview.data?.jobsIncidentOpen ?? null}
+                status={status} service={service}
+                statusOptions={statusOptions.map((item) => ({value: item, label: label(item)}))}
+                serviceOptions={[...new Set([...services, "passenger", "cargo", "courier", "tourism"])].map((item) => ({value: item, label: label(item)}))}
+                onStatusChange={setStatus} onServiceChange={setService}
+                reference={<MarketplaceDispatchReferenceSearch key={projectId} projectId={projectId} enabled={canManageMarketplace && canCustomers} compact
+                  onOpenJob={setJobId} onPending={(match) => {
+                    setDispatchReferenceTarget(match);
+                    void navigate({to: "/admin/proyectos/$id/$section", params: {id: projectId, section: "trabajos"}, search: {vista: "atencion"}});
+                  }} />}
+                deleting={deleteAllTestJobs.isPending || deleteTestJob.isPending}
+                onDeleteTests={canManageMarketplace ? () => {
+                  const why = window.prompt("Motivo para eliminar todas las carreras de prueba:", "Limpieza de pruebas");
+                  if (!why?.trim()) return;
+                  if (!window.confirm("Se ocultarán TODAS las carreras de PRUEBA del proyecto, incluso fuera de los filtros. Las carreras reales se conservarán. ¿Continuar?")) return;
+                  deleteAllTestJobs.mutate(why.trim());
+                } : undefined}
+              />
               {jobs.isLoading ? (
                 <LoadingState />
               ) : !jobRows.length ? (

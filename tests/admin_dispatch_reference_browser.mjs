@@ -22,10 +22,29 @@ try{
  const offerCode=(await offer.getByTestId("dispatch-reference").innerText()).match(ref)[0];
  assert.notEqual(jobCode,offerCode);
  const trigger=page.getByRole("button",{name:"Buscar referencia de servicio",exact:true});
+ const toolbar=page.getByTestId("jobs-compact-toolbar");
+ const filters=page.getByRole("button",{name:"Filtros de trabajos",exact:true});
  await trigger.waitFor();
  for (const width of [320,360,412,768,1280]) {
    await page.setViewportSize({width,height:915});
    assert.equal(await page.getByLabel("Buscar por referencia de servicio",{exact:true}).count(),0);
+   assert.equal(await page.getByRole("button",{name:"Borrar pruebas",exact:true}).count(),0);
+   const toolbarBox=await toolbar.boundingBox();
+   assert.ok(toolbarBox.height<=55,"one compact row, max 55px");
+   const filterBox=await filters.boundingBox();
+   assert.ok(filterBox.width<=100 && filterBox.y<toolbarBox.y+toolbarBox.height,"filters stay inside toolbar");
+   await filters.click();
+   const filterPanel=page.getByRole("region",{name:"Filtros y resumen de trabajos"});
+   await filterPanel.waitFor();
+   assert.equal(await filterPanel.getByText("Publicados",{exact:true}).count(),1);
+   await filterPanel.getByLabel("Estado").selectOption("published");
+   await filterPanel.getByLabel("Servicio").selectOption("passenger");
+   assert.equal(await page.getByTestId("filter-values").innerText(),"published|passenger|0");
+   await filterPanel.getByRole("button",{name:"Limpiar filtros",exact:true}).click();
+   assert.equal(await page.getByTestId("filter-values").innerText(),"||0");
+   await page.keyboard.press("Escape");
+   await filterPanel.waitFor({state:"hidden"});
+   assert.equal(await page.getByRole("button",{name:"Borrar pruebas",exact:true}).count(),0);
    const buttonBox=await trigger.boundingBox();
    assert.ok(buttonBox.width<140 && buttonBox.width<width*.46,"compact reference button");
    for (const label of ["Buscar clientes","Buscar pagos"]) {
