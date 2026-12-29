@@ -37,6 +37,11 @@ on:
       - 'tests/admin_active_labels_isolated.mjs'
       - 'supabase/migrations/20261228224734_admin_tuktuk_group_directory_v1.sql'
       - 'tests/admin_system_health_contract.test.mjs'
+      - 'tests/tuktuk_bounded_read_probe.test.mjs'
+      - 'src/lib/tuktuk-bounded-read-probe.ts'
+      - 'tests/tuktuk_capacity_probe_browser.mjs'
+      - 'tests/capacity-probe-browser.vite.mjs'
+      - 'tests/fixtures/capacity-probe-browser/**'
       - 'supabase/migrations/20261128174000_admin_system_health_v1.sql'
       - 'tests/admin_topup_reversal.test.mjs'
       - 'tests/admin_recarga_rechazo_claro.test.mjs'
@@ -90,6 +95,8 @@ jobs:
           LABEL_PGLITE_MODULE="$RUNNER_TEMP/tuktuk-group-sql/node_modules/@electric-sql/pglite/dist/index.js" node tests/admin_active_labels_isolated.mjs
       - name: Validar salud del sistema y control de acceso
         run: node --test tests/admin_system_health_contract.test.mjs
+      - name: Validar medidor acotado sin red ni cargas reales
+        run: bun test tests/tuktuk_bounded_read_probe.test.mjs
       - name: Probar anulacion segura de recargas confirmadas
         run: node --test tests/admin_topup_reversal.test.mjs
       - name: Validar rechazo claro y confirmacion separada en recargas
@@ -167,6 +174,19 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:4182/ >/dev/null
           node tests/admin_pulso_dashboard_browser.mjs
+      - name: Verificar medidor manual en móvil y escritorio sin llamadas reales
+        run: |
+          export PULSE_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/pulse-visual/package.json"
+          export PULSE_VISUAL_SCREENSHOTS="$RUNNER_TEMP/pulse-visual-screenshots"
+          ./node_modules/.bin/vite --config tests/capacity-probe-browser.vite.mjs > "$RUNNER_TEMP/capacity-probe-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/capacity-probe-vite.log"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4187/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4187/ >/dev/null
+          node tests/tuktuk_capacity_probe_browser.mjs
       - name: Guardar comparativa visual sintética de Pulso
         uses: actions/upload-artifact@v4
         with:
