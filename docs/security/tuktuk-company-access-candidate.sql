@@ -27,6 +27,7 @@ create table app_private.tuktuk_company_contract_versions (
   company_name text not null check(length(btrim(company_name)) between 1 and 70),
   usd_cents_per_delivery integer not null check(usd_cents_per_delivery between 1 and 1000000),
   commission_bps integer not null check(commission_bps between 0 and 10000),
+  helper_cup_cents bigint not null default 0 check(helper_cup_cents between 0 and 100000000),
   created_by uuid not null,
   created_at timestamptz not null default now(),
   primary key(company_id,version)
@@ -76,23 +77,24 @@ create policy tuktuk_company_accounts_read on public.tuktuk_company_accounts for
 create policy tuktuk_company_memberships_read on public.tuktuk_company_memberships for select to authenticated
   using (app_private.tuktuk_company_manager(project_id) or (user_id=app_private.tuktuk_company_actor() and app_private.tuktuk_company_member(company_id,project_id)));
 
-create function app_private.tuktuk_company_save_contract(p_project uuid,p_company uuid,p_name text,p_usd_cents integer,p_commission_bps integer)
+create function app_private.tuktuk_company_save_contract(p_project uuid,p_company uuid,p_name text,p_usd_cents integer,p_commission_bps integer,p_helper_cup_cents bigint default null)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare c public.tuktuk_company_accounts%rowtype; a uuid:=app_private.tuktuk_company_actor(); v integer;
+declare c public.tuktuk_company_accounts%rowtype; a uuid:=app_private.tuktuk_company_actor(); v integer; helper bigint;
 begin
   if not app_private.tuktuk_company_manager(p_project) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
-  if p_name is null or length(btrim(p_name)) not between 1 and 70 or p_usd_cents is null or p_usd_cents not between 1 and 1000000 or p_commission_bps is null or p_commission_bps not between 0 and 10000 then raise exception 'INVALID_CONTRACT' using errcode='22023'; end if;
+  if p_name is null or length(btrim(p_name)) not between 1 and 70 or p_usd_cents is null or p_usd_cents not between 1 and 1000000 or p_commission_bps is null or p_commission_bps not between 0 and 10000 or p_helper_cup_cents is not null and p_helper_cup_cents not between 0 and 100000000 then raise exception 'INVALID_CONTRACT' using errcode='22023'; end if;
   if p_company is null then
     insert into public.tuktuk_company_accounts(project_id,name) values(p_project,btrim(p_name)) returning * into c;
-    v:=1;
+    v:=1; helper:=coalesce(p_helper_cup_cents,0);
   else
     select * into c from public.tuktuk_company_accounts where id=p_company and project_id=p_project and active for update;
     if not found then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
     v:=c.current_version+1;
+    select coalesce(p_helper_cup_cents,helper_cup_cents) into strict helper from app_private.tuktuk_company_contract_versions where company_id=c.id and version=c.current_version;
     update public.tuktuk_company_accounts set name=btrim(p_name),current_version=v where id=c.id;
   end if;
-  insert into app_private.tuktuk_company_contract_versions(company_id,version,company_name,usd_cents_per_delivery,commission_bps,created_by)
-    values(c.id,v,btrim(p_name),p_usd_cents,p_commission_bps,a);
+  insert into app_private.tuktuk_company_contract_versions(company_id,version,company_name,usd_cents_per_delivery,commission_bps,helper_cup_cents,created_by)
+    values(c.id,v,btrim(p_name),p_usd_cents,p_commission_bps,helper,a);
   insert into app_private.tuktuk_company_access_audit(company_id,actor,event,contract_version) values(c.id,a,'contract_saved',v);
   return jsonb_build_object('company_id',c.id,'version',v);
 end $$;
@@ -102,7 +104,7 @@ declare p uuid;
 begin
   select project_id into p from public.tuktuk_company_accounts where id=p_company;
   if p is null or not app_private.tuktuk_company_manager(p) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
-  return (select coalesce(jsonb_agg(jsonb_build_object('version',v.version,'name',v.company_name,'usd_cents',v.usd_cents_per_delivery,'commission_bps',v.commission_bps,'created_at',v.created_at) order by v.version desc),'[]'::jsonb) from app_private.tuktuk_company_contract_versions v where v.company_id=p_company);
+  return (select coalesce(jsonb_agg(jsonb_build_object('version',v.version,'name',v.company_name,'usd_cents',v.usd_cents_per_delivery,'commission_bps',v.commission_bps,'helper_cup_cents',v.helper_cup_cents,'created_at',v.created_at) order by v.version desc),'[]'::jsonb) from app_private.tuktuk_company_contract_versions v where v.company_id=p_company);
 end $$;
 create function app_private.tuktuk_company_invite(p_company uuid,p_email text,p_hours integer default 48)
 returns uuid language plpgsql security definer set search_path='' as $$
@@ -159,9 +161,9 @@ begin
 end $$;
 -- Read-only estimator. This is not an order/quote submission and never reserves a driver or funds.
 -- A future server-validated order submission must persist the returned contract version and exact rate atomically.
-create function app_private.tuktuk_company_price_preview(p_company uuid,p_deliveries integer)
+create function app_private.tuktuk_company_price_preview(p_company uuid,p_deliveries integer,p_routes integer default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare c public.tuktuk_company_accounts%rowtype; v app_private.tuktuk_company_contract_versions%rowtype; r numeric; updated timestamptz; total bigint; comm bigint; manager boolean; result jsonb;
+declare c public.tuktuk_company_accounts%rowtype; v app_private.tuktuk_company_contract_versions%rowtype; r numeric; updated timestamptz; total bigint; delivery_gross bigint; helper_gross bigint; comm bigint; manager boolean; result jsonb;
 begin
   select * into c from public.tuktuk_company_accounts where id=p_company and active;
   if not found then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
@@ -169,26 +171,30 @@ begin
   if not manager and not app_private.tuktuk_company_member(c.id,c.project_id) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501';end if;
   if p_deliveries is null or p_deliveries not between 1 and 500 then raise exception 'INVALID_DELIVERIES' using errcode='22023'; end if;
   select * into strict v from app_private.tuktuk_company_contract_versions where company_id=c.id and version=c.current_version;
+  if (v.helper_cup_cents>0 and p_routes is null) or (p_routes is not null and p_routes not between 1 and p_deliveries) then
+     raise exception 'ROUTE_COUNT_REQUIRED_FOR_PREVIEW' using errcode='22023'; end if;
   select current_rate,rate_updated_at into r,updated from public.project_exchange_settings
     where project_id=c.project_id and base_currency='USD' and charge_currency='CUP' and auto_currency='USD' and auto_sync_enabled and rate_mode='automatic'
     and rate_source='elTOQUE' and last_auto_sync_status='ok' and current_rate>0 and current_rate<=100000
     and timezone('America/Havana',rate_updated_at)::date=timezone('America/Havana',now())::date;
   if r is null then raise exception 'ELTOQUE_RATE_UNAVAILABLE' using errcode='22023';end if;
-  total:=round(v.usd_cents_per_delivery*r)::bigint*p_deliveries;
+  delivery_gross:=round(v.usd_cents_per_delivery*r)::bigint*p_deliveries;
+  helper_gross:=v.helper_cup_cents*coalesce(p_routes,0);
+  total:=delivery_gross+helper_gross;
   comm:=round(total::numeric*v.commission_bps/10000)::bigint;
-  result:=jsonb_build_object('company_id',c.id,'company_name',v.company_name,'contract_version',v.version,'delivery_count',p_deliveries,'usd_cents',v.usd_cents_per_delivery::bigint*p_deliveries,'cup_cents',total,'exchange_rate',r,'exchange_updated_at',updated,'exchange_source','elTOQUE');
-  if manager then result:=result||jsonb_build_object('commission_bps',v.commission_bps,'commission_cup_cents',comm,'driver_net_cup_cents',total-comm);end if;
+  result:=jsonb_build_object('company_id',c.id,'company_name',v.company_name,'contract_version',v.version,'delivery_count',p_deliveries,'usd_cents',v.usd_cents_per_delivery::bigint*p_deliveries,'cup_cents',total,'delivery_cup_cents',delivery_gross,'helper_gross_cup_cents',helper_gross,'helper_cup_cents_per_route',v.helper_cup_cents,'route_count',p_routes,'exchange_rate',r,'exchange_updated_at',updated,'exchange_source','elTOQUE');
+  if manager then result:=result||jsonb_build_object('commission_bps',v.commission_bps,'commission_cup_cents',comm,'driver_net_cup_cents',total-comm,'net_cup_cents',total-comm);end if;
   return result;
 end $$;
 
 -- Expose narrow invoker wrappers; no direct business writes. All implementation functions still authorize actor and target.
-create function public.tuktuk_company_save_contract(p_project uuid,p_company uuid,p_name text,p_usd_cents integer,p_commission_bps integer) returns jsonb language sql security invoker set search_path='' as $$select app_private.tuktuk_company_save_contract($1,$2,$3,$4,$5)$$;
+create function public.tuktuk_company_save_contract(p_project uuid,p_company uuid,p_name text,p_usd_cents integer,p_commission_bps integer,p_helper_cup_cents bigint default null) returns jsonb language sql security invoker set search_path='' as $$select app_private.tuktuk_company_save_contract($1,$2,$3,$4,$5,$6)$$;
 create function public.tuktuk_company_contract_history(p_company uuid) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_company_contract_history($1)$$;
 create function public.tuktuk_company_invite(p_company uuid,p_email text,p_hours integer) returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_invite($1,$2,$3)$$;
 create function public.tuktuk_company_claim(p_invitation uuid) returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_claim($1)$$;
 create function public.tuktuk_company_revoke_member(p_company uuid,p_user uuid) returns boolean language sql security invoker set search_path='' as $$select app_private.tuktuk_company_revoke_member($1,$2)$$;
 create function public.tuktuk_company_revoke_invite(p_company uuid,p_invite uuid) returns boolean language sql security invoker set search_path='' as $$select app_private.tuktuk_company_revoke_invite($1,$2)$$;
-create function public.tuktuk_company_price_preview(p_company uuid,p_deliveries integer) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_company_price_preview($1,$2)$$;
+create function public.tuktuk_company_price_preview(p_company uuid,p_deliveries integer,p_routes integer default null) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_company_price_preview($1,$2,$3)$$;
 do $$
 declare f record;
 begin
