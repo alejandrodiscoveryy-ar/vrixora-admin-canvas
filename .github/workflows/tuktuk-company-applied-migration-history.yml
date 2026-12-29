@@ -1,0 +1,37 @@
+name: Empresas applied migration history (read-only reconciliation)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261229224243_tuktuk_company_access_only_disabled_pilot.sql'
+      - 'supabase/migrations/20261229231604_tuktuk_company_contact_admin_only_v1.sql'
+      - 'supabase/verification/company_applied_migrations_fixture.sql'
+      - '.github/workflows/tuktuk-company-applied-migration-history.yml'
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: company_history
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d company_history"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Verify exact production migration history and disposable schema
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          set -euo pipefail
+          printf '%s\n' '06ed08610f260a48fa126bbc07a9b48e1c46f4b5b79fe845d8f7899e116ab569  supabase/migrations/20261229224243_tuktuk_company_access_only_disabled_pilot.sql' '450a7c780f72521ec8422c722c7d97057b5f0e3bf6b3c3c192ea265896973f62  supabase/migrations/20261229231604_tuktuk_company_contact_admin_only_v1.sql' | sha256sum -c -
+          psql -h 127.0.0.1 -U postgres -d company_history -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql
