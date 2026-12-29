@@ -12,7 +12,7 @@ function exchangeSnapshot(settings: Awaited<ReturnType<typeof getElToqueIntegrat
 }
 /**
  * Isolated review only: opaque origin and deny-by-default CSP remain intact.
- * Only a validated read-only USD/CUP rate/date is embedded; messaging remains limited to visual height and scroll.
+ * Only a validated read-only USD/CUP rate/date is embedded; messaging remains limited to visual theme, height and scroll.
  */
 export default function EmpresasPilotSection({ projectId }: { projectId: string }) {
   const [revision, setRevision] = useState(0);
@@ -27,6 +27,16 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
   },[projectId,revision]);
   const embeddedDocument=rate ? demoDocument.replace("<body>", `<body data-embedded="true" data-fx-cents="${rate.cents}" data-fx-date="${rate.date}">`) : "";
   const frame = useRef<HTMLIFrameElement>(null);
+  function syncTheme() {
+    const root = document.documentElement;
+    const theme = root.classList.contains("dark") || root.dataset.theme === "dark" ? "dark" : "light";
+    frame.current?.contentWindow?.postMessage({kind: "TUKTUK_EMPRESAS_THEME", theme}, "*");
+  }
+  useEffect(() => {
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, {attributes:true, attributeFilter:["class","data-theme"]});
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const measure = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || event.origin !== "null") return;
@@ -47,7 +57,7 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
     setRevision((n) => n + 1);
   }
   return (
-    <section className="min-w-0" aria-label="Empresas · piloto de logística">
+    <section className="min-w-0 px-1 sm:px-2" aria-label="Empresas · piloto de logística">
       {!rate ? <div className="p-4 text-sm">{rateError ? <>No se puede consultar la tasa USD/CUP vigente de elTOQUE. <Button type="button" variant="ghost" onClick={reset}>Reintentar</Button></> : "Consultando la tasa vigente de elTOQUE…"}</div> : <iframe
         ref={frame}
         key={revision}
@@ -56,7 +66,10 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
         referrerPolicy="no-referrer"
         srcDoc={embeddedDocument}
         scrolling="no"
-        onLoad={() => frame.current?.contentWindow?.postMessage({kind: "TUKTUK_EMPRESAS_MEASURE"}, "*")}
+        onLoad={() => {
+          syncTheme();
+          frame.current?.contentWindow?.postMessage({kind: "TUKTUK_EMPRESAS_MEASURE"}, "*");
+        }}
         className="block w-full scroll-mt-14 border-0 bg-transparent"
         style={{ height }}
       />}

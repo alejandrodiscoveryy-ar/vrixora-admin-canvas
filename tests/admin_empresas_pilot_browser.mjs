@@ -149,6 +149,8 @@ try {
     await f.getByRole("button",{name:"Simular invitación · Empresa"}).click();
     assert.match(await f.locator(".company-360-table").innerText(),/gestor@example.test/);
     assert.doesNotMatch(await f.locator(".company-360-table").innerText(),/contacto@example.test/);
+    await f.locator("#company-360-tab-summary").click();
+    assert.match(await f.locator(".company-manager").innerText(),/gestor@example.test/);
     await f.locator("#company-360-back").click();
     await f.locator("#agreementCompany").selectOption("other");
     assert.equal(await f.locator("#agreementContactEmail").inputValue(),"");
@@ -267,12 +269,31 @@ try {
       const sizes=await ef.locator(".agreement-row").evaluateAll(rows=>rows.map(el=>({height:el.getBoundingClientRect().height,fit:el.scrollWidth<=el.clientWidth+1})));
       assert.ok(sizes.every(s=>s.height<115&&s.fit),"filas compactas "+count+" empresas a "+width+"px");
     }
-    if(process.env.PULSE_VISUAL_SCREENSHOTS) await embedPage.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-listado-70-"+width+".png")});
+    assert.equal(await ef.locator("#heading").isVisible(),false);
+    assert.equal(await ef.locator("#subheading").isVisible(),false);
+    assert.equal(await ef.locator(".agreement-title h2").innerText(),"Empresas");
+    assert.equal(await ef.locator(".agreement-list").evaluate(el=>[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()!=='')),false,"sin comas literales");
+    assert.doesNotMatch(await ef.locator(".agreement-fx").innerText(),/T\d{2}:\d{2}:\d{2}/);
+    const setTheme=async theme=>{
+      await embedPage.evaluate(theme=>{document.documentElement.classList.toggle("dark",theme==="dark");document.body.style.background=theme==="dark"?"#101012":"#f8f9fb";document.querySelector("iframe").contentWindow.postMessage({kind:"TUKTUK_EMPRESAS_THEME",theme},"*");window.scrollTo(0,0)},theme);
+      await ef.locator('html[data-theme="'+theme+'"]').waitFor();
+      assert.equal(await ef.locator("html").evaluate(el=>getComputedStyle(el).colorScheme),theme);
+      assert.equal(await ef.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
+      if(await ef.locator(".agreement-head").count()) assert.equal(await ef.locator(".agreement-head").isVisible(),width>760);
+    };
+    await setTheme("light");
+    if(process.env.PULSE_VISUAL_SCREENSHOTS) await embedPage.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-listado-70-light-"+width+".png")});
+    await setTheme("dark");
+    if(process.env.PULSE_VISUAL_SCREENSHOTS) await embedPage.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-listado-70-dark-"+width+".png")});
     await ef.locator(".agreement-row").first().click();
     assert.ok(await ef.locator(".company-360").isVisible());
     assert.equal(await ef.locator(".agreement-row").count(),0);
     assert.ok(await ef.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"ficha 360 adaptable");
-    if(process.env.PULSE_VISUAL_SCREENSHOTS) await embedPage.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-ficha-360-"+width+".png")});
+    assert.match(await ef.locator(".company-manager").innerText(),/Correo del gestor/);
+    await setTheme("light");
+    if(process.env.PULSE_VISUAL_SCREENSHOTS) await embedPage.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-ficha-360-light-"+width+".png")});
+    await setTheme("dark");
+    if(process.env.PULSE_VISUAL_SCREENSHOTS) await embedPage.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-ficha-360-dark-"+width+".png")});
     await ef.locator("#company-360-back").click();
     assert.equal(await ef.locator(".agreement-row").count(),70);
     await ef.getByRole("button",{name:"+ Nueva empresa"}).click();
