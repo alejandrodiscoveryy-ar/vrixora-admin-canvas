@@ -120,8 +120,9 @@ try {
     await f.getByRole("button",{name:"Buscar conductor verificado (demo)"}).click();
     assert.match(await f.locator(".route").first().innerText(),/Ofertado/);
     await f.locator('[data-role="driver"]').click();
-    assert.match(await f.locator('.driver-payment').innerText(),/Apoyo para ayudante: 3000 CUP/);
-    assert.match(await f.locator('.driver-payment').innerText(),/Neto a recibir: 6800 CUP/);
+    assert.match(await f.locator('.driver-payment').innerText(),/Importe a recibir por el servicio/);
+    assert.match(await f.locator('.driver-payment').innerText(),/6800 CUP/);
+    assert.doesNotMatch(await f.locator('.driver-payment').innerText(),/Comisión|bruto|USD|3000 CUP|Ayudante/i);
     await f.getByRole("button",{name:"Aceptar recorrido (demo)"}).click();
     await f.getByRole("button",{name:/Confirmar recogida/}).click();
     assert.match(await f.locator(".delivery-contact").innerText(),/Teléfono: \+1202555010[123]/);
