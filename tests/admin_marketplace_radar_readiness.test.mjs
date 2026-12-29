@@ -6,8 +6,14 @@ const section = readFileSync('src/features/admin/MarketplaceSection.tsx','utf8')
 const card = readFileSync('src/features/admin/MarketplaceRadarReadinessCard.tsx','utf8');
 const migration = readFileSync('supabase/migrations/20261031230453_radar_operational_eligibility_finance_off.sql','utf8');
 
-test('Operaciones conserva el diagnostico y la sincronizacion de GPS', () => {
-  assert.match(section, /<MarketplaceRadarReadinessCard projectId=\{projectId\}/);
+test('Trabajos no duplica el bloque GPS operativo y conserva la búsqueda y el radar', () => {
+  const jobsView = section.slice(section.indexOf('<TabsContent value="trabajos"'), section.indexOf('</TabsContent>', section.indexOf('<TabsContent value="trabajos"')));
+  assert.doesNotMatch(section, /import MarketplaceRadarReadinessCard|<MarketplaceRadarReadinessCard/);
+  assert.match(jobsView, /<MarketplaceDispatchReferenceSearch/);
+  assert.match(jobsView, /jobRows\.length/);
+  const map = readFileSync('src/features/admin/MarketplaceOperationalMap.tsx','utf8');
+  assert.match(map, /Trabajando · GPS reciente/);
+  assert.match(readFileSync('src/features/admin/SystemHealthSection.tsx','utf8'), /gps_recent_5m/);
   assert.match(card, /admin_get_marketplace_radar_readiness/);
   assert.match(card, /radar_reachable/);
   assert.match(card, /GPS reciente/);
