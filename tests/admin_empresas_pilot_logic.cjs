@@ -6,7 +6,7 @@ vm.createContext(sandbox);vm.runInContext(code,sandbox);const run=s=>vm.runInCon
 
 eq(run('stats()'),[0,0,0,0]);
 eq(run('normalizeDeliveryPhone("+1 202 555 0101")'),'+12025550101');eq(run('normalizeDeliveryPhone("invalid")'),'');
-run('role="admin";render()');assert(items['#app'].innerHTML.includes('Acuerdo comercial'));assert(!items['#app'].innerHTML.includes('Mapa de distribución'));run('role="proposal";render()');assert(items['#app'].innerHTML.includes('Todavía no hay recorridos'));
+run('role="admin";render()');assert(items['#app'].innerHTML.includes('Acuerdos comerciales'));assert(!items['#app'].innerHTML.includes('Mapa de distribución'));run('role="proposal";render()');assert(items['#app'].innerHTML.includes('Todavía no hay recorridos'));
 run('role="driver";render()');assert(items['#app'].innerHTML.includes('Sin recorridos'));
 run('role="company";render()');assert(items['#app'].innerHTML.includes('No hay pedidos'));
 run('plan(3)');eq(run('routes.length'),0);
