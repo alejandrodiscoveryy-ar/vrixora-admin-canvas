@@ -1,0 +1,7 @@
+# Medidor de lectura acotado de TukTuk
+
+Manual, desde Salud del sistema en una sesión administrativa válida y para el proyecto TukTuk solamente. No ejecuta nada al abrir; requiere casilla confirmada y botón. Reutiliza exclusivamente cuatro RPC de lectura existentes, no genera viajes de prueba, GPS, mensajes, pagos ni cambios de permisos. No usa secretos adicionales.
+
+Antes de cada escalón comprueba recursos, bloqueos, muestras, errores, cron esenciales, carreras reales y reservas (bloquea si las listas están truncadas o hay actividad actual/próxima). Escalones 1, 2, 4 lecturas de resumen real; 60 segundos entre fases, 12 solicitudes/minuto, 24 por sesión, cuatro minutos máximo, timeout 4 segundos. Se corta ante error o latencia >=2x de referencia o >=2s, sin reintentos. En final exitoso consulta salud y operación; al detener no añade carga, y la vigilancia normal sigue. Bloqueo entre pestañas del mismo navegador y pausa de 30 minutos tras intento; no protege de otras máquinas, así que no ejecutar en paralelo por operadores. Al perder visibilidad se detiene. La telemetría es muestreada, no representa un circuito global continuo.
+
+Los tiempos incluyen HTTP y procesamiento del servidor. Mide consultas de lectura de administración, no el flujo real de 4 carreras, no el máximo de Supabase. Para certificar capacidad de carreras se requiere una prueba representativa aislada o evidencia en tráfico normal. No aumentar los límites por esta prueba. Las pruebas automáticas son locales y no llaman a producción.

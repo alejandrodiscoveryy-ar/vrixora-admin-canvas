@@ -3,6 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { Activity, AlertTriangle, RefreshCw, ExternalLink, CheckCircle2 } from "lucide-react";
 import { getSupabaseClient } from "@/lib/supabase";
+import CapacityProbePanel from "@/features/admin/CapacityProbePanel";
 import { PageAlert } from "@/components/admin/PageAlert";
 import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/admin/SectionCard";
@@ -276,6 +277,7 @@ export default function SystemHealthSection() {
         {ack.isError && <p role="alert" className="text-xs text-[var(--semantic-danger)]">No se pudo reconocer la incidencia. Intenta de nuevo.</p>}
       </div>}
     </header>
+    <CapacityProbePanel projectId={ctx.projectId} />
     <SectionCard appearance="premium" density="compact" module="resumen" title="Recursos del servidor" description="Supabase · medición cada 10 min" contentClassName="p-2 sm:p-3 space-y-2">
       <p className="text-xs text-muted-foreground">Última lectura: {provider?dateLabel(provider.sampled_at):"Pendiente"}{providerStale?" · Sin confirmación vigente":""}.</p>
       <div className="grid grid-cols-2 gap-1.5 sm:gap-2 lg:grid-cols-3 2xl:grid-cols-5">{resourceMetrics.filter(m=>m.gauge || m.label==="API oficial de métricas").map(m=><MetricPanel key={m.label} signal={m}/>)}</div>
