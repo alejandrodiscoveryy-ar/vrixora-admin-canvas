@@ -392,7 +392,7 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
 select (public.admin_create_license('00000000-0000-0000-0000-000000000102','canonical@example.test','trial','trial')).user_id;
 reset role;
-do $begin
+do $$begin
  if not exists(select 1 from public.licenses where project_id='00000000-0000-0000-0000-000000000102' and user_id='00000000-0000-0000-0000-000000000211') or exists(select 1 from public.licenses where project_id='00000000-0000-0000-0000-000000000102' and user_id='00000000-0000-0000-0000-000000000210') then raise exception 'profile spoof redirected license';end if;
-end $;
+end $$;
 \echo Isolated onboarding and canonical identity regressions passed.
