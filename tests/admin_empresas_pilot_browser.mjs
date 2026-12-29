@@ -31,7 +31,9 @@ try {
     assert.equal(await f.locator("#demoViews").isVisible(),false);
     assert.equal(await f.locator(".company-360-head h2").innerText(),"Print Market");
     assert.equal(await f.locator(".company-360-head .eyebrow").count(),0);
-    await f.locator("#open-company-portal").click();
+    assert.ok(await f.getByRole("button",{name:"Vista del cliente",exact:true}).isVisible());
+    assert.equal(await f.locator("#open-company-portal svg[aria-hidden='true']").count(),1);
+    await f.getByRole("button",{name:"Vista del cliente",exact:true}).click();
     assert.ok(await f.locator("#return-company-360").isVisible());
     assert.equal(await f.locator("#demoViews").isVisible(),false,"portal no muestra navegación de administración");
     assert.match(await f.locator(".company-preview-head").innerText(),/Print Market/);
@@ -246,14 +248,8 @@ try {
     const ef=embedPage.frameLocator("iframe");
     await ef.locator(".agreement-row").first().waitFor();
     assert.equal(await ef.locator("#demoViews[open]").count(),0);
-    const watermark=ef.locator("svg.company-premium-watermark");
-    assert.equal(await watermark.count(),1);
-    assert.equal(await watermark.getAttribute("aria-hidden"),"true");
-    assert.equal(await watermark.getAttribute("focusable"),"false");
-    assert.equal(await watermark.evaluate(el=>getComputedStyle(el).pointerEvents),"none");
-    assert.deepEqual(await watermark.locator("path").evaluateAll(ps=>ps.map(p=>p.getAttribute("d"))),["M10 12h4","M10 8h4","M14 21v-3a2 2 0 0 0-4 0v3","M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2","M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"]);
-    assert.equal(await ef.locator("main .brand-name,main .brand-section,#workspaceWatermark").count(),0,"no repetir logotipo");
-    assert.equal(await ef.locator("#proofDialog .company-premium-watermark,.delivery-contact .company-premium-watermark,.proof .company-premium-watermark,.map .company-premium-watermark").count(),0);
+    assert.equal(await ef.locator("[data-watermark],#workspaceWatermark,.company-premium-watermark").count(),0,"Empresas sin marca de agua");
+    assert.equal(await ef.locator("main .brand-name,main .brand-section").count(),0,"no repetir logotipo");
     assert.equal(await ef.locator(".kpi").count(),0);
     await ef.locator("#demoViews summary").click();
     await ef.locator('[data-role="company"]').click();
@@ -296,9 +292,7 @@ try {
       await ef.locator('html[data-theme="'+theme+'"]').waitFor();
       assert.equal(await ef.locator("html").evaluate(el=>getComputedStyle(el).colorScheme),theme);
       assert.equal(await ef.locator("body").evaluate(el=>getComputedStyle(el).backgroundColor),"rgba(0, 0, 0, 0)");
-      const opacity=await watermark.evaluate(el=>Number(getComputedStyle(el).opacity));assert.equal(opacity,theme==="light"?.06:.09,"opacidad según Usuarios app");
-      assert.equal(await watermark.evaluate(el=>getComputedStyle(el).position),"absolute");
-      const box=await watermark.boundingBox();assert.ok(box&&box.width===(width<=760?92:120),"icono temático dimensionado como toolbar financiera");
+      assert.equal(await ef.locator("[data-watermark],#workspaceWatermark,.company-premium-watermark").count(),0,"sin marca de agua en ambos temas");
       if(await ef.locator(".agreement-head").count()) assert.equal(await ef.locator(".agreement-head").isVisible(),width>760);
     };
     await setTheme("light");
@@ -318,7 +312,7 @@ try {
     assert.ok(Math.abs(helperBox.y-commissionBox.y)<3,"ayudante y comisión alineados");
     assert.ok(helperBox.width<140&&commissionBox.width<140,"campos ajustados");
     assert.equal(await ef.locator(".agreement-unit small").count(),0,"sin texto duplicado");
-    assert.equal(await ef.locator(".company-360-head svg.company-premium-watermark").count(),1);
+    assert.equal(await ef.locator("[data-watermark],#workspaceWatermark,.company-premium-watermark").count(),0,"ficha sin marca de agua");
     const rateIds=await ef.locator(".company-rate-grid input").evaluateAll(els=>els.map(e=>e.id));assert.deepEqual(rateIds,["agreementRate","agreementHelper","agreementCommission"]);
     assert.match(await ef.locator("#agreementCupEquivalent").innerText(),/CUP/);
     const originalEquivalent=await ef.locator("#agreementCupEquivalent").innerText();
