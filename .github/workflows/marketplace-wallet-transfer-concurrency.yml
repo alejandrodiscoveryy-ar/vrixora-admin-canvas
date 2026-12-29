@@ -5,6 +5,8 @@ on:
     paths:
       - 'supabase/migrations/*_marketplace_verified_wallet_account_transfer.sql'
       - 'supabase/verification/*wallet_account_transfer*'
+      - 'supabase/verification/tuktuk_stress_fixture.mjs'
+      - 'supabase/verification/tuktuk_wallet_stress_ci.mjs'
       - 'tests/admin_marketplace_balance_transfer.test.mjs'
       - '.github/workflows/marketplace-wallet-transfer-concurrency.yml'
 permissions:
@@ -12,7 +14,7 @@ permissions:
 jobs:
   wallet-transfer-concurrency:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -33,3 +35,28 @@ jobs:
           done
           docker exec "$TUKTUK_DISPOSABLE_POSTGRES" pg_isready -h 127.0.0.1 -U postgres -d wallet_fixture
           node supabase/verification/marketplace_wallet_account_transfer_concurrency.mjs
+
+      - name: Stress acceptance and settlement in a disposable 2 CPU / 2 GiB PostgreSQL
+        env:
+          TUKTUK_STRESS_POSTGRES: tuktuk-stress-ci-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f "$TUKTUK_STRESS_POSTGRES" >/dev/null 2>&1 || true' EXIT
+          docker run --detach --name "$TUKTUK_STRESS_POSTGRES" --network none \
+            --label com.vrixora.stress=isolated-ci --cpus 2 --memory 2g --memory-swap 2g \
+            -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=stress_fixture postgres:17-alpine \
+            -c max_connections=110
+          for i in $(seq 1 40); do
+            if docker exec "$TUKTUK_STRESS_POSTGRES" pg_isready -U postgres -d stress_fixture >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$TUKTUK_STRESS_POSTGRES" pg_isready -U postgres -d stress_fixture
+          node supabase/verification/tuktuk_wallet_stress_ci.mjs | tee stress-results.jsonl
+      - name: Retain stress evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuktuk-wallet-stress-results
+          path: stress-results.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
