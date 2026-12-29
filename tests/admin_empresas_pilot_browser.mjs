@@ -258,7 +258,7 @@ try {
     await ef.locator('[data-role="admin"]').click();
     const dframe=embedPage.frames()[1];
     assert.equal(await ef.locator("#agreementName").count(),0);
-    assert.match(await ef.locator(".agreement-fx").innerText(),/elTOQUE/);
+    assert.equal(await ef.locator(".agreement-fx").count(),0,"sin tasa visible en directorio");assert.doesNotMatch(await ef.locator(".agreements").innerText(),/elTOQUE/);
     for(const count of [40,70]){
       await dframe.evaluate(count=>{for(let i=demoCompanies.length+1;i<=count;i++)demoCompanies.push({id:"fixture-"+i,name:"Empresa de prueba "+i,usdCents:250,commissionBps:1500,helperCupCents:0,version:1});render()},count);
       assert.equal(await ef.locator(".agreement-row").count(),count);
@@ -273,7 +273,7 @@ try {
     assert.equal(await ef.locator("#subheading").isVisible(),false);
     assert.equal(await ef.locator(".agreement-title h2").innerText(),"Empresas");
     assert.equal(await ef.locator(".agreement-list").evaluate(el=>[...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()!=='')),false,"sin comas literales");
-    assert.doesNotMatch(await ef.locator(".agreement-fx").innerText(),/T\d{2}:\d{2}:\d{2}/);
+    assert.doesNotMatch(await ef.locator(".agreements").innerText(),/T\d{2}:\d{2}:\d{2}/);
     const setTheme=async theme=>{
       await embedPage.evaluate(theme=>{document.documentElement.classList.toggle("dark",theme==="dark");document.body.style.background=theme==="dark"?"#101012":"#f8f9fb";document.querySelector("iframe").contentWindow.postMessage({kind:"TUKTUK_EMPRESAS_THEME",theme},"*");window.scrollTo(0,0)},theme);
       await ef.locator('html[data-theme="'+theme+'"]').waitFor();
