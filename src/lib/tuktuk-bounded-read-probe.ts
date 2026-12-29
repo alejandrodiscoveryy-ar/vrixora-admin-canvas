@@ -4,8 +4,7 @@ export const PROBE_TIERS = [1, 2, 4] as const;
 export const PROBE_RPC = {
   health: "admin_get_system_health_v5",
   overview: "admin_get_marketplace_overview",
-  private: "admin_list_marketplace_scheduled_assignments",
-  open: "admin_list_marketplace_open_scheduled_offers",
+  preflight: "admin_get_tuktuk_capacity_preflight_v2",
 } as const;
 type Kind = keyof typeof PROBE_RPC;
 type Row = Record<string, unknown>;
@@ -82,7 +81,8 @@ export function checkHealth(payload: unknown, previousSwap = 0) {
     s.essential_cron.length === 0 ||
     s.essential_cron.some((c) => {
       const v = row(c);
-      return v.enabled !== true || now - ts(v.last_success) > n(v.allowed_minutes) * 60_000;
+      const age = ts(s.sampled_at) - ts(v.last_success);
+      return v.enabled !== true || age < -30_000 || age > n(v.allowed_minutes) * 60_000;
     })
   )
     throw Error("Tareas esenciales sin confirmar");
@@ -95,21 +95,14 @@ export function checkOverview(raw: unknown) {
   if (n(r.jobs_published) || n(r.jobs_active) || n(r.jobs_incident_open))
     throw Error("Carrera real activa");
 }
-export function checkSchedule(raw: unknown, now: number, kind: "private" | "open") {
-  const cap = kind === "private" ? 200 : 100;
-  if (!Array.isArray(raw) || raw.length >= cap) throw Error("Reservas no comprobables");
-  const known =
-    kind === "private"
-      ? ["pending", "accepted", "rejected", "expired", "cancelled"]
-      : ["draft", "open", "claiming", "claimed", "cancelled"];
-  const active = kind === "private" ? ["pending", "accepted"] : ["open", "claiming", "claimed"];
-  for (const item of raw) {
-    const x = row(item),
-      status = String(x.status);
-    if (!known.includes(status)) throw Error("Estado de reserva desconocido");
-    if (active.includes(status) && ts(x.pickup_at) <= now + 45 * 60_000)
-      throw Error("Reserva activa o próxima");
-  }
+export function checkPreflight(raw: unknown, now: number) {
+  const r = row(raw);
+  const checked = ts(r.checked_at);
+  if (checked < now || checked - now > 30_000)
+    throw Error("Comprobación de seguridad desactualizada");
+  if (r.cron_clear !== true) throw Error("Tareas esenciales sin confirmar en tiempo real");
+  if (r.private_clear !== true || r.open_clear !== true)
+    throw Error("Reserva activa o próxima o no comprobable");
 }
 type Options = {
   read: ProbeRead;
@@ -159,8 +152,7 @@ export async function runBoundedProbe({
   }
   async function gate() {
     const serverTime = checkHealth(await request("health"));
-    checkSchedule(await request("private"), serverTime, "private");
-    checkSchedule(await request("open"), serverTime, "open");
+    checkPreflight(await request("preflight"), serverTime);
     checkOverview(await request("overview"));
   }
   try {
@@ -193,7 +185,7 @@ export async function runBoundedProbe({
       result.stages.push(stage);
       onStage?.(stage);
     }
-    // Confirm recovery; no extra load if stopped. Max 23 requests per successful run.
+    // Confirm recovery; no extra load if stopped. Max 19 requests per successful run.
     await gate();
   } catch (e) {
     internal.abort();
