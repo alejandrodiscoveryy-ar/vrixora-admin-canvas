@@ -32,3 +32,11 @@ test("access-only pilot exact explicit origin/project/company gate and non-verif
  const a=file("src/features/empresas-candidate/portal-api.ts").split("export function createAccessPilotAPI")[1];expect(a).toContain("tuktuk_company_access_pilot_context");expect(a).toContain("tuktuk_company_access_pilot_claim");expect(a).toContain("COMPANY_ACCESS_AUTH_STORAGE_KEY");
  expect(a).not.toMatch(/\.from\(|submit\s*\(|accept\s*\(|service_role|tuktuk_company_orders|tuktuk_company_parcels|tuktuk_company_routes|mapbox/);
 });
+
+test("admin provisioning is isolated, explicit and verified",()=>{
+ const a=file("src/features/admin/CompanyAccessProvisioning.tsx"),s=file("src/features/admin/EmpresasPilotSection.tsx"),sql=file("docs/security/tuktuk-company-access-pilot-candidate.sql");
+ expect(a).toContain('permissions.includes("members.manage")');expect(a).toContain('client.auth.getUser()');expect(a).toContain('VITE_EMPRESAS_ACCESS_PROVISIONING_ENABLED==="true"');expect(a).toContain("TUKTUK_PRODUCTION_REF");expect(a).toContain("p_enabled:true");expect(a).toContain("!confirm");
+ expect(a).toContain("Generar enlace privado (48 h)");expect(a).toContain("No se ha enviado");expect(a).not.toMatch(/service_role|sendEmail|\.from\(|localStorage|sessionStorage/);
+ expect(s).toContain("<CompanyAccessProvisioning projectId={projectId}/>");expect(s).toContain('sandbox="allow-scripts allow-forms allow-downloads"');
+ expect(sql).toContain("revoke select on public.tuktuk_company_accounts");expect(sql).toContain("revoke execute on function app_private.tuktuk_company_claim");
+});
