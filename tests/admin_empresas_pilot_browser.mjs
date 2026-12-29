@@ -116,10 +116,12 @@ try {
     assert.equal(await f.locator("#price").getAttribute("readonly"),"");
     await f.locator("#capacity").selectOption("yes");
     assert.match(await f.locator("#financeBox").innerText(),/1[\.\s]?200 CUP/);
-    assert.match(await f.locator("#financeBox").innerText(),/2[\.\s]?550 CUP/);
+    assert.match(await f.locator("#financeBox").innerText(),/6[\.\s]?800 CUP/);
     await f.getByRole("button",{name:"Buscar conductor verificado (demo)"}).click();
     assert.match(await f.locator(".route").first().innerText(),/Ofertado/);
     await f.locator('[data-role="driver"]').click();
+    assert.match(await f.locator('.driver-payment').innerText(),/Apoyo para ayudante: 3000 CUP/);
+    assert.match(await f.locator('.driver-payment').innerText(),/Neto a recibir: 6800 CUP/);
     await f.getByRole("button",{name:"Aceptar recorrido (demo)"}).click();
     await f.getByRole("button",{name:/Confirmar recogida/}).click();
     assert.match(await f.locator(".delivery-contact").innerText(),/Teléfono: \+1202555010[123]/);
