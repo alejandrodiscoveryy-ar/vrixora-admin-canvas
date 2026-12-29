@@ -7,10 +7,12 @@ on:
       - 'docs/security/tuktuk-company-onboarding-candidate.sql'
       - 'docs/security/tuktuk-company-orders-candidate.sql'
       - 'docs/security/tuktuk-company-route-proof-candidate.sql'
+      - 'docs/security/tuktuk-company-verified-quote-candidate.sql'
       - 'docs/security/tuktuk-company-access-review.md'
       - 'supabase/verification/company_access_disposable_fixture.sql'
       - 'supabase/verification/company_orders_disposable_fixture.sql'
       - 'supabase/verification/company_route_proof_disposable_fixture.sql'
+      - 'supabase/verification/company_verified_quote_disposable_fixture.sql'
       - '.github/workflows/tuktuk-company-access-isolated.yml'
 permissions:
   contents: read
@@ -34,4 +36,4 @@ jobs:
           sudo -u postgres "$PG_BIN/pg_ctl" -D "$pgdata" -w -o "-F -h '' -k $pgsock -p 55432" start
           trap 'sudo -u postgres "$PG_BIN/pg_ctl" -D "$pgdata" -m fast -w stop' EXIT
           "$PG_BIN/createdb" -h "$pgsock" -p 55432 -U postgres company_access
-          "$PG_BIN/psql" -h "$pgsock" -p 55432 -U postgres -d company_access -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql
+          "$PG_BIN/psql" -h "$pgsock" -p 55432 -U postgres -d company_access -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql
