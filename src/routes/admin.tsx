@@ -164,7 +164,7 @@ function AdminChrome() {
             className={`min-w-0 flex-1 px-3 sm:px-4 md:px-6 md:py-6 ${
               compactMobileMap ? "pt-1 pb-2 sm:py-4" : "py-4"
             } ${
-              (compactMobileMap || compactEmpresas) ? "lg:px-5 lg:py-2" : compactWorkspace ? "lg:px-5 lg:py-5" : "lg:px-8 lg:py-8"
+              compactMobileMap ? "lg:px-5 lg:py-2" : compactEmpresas ? "lg:px-5 lg:py-2" : compactWorkspace ? "lg:px-5 lg:py-5" : "lg:px-8 lg:py-8"
             }`}
           >
             <div className={`mx-auto w-full ${compactWorkspace || compactEmpresas || wideAnalytics || wideSummary ? "max-w-none" : "max-w-[1480px]"}`}>
