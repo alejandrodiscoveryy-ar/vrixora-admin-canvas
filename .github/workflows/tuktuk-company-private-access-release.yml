@@ -1,0 +1,61 @@
+name: Empresas access-only release (disabled)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/empresas-candidate/**'
+      - 'src/routes/empresas.tsx'
+      - 'src/routes/__root.tsx'
+      - 'docs/security/tuktuk-company-access*-candidate.sql'
+      - 'supabase/verification/company_access*fixture.sql'
+      - 'tests/empresas_portal_*'
+      - '.github/workflows/tuktuk-company-private-access-release.yml'
+permissions:
+  contents: read
+jobs:
+  access-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
+      VITE_EMPRESAS_ACCESS_PILOT_ENABLED: "false"
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: access_release
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d access_release"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Access migration package only on disposable PG17 (no global onboarding patch)
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d access_release -Atc "select version()" | grep 'PostgreSQL 17'
+          psql -h 127.0.0.1 -U postgres -d access_release -v ON_ERROR_STOP=1 -f supabase/verification/company_access_only_base_fixture.sql -f supabase/verification/company_access_pilot_disposable_fixture.sql
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/empresas_portal_candidate.test.ts
+      - name: Build default-disabled standalone route (no deploy)
+        run: bun run build:production-safe
+      - name: Compile fixture and run browser UI without external services
+        run: |
+          mkdir -p "$RUNNER_TEMP/empresa-fixture"
+          bun build tests/empresas_portal_fixture.tsx --target browser --outfile "$RUNNER_TEMP/empresa-fixture/app.js"
+          printf '%s' '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>' > "$RUNNER_TEMP/empresa-fixture/index.html"
+          npm install --prefix "$RUNNER_TEMP/empresa-browser" --no-audit --no-fund --ignore-scripts playwright@1.51.1
+          "$RUNNER_TEMP/empresa-browser/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8917 --bind 127.0.0.1 --directory "$RUNNER_TEMP/empresa-fixture" > "$RUNNER_TEMP/empresa-server.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8917/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/empresa-browser/package.json" node tests/empresas_portal_candidate_browser.mjs
