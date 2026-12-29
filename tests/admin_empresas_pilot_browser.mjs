@@ -14,6 +14,12 @@ try {
     const f=page.frameLocator("iframe");
     await f.locator(".kpi b").first().waitFor();
     assert.deepEqual(await f.locator(".kpi b").allTextContents(),["20","3","0","0"]);
+    const brandName = await f.locator(".brand-name").boundingBox();
+    const brandSection = await f.locator(".brand-section").boundingBox();
+    assert.ok(brandSection.y >= brandName.y + brandName.height, "Empresas debajo del logotipo");
+    assert.ok(Math.abs(brandName.width - brandSection.width) < 1, "Empresas ocupa el ancho de TukTuk");
+    assert.equal(await f.locator(".brand-section").textContent(), "EMPRESAS");
+    assert.equal(await f.locator("main > .eyebrow").count(),0);
     assert.equal(await f.locator(".route").count(),3);
     await f.locator("#count").selectOption("2");
     assert.equal(await f.locator(".route").count(),2);
