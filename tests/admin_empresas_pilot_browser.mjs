@@ -27,6 +27,11 @@ try {
     assert.equal(await f.locator(".route").count(),0);
     assert.equal(await f.locator("#expectedCount").count(),0);
     assert.equal(await f.locator("#add").count(),0);
+    assert.ok(await f.locator(".company-map svg").isVisible(),"mapa visible antes de registrar pedidos");
+    assert.equal(await f.locator(".pending-marker").count(),0);
+    await f.getByRole("button",{name:"Historial",exact:true}).click();
+    assert.ok(await f.getByText("Aún no hay solicitudes registradas.",{exact:true}).isVisible());
+    await f.getByRole("button",{name:"Pedidos",exact:true}).click();
     assert.equal(await f.locator(".company-orders > .row button").filter({hasText:"Continuar a rutas"}).count(),1);
     await f.getByRole("button",{name:"+ Agregar paquete",exact:true}).click();
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),false);
@@ -49,6 +54,7 @@ try {
       await f.getByRole("button",{name:label==="Tres"?"Guardar paquete":"Guardar y agregar otro",exact:true}).click();
     }
     assert.deepEqual(await f.locator(".kpi b").allTextContents(),["3","0","0","0"]);
+    assert.deepEqual(await f.locator(".pending-marker text").allTextContents(),["1","2","3"]);
     assert.equal(await f.locator("#add").count(),0);
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),true);
     assert.ok(await f.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth),"sin desbordamiento");
@@ -106,6 +112,9 @@ try {
     assert.deepEqual(await f.locator(".kpi b").allTextContents(),["3","2","1","1"]);
     await f.getByRole("button",{name:"Entregas",exact:true}).click();
     assert.ok(await f.getByRole("heading",{name:"Comprobantes e incidencias"}).isVisible());
+    await f.getByRole("button",{name:"Historial",exact:true}).click();
+    assert.equal(await f.locator(".load-summary").count(),2);
+    assert.ok(await f.getByRole("heading",{name:"Historial de solicitudes"}).isVisible());
     assert.ok(await f.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth));
     if(process.env.PULSE_VISUAL_SCREENSHOTS) await page.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-"+width+".png")});
     assert.deepEqual(errors,[]);
