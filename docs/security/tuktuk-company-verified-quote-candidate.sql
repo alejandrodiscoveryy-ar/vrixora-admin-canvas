@@ -126,7 +126,7 @@ begin
 end $$;
 
 create function app_private.tuktuk_company_verified_quote_result(b app_private.tuktuk_company_verified_quote_bindings,p_internal boolean)
-returns jsonb language plpgsql stable security definer set search_path='' set timezone='UTC' as $
+returns jsonb language plpgsql stable security definer set search_path='' set timezone='UTC' as $$
 declare q app_private.tuktuk_company_order_quotes%rowtype; a app_private.tuktuk_company_verified_acceptances%rowtype; result jsonb;
 begin
  select * into strict q from app_private.tuktuk_company_order_quotes where id=b.quote_id;
