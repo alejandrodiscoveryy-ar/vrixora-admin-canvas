@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import { VrixoraLogo } from "@/components/brand/VrixoraLogo";
+import empresasWordmark from "@/features/admin/empresas-pilot/wordmark.svg";
 import { ADMIN_PROJECT_TABS, MARKETPLACE_WORKSPACE_VIEWS, PRICING_WORKSPACE_VIEWS, adminNavTone, adminSubnavTone, adminGroupDefault, type AdminProjectNavItem } from "@/lib/admin-navigation";
 import { SupabaseAuthProvider, useSupabaseAuth } from "@/lib/supabase-auth";
 import { useProject, useProjectPermissions, useUserProjects } from "@/hooks/useProjects";
@@ -91,6 +92,7 @@ function AdminChrome() {
         ? adminSubnavTone("administracion", currentSection)
         : adminNavTone(currentSection);
   const compactWorkspace = currentSection === "trabajos";
+  const compactEmpresas = currentSection === "empresas";
   const wideAnalytics = currentSection === "rendimiento";
   const wideSummary = Boolean(currentProjectId) && (!currentSection || currentSection === "resumen");
   // Solo el mapa operativo móvil elimina el espacio superior del contenedor general.
@@ -155,16 +157,17 @@ function AdminChrome() {
             user={user}
             onMenuOpen={() => setMobileDrawerOpen(true)}
             project={currentProject ?? null}
+            empresas={compactEmpresas && currentProject?.slug === "tuktuk-control"}
           />
           <main
             data-nav-tone={workspaceTone}
             className={`min-w-0 flex-1 px-3 sm:px-4 md:px-6 md:py-6 ${
               compactMobileMap ? "pt-1 pb-2 sm:py-4" : "py-4"
             } ${
-              compactMobileMap ? "lg:px-5 lg:py-2" : compactWorkspace ? "lg:px-5 lg:py-5" : "lg:px-8 lg:py-8"
+              compactMobileMap ? "lg:px-5 lg:py-2" : compactEmpresas ? "lg:px-5 lg:py-2" : compactWorkspace ? "lg:px-5 lg:py-5" : "lg:px-8 lg:py-8"
             }`}
           >
-            <div className={`mx-auto w-full ${compactWorkspace || wideAnalytics || wideSummary ? "max-w-none" : "max-w-[1480px]"}`}>
+            <div className={`mx-auto w-full ${compactWorkspace || compactEmpresas || wideAnalytics || wideSummary ? "max-w-none" : "max-w-[1480px]"}`}>
               <Outlet />
             </div>
           </main>
@@ -909,10 +912,12 @@ function MobileDrawer({
 function TopBar({
   user,
   project,
+  empresas,
   onMenuOpen,
 }: {
   user: NonNullable<ReturnType<typeof useSupabaseAuth>["user"]>;
   project: Awaited<ReturnType<typeof useProject>>["data"] | null;
+  empresas?: boolean;
   onMenuOpen: () => void;
 }) {
   const navigate = useNavigate();
@@ -942,6 +947,12 @@ function TopBar({
         <Menu className="h-5 w-5" />
       </Button>
 
+      {empresas ? (
+        <div className="flex min-w-0 shrink-0 items-center gap-2" aria-label="TukTuk Empresas · demostración">
+          <img src={empresasWordmark} alt="TukTuk Empresas" className="h-auto w-[100px] sm:w-[116px] rounded-sm bg-[#101012] px-1 py-0.5 dark:bg-transparent" />
+          <span className="hidden rounded border border-amber-500/40 px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline">Demo</span>
+        </div>
+      ) : (
       <Link to="/admin/proyectos" className="flex min-w-0 items-center gap-2 lg:hidden">
         {project?.iconUrl ? (
           <img
@@ -961,6 +972,7 @@ function TopBar({
           </span>
         </div>
       </Link>
+      )}
 
       {/* Desktop map controls are mounted only while the authorized map is visible. */}
       <div id="vrixora-admin-map-toolbar-slot" className="hidden min-w-0 flex-1 items-center xl:flex" />

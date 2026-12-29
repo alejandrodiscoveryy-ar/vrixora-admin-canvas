@@ -24,3 +24,23 @@ test('demo frame cannot access parent origin or network, no storage or operation
   assert.doesNotMatch(demo,/\bfetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|https?:\/\//);
   assert.match(demo,/Datos simulados/);
 });
+
+test('Empresas se integra en la cabecera y ajusta su altura sin scroll anidado',()=>{
+  const component=read('src/features/admin/EmpresasPilotSection.tsx');
+  const demo=read('src/features/admin/empresas-pilot/demo.html');
+  const admin=read('src/routes/admin.tsx');
+  const mark=read('src/features/admin/empresas-pilot/wordmark.svg');
+  assert.match(admin,/empresas=\{compactEmpresas && currentProject\?\.slug === "tuktuk-control"\}/);
+  assert.match(admin,/src=\{empresasWordmark\}/);
+  assert.match(mark,/#FFFFFF/);assert.match(mark,/#E5A84E/);
+  assert.match(component,/event\.source !== frame\.current\?\.contentWindow/);
+  assert.match(component,/event\.origin !== "null"/);
+  assert.match(component,/event\.data\.height > 150000/);
+  assert.match(component,/scrolling="no"/);
+  assert.match(component,/srcDoc=\{embeddedDocument\}/);
+  assert.doesNotMatch(component,/65dvh|100dvh/);
+  assert.match(demo,/body\[data-embedded\] > header\{display:none\}/);
+  assert.match(demo,/ResizeObserver/);
+  assert.match(demo,/parent\.postMessage\(\{kind:'TUKTUK_EMPRESAS_HEIGHT',height:h\}/);
+  assert.doesNotMatch(demo,/max-height:360px;overflow:auto/);
+});

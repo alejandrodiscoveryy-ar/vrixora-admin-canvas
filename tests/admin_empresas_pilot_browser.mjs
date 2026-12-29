@@ -27,6 +27,7 @@ try {
     assert.equal(await f.locator(".route").count(),0);
     assert.equal(await f.locator("#expectedCount").count(),0);
     assert.equal(await f.locator("#add").count(),0);
+    assert.equal(await f.locator(".company-orders > .row button").filter({hasText:"Continuar a rutas"}).count(),1);
     await f.getByRole("button",{name:"+ Agregar paquete",exact:true}).click();
     assert.equal(await f.getByRole("button",{name:"Continuar a rutas"}).isEnabled(),false);
     await f.locator('[name="place"]').fill("Destino de prueba uno");
@@ -101,7 +102,25 @@ try {
     assert.ok(await f.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth));
     if(process.env.PULSE_VISUAL_SCREENSHOTS) await page.screenshot({path:join(process.env.PULSE_VISUAL_SCREENSHOTS,"empresas-"+width+".png")});
     assert.deepEqual(errors,[]);
-    console.log(width+"px: planificación, reparto, firma, evidencia y panel verificados, sin red");
+    // Repeat the initial flow with the production-style opaque frame and resize protocol.
+    const embedded = html.replace("<body>","<body data-embedded=\"true\">");
+    const embedPage=await browser.newPage({viewport:{width,height:900}});
+    embedPage.on("pageerror",e=>errors.push(e.message));
+    await embedPage.setContent('<html><body style="margin:0"><script>window.addEventListener("message",e=>{let el=document.querySelector("iframe");if(e.origin==="null"&&e.source===el?.contentWindow&&e.data?.kind==="TUKTUK_EMPRESAS_HEIGHT"&&Number.isFinite(e.data.height)&&e.data.height>0&&e.data.height<150000){el.style.height=Math.max(180,Math.ceil(e.data.height)+2)+"px";el.dataset.measured="true"}})</script><iframe onload="this.contentWindow.postMessage({kind:\'TUKTUK_EMPRESAS_MEASURE\'},\'*\')" title="Empresas" scrolling="no" style="width:100%;height:600px;border:0" sandbox="allow-scripts allow-forms allow-downloads" srcdoc="'+quote(embedded)+'"></iframe></body></html>');
+    const ef=embedPage.frameLocator("iframe");
+    await ef.locator(".kpi b").first().waitFor();
+    await embedPage.locator("iframe[data-measured=true]").waitFor();
+    assert.equal(await ef.locator("header").isVisible(),false);
+    const insideFits = async()=>{const box=await embedPage.locator("iframe").boundingBox(),bodyHeight=await ef.locator("body").evaluate(el=>Math.ceil(el.getBoundingClientRect().height));const viewportFits=await ef.locator("html").evaluate(el=>el.scrollHeight<=el.clientHeight+3);return viewportFits&&Math.abs(box.height-Math.max(180,bodyHeight+2))<3};
+    for(let i=0;i<20&&!(await insideFits());i++) await new Promise(r=>setTimeout(r,100));
+    assert.ok(await insideFits(),"altura inicial sincronizada");
+    await ef.getByRole("button",{name:"+ Agregar paquete",exact:true}).click();
+    for(let i=0;i<20&&!(await insideFits());i++) await new Promise(r=>setTimeout(r,100));
+    assert.ok(await insideFits(),"un solo desplazamiento principal al abrir formulario");
+    assert.equal(await ef.locator(".company-orders > .row button").filter({hasText:"Continuar a rutas"}).count(),1);
+    assert.deepEqual(errors,[]);
+    console.log(width+"px: planificación, identidad, altura dinámica, reparto, firma y evidencia verificados, sin red");
+    await embedPage.close();
     await page.close();
   }
 } finally { await browser.close(); }
