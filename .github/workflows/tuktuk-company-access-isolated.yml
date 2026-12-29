@@ -5,8 +5,10 @@ on:
     paths:
       - 'docs/security/tuktuk-company-access-candidate.sql'
       - 'docs/security/tuktuk-company-onboarding-candidate.sql'
+      - 'docs/security/tuktuk-company-orders-candidate.sql'
       - 'docs/security/tuktuk-company-access-review.md'
       - 'supabase/verification/company_access_disposable_fixture.sql'
+      - 'supabase/verification/company_orders_disposable_fixture.sql'
       - '.github/workflows/tuktuk-company-access-isolated.yml'
 permissions:
   contents: read
@@ -29,4 +31,4 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Verify tenant access on disposable PostgreSQL
         run: |
-          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d company_access -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql
+          docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d company_access -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql
