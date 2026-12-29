@@ -1,0 +1,202 @@
+-- CANDIDATE ONLY. Do not apply to production before full access audit, owner review and integration tests.
+-- Existing project Auth and role permissions are reused. A company member is NOT a project member.
+begin;
+create table public.tuktuk_company_accounts (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id),
+  name text not null check (length(btrim(name)) between 1 and 70),
+  active boolean not null default true,
+  current_version integer not null default 1 check (current_version > 0),
+  created_at timestamptz not null default now(),
+  unique (id, project_id)
+);
+create table public.tuktuk_company_memberships (
+  company_id uuid not null,
+  project_id uuid not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role text not null default 'empresa' check (role = 'empresa'),
+  active boolean not null default true,
+  created_at timestamptz not null default now(),
+  primary key(company_id,user_id),
+  foreign key(company_id,project_id) references public.tuktuk_company_accounts(id,project_id)
+);
+create index tuktuk_company_member_actor_idx on public.tuktuk_company_memberships(user_id,company_id) where active;
+create table app_private.tuktuk_company_contract_versions (
+  company_id uuid not null references public.tuktuk_company_accounts(id),
+  version integer not null check(version>0),
+  company_name text not null check(length(btrim(company_name)) between 1 and 70),
+  usd_cents_per_delivery integer not null check(usd_cents_per_delivery between 1 and 1000000),
+  commission_bps integer not null check(commission_bps between 0 and 10000),
+  created_by uuid not null,
+  created_at timestamptz not null default now(),
+  primary key(company_id,version)
+);
+create table app_private.tuktuk_company_invitations (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.tuktuk_company_accounts(id),
+  email_normalized text not null check(email_normalized=lower(btrim(email_normalized)) and length(email_normalized)<=320),
+  created_by uuid not null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  consumed_by uuid,
+  revoked_at timestamptz,
+  check(expires_at>created_at),
+  check((consumed_at is null) = (consumed_by is null))
+);
+create unique index tuktuk_company_one_pending_invite on app_private.tuktuk_company_invitations(company_id,email_normalized) where consumed_at is null and revoked_at is null;
+create table app_private.tuktuk_company_access_audit (
+  id uuid primary key default gen_random_uuid(), company_id uuid not null references public.tuktuk_company_accounts(id),
+  actor uuid not null, event text not null, target_user uuid, contract_version integer, invitation_id uuid,
+  happened_at timestamptz not null default now()
+);
+
+alter table public.tuktuk_company_accounts enable row level security;
+alter table public.tuktuk_company_memberships enable row level security;
+alter table app_private.tuktuk_company_contract_versions enable row level security;
+alter table app_private.tuktuk_company_invitations enable row level security;
+alter table app_private.tuktuk_company_access_audit enable row level security;
+revoke all on public.tuktuk_company_accounts,public.tuktuk_company_memberships,app_private.tuktuk_company_contract_versions,app_private.tuktuk_company_invitations,app_private.tuktuk_company_access_audit from public,anon,authenticated;
+grant select on public.tuktuk_company_accounts,public.tuktuk_company_memberships to authenticated;
+
+create function app_private.tuktuk_company_actor() returns uuid language sql stable security definer set search_path='' as $$
+  select u.id from auth.users u where u.id=auth.uid() and u.email_confirmed_at is not null and u.deleted_at is null
+    and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=now()
+$$;
+create function app_private.tuktuk_company_manager(p_project uuid) returns boolean language sql stable security definer set search_path='' as $$
+  select app_private.tuktuk_company_actor() is not null and exists(select 1 from public.projects p where p.id=p_project and p.slug='tuktuk-control')
+   and coalesce(app_private.has_project_permission(p_project,'members.manage'),false)
+$$;
+create function app_private.tuktuk_company_member(p_company uuid,p_project uuid) returns boolean language sql stable security definer set search_path='' as $$
+  select exists(select 1 from public.tuktuk_company_memberships m join public.tuktuk_company_accounts c on c.id=m.company_id and c.project_id=m.project_id
+   where m.company_id=p_company and m.project_id=p_project and m.user_id=app_private.tuktuk_company_actor() and m.active and c.active)
+$$;
+create policy tuktuk_company_accounts_read on public.tuktuk_company_accounts for select to authenticated
+  using (app_private.tuktuk_company_manager(project_id) or app_private.tuktuk_company_member(id,project_id));
+create policy tuktuk_company_memberships_read on public.tuktuk_company_memberships for select to authenticated
+  using (app_private.tuktuk_company_manager(project_id) or (user_id=app_private.tuktuk_company_actor() and app_private.tuktuk_company_member(company_id,project_id)));
+
+create function app_private.tuktuk_company_save_contract(p_project uuid,p_company uuid,p_name text,p_usd_cents integer,p_commission_bps integer)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare c public.tuktuk_company_accounts%rowtype; a uuid:=app_private.tuktuk_company_actor(); v integer;
+begin
+  if not app_private.tuktuk_company_manager(p_project) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
+  if p_name is null or length(btrim(p_name)) not between 1 and 70 or p_usd_cents is null or p_usd_cents not between 1 and 1000000 or p_commission_bps is null or p_commission_bps not between 0 and 10000 then raise exception 'INVALID_CONTRACT' using errcode='22023'; end if;
+  if p_company is null then
+    insert into public.tuktuk_company_accounts(project_id,name) values(p_project,btrim(p_name)) returning * into c;
+    v:=1;
+  else
+    select * into c from public.tuktuk_company_accounts where id=p_company and project_id=p_project and active for update;
+    if not found then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
+    v:=c.current_version+1;
+    update public.tuktuk_company_accounts set name=btrim(p_name),current_version=v where id=c.id;
+  end if;
+  insert into app_private.tuktuk_company_contract_versions(company_id,version,company_name,usd_cents_per_delivery,commission_bps,created_by)
+    values(c.id,v,btrim(p_name),p_usd_cents,p_commission_bps,a);
+  insert into app_private.tuktuk_company_access_audit(company_id,actor,event,contract_version) values(c.id,a,'contract_saved',v);
+  return jsonb_build_object('company_id',c.id,'version',v);
+end $$;
+create function app_private.tuktuk_company_contract_history(p_company uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare p uuid;
+begin
+  select project_id into p from public.tuktuk_company_accounts where id=p_company;
+  if p is null or not app_private.tuktuk_company_manager(p) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object('version',v.version,'name',v.company_name,'usd_cents',v.usd_cents_per_delivery,'commission_bps',v.commission_bps,'created_at',v.created_at) order by v.version desc),'[]'::jsonb) from app_private.tuktuk_company_contract_versions v where v.company_id=p_company);
+end $$;
+create function app_private.tuktuk_company_invite(p_company uuid,p_email text,p_hours integer default 48)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare c public.tuktuk_company_accounts%rowtype; e text:=lower(btrim(p_email)); i uuid; a uuid:=app_private.tuktuk_company_actor();
+begin
+  select * into c from public.tuktuk_company_accounts where id=p_company and active for update;
+  if not found or not app_private.tuktuk_company_manager(c.project_id) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
+  if e is null or length(e)>320 or e !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' or p_hours is null or p_hours not between 1 and 168 then raise exception 'INVALID_INVITATION' using errcode='22023'; end if;
+  update app_private.tuktuk_company_invitations set revoked_at=now() where company_id=c.id and email_normalized=e and consumed_at is null and revoked_at is null;
+  insert into app_private.tuktuk_company_invitations(company_id,email_normalized,created_by,expires_at) values(c.id,e,a,now()+make_interval(hours=>p_hours)) returning id into i;
+  insert into app_private.tuktuk_company_access_audit(company_id,actor,event,invitation_id) values(c.id,a,'invite_created',i);
+  return i;
+end $$;
+create function app_private.tuktuk_company_claim(p_invitation uuid)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare a uuid:=app_private.tuktuk_company_actor(); e text; i app_private.tuktuk_company_invitations%rowtype; c public.tuktuk_company_accounts%rowtype;
+begin
+  if a is null then raise exception 'INVITATION_FORBIDDEN' using errcode='42501';end if;
+  select lower(btrim(email)) into e from auth.users where id=a;
+  select company_id into i.company_id from app_private.tuktuk_company_invitations where id=p_invitation;
+  select * into c from public.tuktuk_company_accounts where id=i.company_id and active for update;
+  if not found then raise exception 'INVITATION_FORBIDDEN' using errcode='42501'; end if;
+  select * into i from app_private.tuktuk_company_invitations where id=p_invitation and company_id=c.id for update;
+  if not found or e is null or i.email_normalized is distinct from e or i.revoked_at is not null or i.consumed_at is not null or i.expires_at<=now() then raise exception 'INVITATION_FORBIDDEN' using errcode='42501';end if;
+  insert into public.tuktuk_company_memberships(company_id,project_id,user_id) values(c.id,c.project_id,a)
+  on conflict(company_id,user_id) do update set active=true;
+  update app_private.tuktuk_company_invitations set consumed_at=now(),consumed_by=a where id=i.id;
+  insert into app_private.tuktuk_company_access_audit(company_id,actor,event,target_user,invitation_id) values(c.id,a,'invite_claimed',a,i.id);
+  return c.id;
+end $$;
+create function app_private.tuktuk_company_revoke_member(p_company uuid,p_user uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare c public.tuktuk_company_accounts%rowtype; a uuid:=app_private.tuktuk_company_actor(); e text;
+begin
+  select * into c from public.tuktuk_company_accounts where id=p_company for update;
+  if not found or not app_private.tuktuk_company_manager(c.project_id) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
+  update public.tuktuk_company_memberships set active=false where company_id=c.id and user_id=p_user and active;
+  if not found then return false; end if;
+  select lower(btrim(email)) into e from auth.users where id=p_user;
+  update app_private.tuktuk_company_invitations set revoked_at=now() where company_id=c.id and email_normalized=e and consumed_at is null and revoked_at is null;
+  insert into app_private.tuktuk_company_access_audit(company_id,actor,event,target_user) values(c.id,a,'member_revoked',p_user);
+  return true;
+end $$;
+create function app_private.tuktuk_company_revoke_invite(p_company uuid,p_invite uuid)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare c public.tuktuk_company_accounts%rowtype; a uuid:=app_private.tuktuk_company_actor();
+begin
+  select * into c from public.tuktuk_company_accounts where id=p_company for update;
+  if not found or not app_private.tuktuk_company_manager(c.project_id) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501';end if;
+  update app_private.tuktuk_company_invitations set revoked_at=now() where id=p_invite and company_id=c.id and consumed_at is null and revoked_at is null;
+  if not found then return false; end if;
+  insert into app_private.tuktuk_company_access_audit(company_id,actor,event,invitation_id) values(c.id,a,'invite_revoked',p_invite);
+  return true;
+end $$;
+-- Read-only estimator. This is not an order/quote submission and never reserves a driver or funds.
+-- A future server-validated order submission must persist the returned contract version and exact rate atomically.
+create function app_private.tuktuk_company_price_preview(p_company uuid,p_deliveries integer)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare c public.tuktuk_company_accounts%rowtype; v app_private.tuktuk_company_contract_versions%rowtype; r numeric; updated timestamptz; total bigint; comm bigint; manager boolean; result jsonb;
+begin
+  select * into c from public.tuktuk_company_accounts where id=p_company and active;
+  if not found then raise exception 'COMPANY_FORBIDDEN' using errcode='42501'; end if;
+  manager:=app_private.tuktuk_company_manager(c.project_id);
+  if not manager and not app_private.tuktuk_company_member(c.id,c.project_id) then raise exception 'COMPANY_FORBIDDEN' using errcode='42501';end if;
+  if p_deliveries is null or p_deliveries not between 1 and 500 then raise exception 'INVALID_DELIVERIES' using errcode='22023'; end if;
+  select * into strict v from app_private.tuktuk_company_contract_versions where company_id=c.id and version=c.current_version;
+  select current_rate,rate_updated_at into r,updated from public.project_exchange_settings
+    where project_id=c.project_id and base_currency='USD' and charge_currency='CUP' and auto_currency='USD' and auto_sync_enabled and rate_mode='automatic'
+    and rate_source='elTOQUE' and last_auto_sync_status='ok' and current_rate>0 and current_rate<=100000
+    and timezone('America/Havana',rate_updated_at)::date=timezone('America/Havana',now())::date;
+  if r is null then raise exception 'ELTOQUE_RATE_UNAVAILABLE' using errcode='22023';end if;
+  total:=round(v.usd_cents_per_delivery*r)::bigint*p_deliveries;
+  comm:=round(total::numeric*v.commission_bps/10000)::bigint;
+  result:=jsonb_build_object('company_id',c.id,'company_name',v.company_name,'contract_version',v.version,'delivery_count',p_deliveries,'usd_cents',v.usd_cents_per_delivery::bigint*p_deliveries,'cup_cents',total,'exchange_rate',r,'exchange_updated_at',updated,'exchange_source','elTOQUE');
+  if manager then result:=result||jsonb_build_object('commission_bps',v.commission_bps,'commission_cup_cents',comm,'driver_net_cup_cents',total-comm);end if;
+  return result;
+end $$;
+
+-- Expose narrow invoker wrappers; no direct business writes. All implementation functions still authorize actor and target.
+create function public.tuktuk_company_save_contract(p_project uuid,p_company uuid,p_name text,p_usd_cents integer,p_commission_bps integer) returns jsonb language sql security invoker set search_path='' as $$select app_private.tuktuk_company_save_contract($1,$2,$3,$4,$5)$$;
+create function public.tuktuk_company_contract_history(p_company uuid) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_company_contract_history($1)$$;
+create function public.tuktuk_company_invite(p_company uuid,p_email text,p_hours integer) returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_invite($1,$2,$3)$$;
+create function public.tuktuk_company_claim(p_invitation uuid) returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_claim($1)$$;
+create function public.tuktuk_company_revoke_member(p_company uuid,p_user uuid) returns boolean language sql security invoker set search_path='' as $$select app_private.tuktuk_company_revoke_member($1,$2)$$;
+create function public.tuktuk_company_revoke_invite(p_company uuid,p_invite uuid) returns boolean language sql security invoker set search_path='' as $$select app_private.tuktuk_company_revoke_invite($1,$2)$$;
+create function public.tuktuk_company_price_preview(p_company uuid,p_deliveries integer) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_company_price_preview($1,$2)$$;
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as signature from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname in ('public','app_private') and p.proname in ('tuktuk_company_actor','tuktuk_company_manager','tuktuk_company_member','tuktuk_company_save_contract','tuktuk_company_contract_history','tuktuk_company_invite','tuktuk_company_claim','tuktuk_company_revoke_member','tuktuk_company_revoke_invite','tuktuk_company_price_preview')
+  loop
+    execute format('revoke all on function %s from public,anon,authenticated',f.signature);
+    execute format('grant execute on function %s to authenticated',f.signature);
+  end loop;
+end $$;
+commit;
