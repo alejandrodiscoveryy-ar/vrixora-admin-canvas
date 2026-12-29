@@ -17,20 +17,20 @@ select public.tuktuk_company_prepare_access_pilot(:'ca','manager-pilot@example.t
 -- Actual admin provisioning RPC: no duplicate contract version, no auto-enable or invite.
 select public.tuktuk_company_prepare_print_market('00000000-0000-0000-0000-000000000100','manager-pilot@example.test') as print_id \gset
 select set_config('pilot.print_id',:'print_id',false);
-do $declare d jsonb;begin
+do $$declare d jsonb;begin
  if public.tuktuk_company_prepare_print_market('00000000-0000-0000-0000-000000000100','manager-pilot@example.test')<>current_setting('pilot.print_id')::uuid then raise exception 'duplicate company created';end if;
  d:=public.tuktuk_company_print_market_pilot_status('00000000-0000-0000-0000-000000000100');
  if d->>'company_id'<>current_setting('pilot.print_id') or d->>'enabled'<>'false' or d->>'prepared'<>'true' or d->>'member_active'<>'false' then raise exception 'wrong provisioning status';end if;
  begin perform public.tuktuk_company_prepare_print_market('00000000-0000-0000-0000-000000000100','other-pilot@example.test');raise exception 'manager replaced';exception when insufficient_privilege then null;end;
  begin perform public.tuktuk_company_set_access_pilot_enabled(current_setting('pilot.print_id')::uuid,true);raise exception 'enabled without invitation';exception when invalid_parameter_value then null;end;
-end $;
+end $$;
 select public.tuktuk_company_issue_print_market_invite(:'print_id') as print_invite \gset
 select set_config('pilot.print_invite',:'print_invite',false);
 reset role;
-do $begin
+do $$begin
  if (select count(*) from app_private.tuktuk_company_contract_versions where company_id=current_setting('pilot.print_id')::uuid)<>1 then raise exception 'duplicate version';end if;
  if (select count(*) from app_private.tuktuk_company_invitations where company_id=current_setting('pilot.print_id')::uuid)<>1 then raise exception 'unexpected invite';end if;
-end $;
+end $$;
 select set_config('pilot.ca',:'ca',false),set_config('pilot.cb',:'cb',false),set_config('pilot.ia',:'ia',false),set_config('pilot.ib',:'ib',false),set_config('pilot.io',:'io',false);
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000901',false);
@@ -66,7 +66,7 @@ do $$declare d jsonb;begin
  begin perform public.tuktuk_company_access_pilot_claim(current_setting('pilot.ca')::uuid,current_setting('pilot.ia')::uuid);raise exception 'invite replay';exception when insufficient_privilege then null;end;
 end $$;
 -- Even if same identity legitimately joins another company, pilot context never lists it.
-do $begin begin perform public.tuktuk_company_claim(current_setting('pilot.ib')::uuid);raise exception 'legacy claim bypass';exception when insufficient_privilege then null;end;end $;
+do $$begin begin perform public.tuktuk_company_claim(current_setting('pilot.ib')::uuid);raise exception 'legacy claim bypass';exception when insufficient_privilege then null;end;end $$;
 do $$begin
  if public.tuktuk_company_access_pilot_context(current_setting('pilot.cb')::uuid) is not null then raise exception 'other tenant available through pilot';end if;
 end $$;

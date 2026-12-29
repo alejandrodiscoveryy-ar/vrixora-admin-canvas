@@ -108,7 +108,7 @@ revoke execute on function app_private.tuktuk_company_price_preview(uuid,integer
 -- Privileged provisioning, exact Print Market only. Lock the project row to serialize
 -- creation/reuse, reject duplicates/conflicting contract instead of overwriting.
 create function app_private.tuktuk_company_prepare_print_market(p_project uuid,p_manager_email text)
-returns uuid language plpgsql security definer set search_path='' as $
+returns uuid language plpgsql security definer set search_path='' as $$
 declare c uuid; n bigint; good boolean;
 begin
  if not app_private.tuktuk_company_manager(p_project) then raise exception 'PILOT_MANAGEMENT_FORBIDDEN' using errcode='42501';end if;
@@ -124,11 +124,11 @@ begin
  end if;
  -- This resolves and locks the existing verified identity, not a new account or invite.
  return app_private.tuktuk_company_prepare_access_pilot(c,p_manager_email);
-end $;
+end $$;
 create function public.tuktuk_company_prepare_print_market(p_project uuid,p_manager_email text)
-returns uuid language sql security invoker set search_path='' as $select app_private.tuktuk_company_prepare_print_market($1,$2)$;
+returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_prepare_print_market($1,$2)$$;
 create function app_private.tuktuk_company_print_market_pilot_status(p_project uuid)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare n bigint; c uuid; d jsonb;
 begin
  if not app_private.tuktuk_company_manager(p_project) then raise exception 'PILOT_MANAGEMENT_FORBIDDEN' using errcode='42501';end if;
@@ -144,11 +144,11 @@ begin
  where a.id=c and a.active;
  if d is null then raise exception 'PILOT_CONTRACT_CONFLICT' using errcode='22023';end if;
  return d;
-end $;
+end $$;
 create function public.tuktuk_company_print_market_pilot_status(p_project uuid)
-returns jsonb language sql stable security invoker set search_path='' as $select app_private.tuktuk_company_print_market_pilot_status($1)$;
+returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_company_print_market_pilot_status($1)$$;
 create function app_private.tuktuk_company_issue_print_market_invite(p_company uuid)
-returns uuid language plpgsql security definer set search_path='' as $
+returns uuid language plpgsql security definer set search_path='' as $$
 declare a app_private.tuktuk_company_access_pilots%rowtype; c public.tuktuk_company_accounts%rowtype; mail text;
 begin
  select * into c from public.tuktuk_company_accounts where id=p_company and active and lower(btrim(name))='print market' for update;
@@ -160,9 +160,9 @@ begin
  select lower(btrim(u.email)) into mail from auth.users u where u.id=a.manager_user_id and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=now();
  if mail is null then raise exception 'PILOT_MANAGER_IDENTITY_INVALID' using errcode='22023';end if;
  return app_private.tuktuk_company_invite(c.id,mail,48);
-end $;
+end $$;
 create function public.tuktuk_company_issue_print_market_invite(p_company uuid)
-returns uuid language sql security invoker set search_path='' as $select app_private.tuktuk_company_issue_print_market_invite($1)$;
+returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_issue_print_market_invite($1)$$;
 revoke all on function app_private.tuktuk_company_prepare_print_market(uuid,text),public.tuktuk_company_prepare_print_market(uuid,text),app_private.tuktuk_company_print_market_pilot_status(uuid),public.tuktuk_company_print_market_pilot_status(uuid),app_private.tuktuk_company_issue_print_market_invite(uuid),public.tuktuk_company_issue_print_market_invite(uuid) from public,anon,authenticated,service_role;
 grant execute on function app_private.tuktuk_company_prepare_print_market(uuid,text),public.tuktuk_company_prepare_print_market(uuid,text),app_private.tuktuk_company_print_market_pilot_status(uuid),public.tuktuk_company_print_market_pilot_status(uuid),app_private.tuktuk_company_issue_print_market_invite(uuid),public.tuktuk_company_issue_print_market_invite(uuid) to authenticated;
 -- Access phase has no generic claim or direct REST table read that could bypass
