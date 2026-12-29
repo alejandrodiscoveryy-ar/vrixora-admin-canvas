@@ -64,10 +64,7 @@ export default function CapacityProbePanel({ projectId }: { projectId: string })
             read: async (kind, signal) => {
               if (signal.aborted || document.hidden) throw Error("Prueba detenida");
               const rpc = PROBE_RPC[kind];
-              const args =
-                kind === "private" || kind === "open"
-                  ? { p_project_id: projectId }
-                  : { target_project_id: projectId };
+              const args = { target_project_id: projectId };
               const { data, error } = await client.rpc(rpc, args).abortSignal(signal);
               // Do not present raw server responses, personal data or authentication material.
               if (error) throw Error("Lectura rechazada o incompleta; detener");
