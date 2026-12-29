@@ -17,6 +17,11 @@ try {
     assert.equal(await f.locator(".kpi").count(),0,"Pedidos no ocupa la entrada");
     assert.equal(await f.locator('[data-role="company"]').isVisible(),false,"vistas internas plegadas inicialmente");
     await f.locator(".agreement-row").first().click();
+    assert.equal(await f.locator("#heading").isVisible(),false);
+    assert.equal(await f.locator("#subheading").isVisible(),false);
+    assert.equal(await f.locator("#demoViews").isVisible(),false);
+    assert.equal(await f.locator(".company-360-head h2").innerText(),"Print Market");
+    assert.equal(await f.locator(".company-360-head .eyebrow").count(),0);
     await f.locator("#open-company-portal").click();
     assert.ok(await f.locator("#return-company-360").isVisible());
     assert.equal(await f.locator("#demoViews").isVisible(),false,"portal no muestra navegación de administración");
@@ -121,8 +126,11 @@ try {
     assert.equal(await f.locator(".agreement-row").count(),0);
     assert.equal(await f.locator("#agreementHelper").inputValue(),'3000');
     assert.equal(await f.locator("#agreementContactEmail").inputValue(),'');
+    assert.equal(await f.locator("#agreementWhatsApp").inputValue(),'');
     await f.locator("#agreementContactEmail").fill("contacto@example.test");
+    await f.locator("#agreementWhatsApp").fill("+1 202 555 0101");
     await f.getByRole("button",{name:"Guardar acuerdo de prueba"}).click();
+    assert.equal(await f.locator("#agreementWhatsApp").inputValue(),"+12025550101");
     await f.locator("#company-360-tab-services").click();
     assert.equal(await f.locator(".company-360-entry").count(),2,"dos recorridos solo de Print Market");
     await f.locator("#company-360-tab-finance").click();
@@ -137,6 +145,7 @@ try {
     await f.locator("#company-360-back").click();
     await f.locator("#agreementCompany").selectOption("other");
     assert.equal(await f.locator("#agreementContactEmail").inputValue(),"");
+    assert.equal(await f.locator("#agreementWhatsApp").inputValue(),"");
     await f.locator("#open-company-portal").click();
     assert.match(await f.locator(".company-preview-head").innerText(),/Empresa de ejemplo/);
     assert.equal(await f.locator("#demoViews").isVisible(),false);
@@ -158,6 +167,7 @@ try {
     assert.equal(await f.locator("#agreementFx").count(),0);
     await f.getByRole("button",{name:"Guardar acuerdo de prueba"}).click();
     assert.equal(await f.locator("#agreementRate").inputValue(),"4");
+    await f.locator("#company-360-back").click();
     await f.locator('[data-role="proposal"]').click();
     assert.match(await f.locator("#quoteSummary").innerText(),/Print Market/);
     assert.match(await f.locator("#quoteSummary").innerText(),/7[.,]50 USD/);
@@ -261,6 +271,7 @@ try {
     await ef.getByRole("button",{name:"+ Nueva empresa"}).click();
     assert.ok(await ef.locator(".company-360").isVisible());
     assert.equal(await ef.locator("#agreementName").inputValue(),"Nueva empresa 71");
+    await ef.locator("#company-360-back").click();
     await ef.locator('[data-role="company"]').click();
     assert.equal(await ef.locator(".company-360").count(),0);
     assert.equal(await ef.locator("#agreementName").count(),0);
