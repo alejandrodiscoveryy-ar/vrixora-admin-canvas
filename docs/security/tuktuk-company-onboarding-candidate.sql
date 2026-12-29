@@ -20,8 +20,10 @@ $$;
 revoke all on function app_private.tuktuk_verified_email_identity(text) from PUBLIC,anon,authenticated;
 -- Suppression is restrictive only, never an authorization. Match server-maintained invitation
 -- to auth email even before confirmation, so a shared callback cannot create trials first.
--- Sticky after contact with a live invite, including when the invite is later revoked.
+-- Suppress trial even for a revoked or expired company invitation: a late portal callback
+-- must not mint app access. Normal existing profiles and licences are not changed.
 -- An explicitly authorized admin may still grant independent eligible application access.
+create index tuktuk_company_invitation_email_lookup on app_private.tuktuk_company_invitations(email_normalized);
 create function app_private.tuktuk_company_suppress_trial(p_user uuid) returns boolean
 language plpgsql security definer set search_path='' as $$
 declare e text;
@@ -30,8 +32,7 @@ begin
  select lower(btrim(email)) into e from auth.users where id=p_user and deleted_at is null;
  if e is null then return false; end if;
  if exists(select 1 from app_private.tuktuk_company_invitations i
-  join public.tuktuk_company_accounts c on c.id=i.company_id
-  where i.email_normalized=e and i.revoked_at is null and i.consumed_at is null and i.expires_at>now() and c.active)
+  where i.email_normalized=e)
   or exists(select 1 from public.tuktuk_company_memberships where user_id=p_user) then
    insert into app_private.tuktuk_company_only_identities(user_id) values(p_user) on conflict do nothing;
    return true;
