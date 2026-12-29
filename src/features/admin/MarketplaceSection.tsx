@@ -84,7 +84,6 @@ import { MarketplaceTopupPaymentDestination, useTopupPaymentDestination, topupPa
 
 
 
-import MarketplaceRadarReadinessCard from "@/features/admin/MarketplaceRadarReadinessCard";
 
 import {
   getMarketplaceOperationalMap,
@@ -1950,7 +1949,6 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         </TabsContent>
         <TabsContent value="trabajos" className="mt-3">
           <div className="space-y-3 sm:space-y-4">
-            <MarketplaceRadarReadinessCard projectId={projectId} />
             <MarketplaceDispatchReferenceSearch key={projectId} projectId={projectId} enabled={canManageMarketplace && canCustomers}
               onOpenJob={setJobId} onPending={(match) => {
                 setDispatchReferenceTarget(match);
