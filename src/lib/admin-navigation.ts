@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   BarChart3,
   BriefcaseBusiness,
+  Building2,
   Calculator,
   CarFront,
   ClipboardList,
@@ -105,6 +106,7 @@ export const ADMIN_PROJECT_TABS = [
     icon: BriefcaseBusiness,
     permission: "marketplace.view",
   },
+  { slug: "empresas", label: "Empresas", icon: Building2, permission: "settings.manage" },
   {
     slug: "",
     label: "Panel general",
@@ -158,7 +160,8 @@ export function adminNavTone(section: string): AdminNavTone {
     case "trabajos": return "trabajos";
     case "clientes":
     case "etiquetas": return "usuarios";
-    case "comercial": return "comercial";
+    case "comercial":
+    case "empresas": return "comercial";
     case "planes": return "tarifas";
     case "rendimiento": return "analitica";
     case "administracion":

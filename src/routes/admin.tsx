@@ -260,6 +260,7 @@ function ProjectNavItem({
       if (item.slug === "manual-procedimientos" && !manualAllowed) return items;
       if (item.slug === "etiquetas" && !manualAllowed) return items;
       if (item.slug === "salud" && project.slug !== "tuktuk-control") return items;
+      if (item.slug === "empresas" && project.slug !== "tuktuk-control") return items;
       if (item.slug === "" && project.slug === "tuktuk-control" && permissions.includes("settings.manage")) {
         if (permissions.includes("project.view")) items.push({ ...item, slug: "panel-general" });
         return items;

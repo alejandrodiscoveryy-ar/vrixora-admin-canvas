@@ -552,7 +552,7 @@ test("Admin final rollout: migrated modules opt in to shared graphite without gl
 
 
 test("Admin navigation: thematic families reuse palette and preserve group membership", () => {
-  const expected = { salud: "panel", "manual-procedimientos": "auditoria", trabajos: "trabajos", "": "panel", clientes: "usuarios", etiquetas: "usuarios", comercial: "comercial", planes: "tarifas", rendimiento: "analitica", administracion: "administracion", auditoria: "auditoria" };
+  const expected = { salud: "panel", "manual-procedimientos": "auditoria", trabajos: "trabajos", empresas: "comercial", "": "panel", clientes: "usuarios", etiquetas: "usuarios", comercial: "comercial", planes: "tarifas", rendimiento: "analitica", administracion: "administracion", auditoria: "auditoria" };
   for (const tab of ADMIN_PROJECT_TABS) assert.equal(adminNavTone(tab.slug), expected[tab.slug]);
   for (const slug of ["configuracion","empleados","comunicados","integraciones"]) assert.equal(adminNavTone(slug), "administracion");
   for (const slug of ["pagos","billeteras","recargas"]) assert.equal(adminNavTone(slug), "finanzas");
