@@ -43,9 +43,9 @@ export function DataToolbar({
         className,
       )}
     >
-      <div className={cn("flex flex-col gap-3 lg:flex-row lg:items-center", density === "compact" && "gap-2 lg:flex-col lg:items-stretch xl:flex-row xl:flex-wrap xl:items-center")}>
+      <div className={cn("flex flex-wrap items-center gap-2 lg:gap-3", density === "compact" && "gap-2")}>
         {onSearchChange ? (
-          <div className={cn("relative min-w-0 flex-1 lg:max-w-sm", density === "compact" && "w-full lg:max-w-none xl:min-w-48")}>
+          <div className="admin-compact-search relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary" />
             <Input
               value={searchValue ?? ""}

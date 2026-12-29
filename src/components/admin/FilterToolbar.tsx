@@ -44,9 +44,9 @@ export function FilterToolbar({
         className,
       )}
     >
-      <div className={cn("flex flex-1 flex-col gap-3 sm:flex-row sm:items-center flex-wrap", density === "compact" && "min-w-0 gap-2")}>
+      <div className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2", density === "compact" && "min-w-0 gap-2")}>
         {onSearchChange !== undefined ? (
-          <div className={cn("relative min-w-0 flex-1 sm:min-w-60 sm:max-w-xs", density === "compact" && "w-full sm:min-w-48")}>
+          <div className="admin-compact-search relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
             <Input
               value={searchValue ?? ""}

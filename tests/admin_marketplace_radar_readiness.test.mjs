@@ -127,3 +127,28 @@ test('disponibilidad separa contacto de GPS y cuenta descansos sin otra consulta
   assert.match(sql, /for update of a skip locked/i);
   assert.doesNotMatch(sql, /update public\.(jobs|marketplace_driver_locations|job_assignments)\b/i);
 });
+
+
+test('la referencia se integra en la cabecera y busca únicamente a demanda', () => {
+  const jobsView = section.slice(section.indexOf('<TabsContent value="trabajos"'), section.indexOf('</TabsContent>', section.indexOf('<TabsContent value="trabajos"')));
+  assert.ok(jobsView.indexOf('jobRows.length') < jobsView.indexOf('<MarketplaceDispatchReferenceSearch'));
+  assert.ok(jobsView.indexOf('<MarketplaceDispatchReferenceSearch') < jobsView.indexOf('Publicados'));
+  const search = readFileSync('src/features/admin/MarketplaceDispatchReference.tsx','utf8');
+  assert.match(search, /<PopoverTrigger asChild>/);
+  assert.match(search, /<PopoverContent/);
+  assert.match(search, /lookupDispatchReference\(projectId, code\)/);
+  assert.match(search, /if \(!ready\) return null/);
+});
+
+test('los buscadores de Administración usan un ancho secundario compartido', () => {
+  const css = readFileSync('src/styles.css','utf8');
+  assert.match(css, /\.admin-compact-search \{[\s\S]*?inline-size: min\(9\.5rem, 100%\)/);
+  for (const file of [
+    'src/components/admin/DataToolbar.tsx','src/components/admin/FilterToolbar.tsx',
+    'src/features/admin/MarketplaceSection.tsx','src/features/admin/AuditoriaSection.tsx',
+    'src/features/admin/CommercialReferralsPanel.tsx','src/features/admin/TuktukLabelDirectory.tsx',
+    'src/features/admin/TuktukManualSection.tsx','src/features/admin/AppReleaseSettingsCard.tsx',
+    'src/features/admin/MarketplaceBalanceTransferPanel.tsx','src/features/admin/MarketplaceCashRefundPanel.tsx',
+    'src/features/admin/MarketplaceTestCenterV2.tsx'
+  ]) assert.match(readFileSync(file,'utf8'), /admin-compact-search/,file);
+});

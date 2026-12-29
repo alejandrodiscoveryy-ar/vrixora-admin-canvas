@@ -99,7 +99,7 @@ export default function TuktukManualSection({ projectId }: { projectId: string }
       {activeVersion && manual.isPending && <p role="status">Cargando manual…</p>}
       {activeVersion && manual.isError && <div role="alert" className="rounded-xl border p-5">Manual no disponible o acceso no autorizado. <button type="button" className="underline" onClick={() => void manual.refetch()}>Volver a comprobar</button></div>}
       {manual.data && !manual.isError && <>
-        <div className="flex items-center gap-2"><Search aria-hidden="true" className="h-5 w-5" /><Input aria-label="Buscar en el manual" placeholder="Buscar en este manual…" value={search} onChange={event => setSearchByKey(previous => ({ ...previous, [activeKey]: event.target.value }))} /></div>
+        <div className="admin-compact-search relative"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" /><Input className="pl-9" aria-label="Buscar en el manual" placeholder="Buscar en este manual…" value={search} onChange={event => setSearchByKey(previous => ({ ...previous, [activeKey]: event.target.value }))} /></div>
         <div className="grid gap-5 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,3fr)]">
           <nav aria-label="Índice del manual" className="rounded-xl border bg-card p-4 lg:self-start">
             <h2 className="font-semibold">Índice</h2>
