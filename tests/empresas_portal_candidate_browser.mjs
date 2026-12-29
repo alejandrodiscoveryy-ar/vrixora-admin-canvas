@@ -81,4 +81,17 @@ try {
  assert.deepEqual(errors,[]);
  await p.close();console.log(width+" px: acceso privado de una sola empresa, cinco tabs, borrador local sintético, sin cotización real y salida");
  }
+ for(const width of [390,1280]){
+ const p=await b.newPage({viewport:{width,height:900}});const errors=[];p.on("pageerror",e=>errors.push(e.message));
+ await p.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8917/")?r.continue():r.abort());
+ await p.goto("http://127.0.0.1:8917/?mode=review#invitacion=77777777-7777-4777-8777-777777777777");
+ await p.getByRole("button",{name:"Continuar con Google"}).click();await p.getByRole("button",{name:"Aceptar invitación"}).click();
+ await p.getByRole("heading",{name:"Pedidos registrados · 0"}).waitFor();
+ await p.getByLabel("Dirección de entrega").fill("Privado ficticio");await p.getByLabel("Teléfono de contacto").fill("00000000");await p.getByLabel("Punto de referencia").fill("Esquina ficticia");await p.getByRole("button",{name:"Agregar paquete"}).click();
+ await p.getByRole("button",{name:"Continuar a rutas"}).click();await p.getByRole("button",{name:"Proponer recorridos"}).click();await p.getByRole("button",{name:"Solicitar revisión de prueba"}).click();
+ await p.getByText("Pendiente de revisión",{exact:true}).waitFor();assert.match(await p.locator("main").innerText(),/1 entregas · 1 recorridos · triciclo/);assert.doesNotMatch(await p.locator("main").innerText(),/Privado ficticio|00000000|Esquina ficticia|Aprobar prueba/);
+ await p.getByRole("button",{name:"Historial"}).click();await p.getByText("No hay pruebas cerradas.").waitFor();
+ await p.getByRole("button",{name:"Cerrar sesión"}).click();await p.getByRole("button",{name:"Continuar con Google"}).waitFor();assert.equal(await p.getByText("Pendiente de revisión",{exact:true}).count(),0);assert.deepEqual(errors,[]);
+ await p.close();console.log(width+" px: revisión de prueba persistida en fixture, sin contactos, cobro ni admin");
+ }
 }finally{await b.close()}
