@@ -18,7 +18,7 @@ const STATUS: Record<string, string> = {
   conflicto: "Identidad en revisión", sin_numero: "Sin número", sin_revisar: "Sin cotejar",
   pendiente: "Diferencia pendiente", sincronizado: "Coincidía al cotejar",
 };
-const GROUPS = { billetera: "TukTuk Billetera", verificados: "TukTuk Verificados", conductor: "TukTuk Conductor", general: "General", avisos: "Avisos" } as const;
+const GROUPS = { billetera: "TukTuk Billetera", verificados: "TukTuk Verificados", conductor: "TukTuk Conductor", avisos: "Avisos" } as const;
 type GroupCode = keyof typeof GROUPS;
 const GROUP_STATUS: Record<string,string> = { bloqueado: "Identidad en revisión", no_aplica: "No aplica", duplicado: "Grupo duplicado", foto_pendiente: "Foto pendiente", pendiente: "Traslado o cobertura pendiente", sin_cotejar: "Cotejo incompleto", sincronizado: "Grupos alineados al cotejar" };
 type GroupObservation = { member: boolean; checked_at: string };
@@ -43,7 +43,7 @@ function GroupCoverage({contact}: {contact: Contact}) {
       WhatsApp: {!known.length?"sin cotejo":present.length?present.map(g=><span key={g} title={new Date(observations[g]!.checked_at).toLocaleString("es-CU")}><Pill label={GROUPS[g]}/></span>):"ningún grupo confirmado presente"}
     </div>
     {absent.length>0 && <p className="text-text-secondary">Ausencia comprobada: {absent.map(g=>GROUPS[g]).join(", ")}</p>}
-    {known.length<5 && <p className="text-text-secondary">Sin verificar: {(Object.keys(GROUPS) as GroupCode[]).filter(g=>!observations[g]).map(g=>GROUPS[g]).join(", ")}</p>}
+    {known.length<Object.keys(GROUPS).length && <p className="text-text-secondary">Sin verificar: {(Object.keys(GROUPS) as GroupCode[]).filter(g=>!observations[g]).map(g=>GROUPS[g]).join(", ")}</p>}
     {contact.groups_checked_at && <p className="text-text-secondary">Cotejo más antiguo: <time dateTime={contact.groups_checked_at}>{new Date(contact.groups_checked_at).toLocaleString("es-CU")}</time></p>}
   </div>;
 }
@@ -129,7 +129,7 @@ export default function TuktukLabelDirectory({projectId}: {projectId: string}) {
             {Object.entries(GROUP_STATUS).map(([value,label])=><option key={value} value={value}>{label}</option>)}
           </select>
         </div>
-        <p className="mt-2 text-xs text-text-secondary">Pagado tiene prioridad sobre Verificado (Impulsa activo). General y Avisos son comunes. WhatsApp se coteja periódicamente; la fecha indica la última comprobación real, no una conexión en tiempo real.</p>
+        <p className="mt-2 text-xs text-text-secondary">Pagado tiene prioridad sobre Verificado (Impulsa activo). Avisos es el único canal común; General no forma parte del cotejo. WhatsApp se coteja periódicamente; la fecha indica la última comprobación real, no una conexión en tiempo real.</p>
       </SectionCard>
       <SectionCard density="compact" appearance="premium" title={`${filtered.length} contactos`} description="Las etiquetas automáticas reflejan el estado actual de la plataforma.">
         {filtered.length===0 ? <EmptyState title="Sin coincidencias" description="Ajusta los filtros." density="compact"/> :
