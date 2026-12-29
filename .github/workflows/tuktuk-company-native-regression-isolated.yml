@@ -1,0 +1,57 @@
+name: Empresas native source regression (no activation)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-native-*'
+      - 'supabase/verification/company_native_*'
+      - 'supabase/migrations/*marketplace*.sql'
+      - '.github/workflows/tuktuk-company-native-regression-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  native-legacy-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Check reviewed main source identity and exact historical wallet bodies
+        run: python3 supabase/verification/company_native_source_inventory.py
+      - name: Prepare existing wallet regression fixture adapters
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source=Path('docs/security/mi-tuktuk-impulsa-finance-adapter-candidate.sql').read_text()
+          classifier=re.search(r'CREATE OR REPLACE FUNCTION app_private\.marketplace_classify_wallet_transaction\(\)[\s\S]*?\$function\$\s*;',source)
+          assert classifier
+          checks='\n'.join(re.findall(r'ALTER TABLE public\.wallet_transactions ADD CONSTRAINT [\s\S]*?;',source))
+          Path('/tmp/impulsa-wallet-adapter.sql').write_text(checks+'\n'+classifier.group(0))
+          functions=[]
+          for name in ['public.accept_job','app_private.finish_marketplace_job_core','public.list_my_marketplace_available_jobs']:
+              match=re.search(r'CREATE OR REPLACE FUNCTION '+re.escape(name)+r'\([\s\S]*?\$function\$\s*;',source)
+              assert match, name
+              functions.append(match.group(0))
+          Path('/tmp/impulsa-acceptance-adapter.sql').write_text(Path('supabase/verification/impulsa_finance_reservation_baseline.sql').read_text()+'\n'+'\n'.join(functions))
+          PY
+      - name: Run ordinary wallet and cancellation contracts; verify unsupported B2B remains blocked
+        run: |
+          set -euo pipefail
+          PG_BIN=/usr/lib/postgresql/16/bin
+          test -x "$PG_BIN/initdb"
+          "$PG_BIN/postgres" --version
+          disposable() (
+            set -euo pipefail
+            pgdata="$(mktemp -d)"
+            pgsock="$(mktemp -d)"
+            sudo chown postgres:postgres "$pgdata" "$pgsock"
+            sudo chmod 0755 "$pgsock"
+            sudo -u postgres "$PG_BIN/initdb" --auth-local=trust --auth-host=reject -D "$pgdata"
+            sudo -u postgres "$PG_BIN/pg_ctl" -D "$pgdata" -w -o "-F -h '' -k $pgsock -p 55432" start
+            trap 'sudo -u postgres "$PG_BIN/pg_ctl" -D "$pgdata" -m fast -w stop' EXIT
+            "$PG_BIN/createdb" -h "$pgsock" -p 55432 -U postgres regression
+            "$PG_BIN/psql" -h "$pgsock" -p 55432 -U postgres -d regression -v ON_ERROR_STOP=1 "$@"
+          )
+          disposable -f supabase/verification/wallet_credit_engine_fixture.sql -f supabase/verification/company_native_legacy_boundary.sql
+          cmp supabase/proposals/marketplace_cancellation_policy_v1.sql supabase/migrations/20261115153944_marketplace_cancellation_policy_v1.sql
+          disposable -f supabase/verification/marketplace_cancellation_policy_fixture.sql

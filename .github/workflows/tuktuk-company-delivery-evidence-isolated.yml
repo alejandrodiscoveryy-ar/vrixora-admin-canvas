@@ -1,0 +1,59 @@
+name: Empresas delivery evidence - isolated candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-delivery-evidence-candidate.sql'
+      - 'docs/security/tuktuk-company-delivery-evidence-review.md'
+      - 'supabase/verification/company_delivery_evidence_disposable_fixture.sql'
+      - 'supabase/verification/company_delivery_evidence_integrated_fixture.sql'
+      - '.github/workflows/tuktuk-company-delivery-evidence-isolated.yml'
+      - 'docs/security/edge-candidates/company-delivery-media.ts'
+      - 'tests/company_delivery_media_candidate.test.ts'
+permissions:
+  contents: read
+concurrency:
+  group: empresas-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  delivery-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [receipt, integrated]
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Validate receipt, storage and assignment gates on disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          PG_BIN=/usr/lib/postgresql/16/bin
+          test -x "$PG_BIN/initdb"
+          "$PG_BIN/postgres" --version
+          pgdata="$(mktemp -d)"
+          pgsock="$(mktemp -d)"
+          sudo chown postgres:postgres "$pgdata" "$pgsock"
+          sudo chmod 0755 "$pgsock"
+          sudo -u postgres "$PG_BIN/initdb" --auth-local=trust --auth-host=reject -D "$pgdata"
+          sudo -u postgres "$PG_BIN/pg_ctl" -D "$pgdata" -w -o "-F -h '' -k $pgsock -p 55432" start
+          trap 'sudo -u postgres "$PG_BIN/pg_ctl" -D "$pgdata" -m fast -w stop' EXIT
+          "$PG_BIN/createdb" -h "$pgsock" -p 55432 -U postgres company_delivery_evidence
+          if [ "$SUITE" = "integrated" ]; then
+            "$PG_BIN/psql" -h "$pgsock" -p 55432 -U postgres -d company_delivery_evidence -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_delivery_evidence_integrated_fixture.sql
+          else
+            "$PG_BIN/psql" -h "$pgsock" -p 55432 -U postgres -d company_delivery_evidence -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_delivery_evidence_disposable_fixture.sql
+          fi
+
+  media-proxy-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.2
+      - name: Validate source-only handler with mocked Auth and Storage
+        run: bun test tests/company_delivery_media_candidate.test.ts

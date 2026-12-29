@@ -1,0 +1,35 @@
+name: Empresas private access-only pilot (PG17)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-access*-candidate.sql'
+      - 'supabase/verification/company_access*fixture.sql'
+      - '.github/workflows/tuktuk-company-access-pilot-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  access-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: company_access_pilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d company_access_pilot"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Verify exact scoped access and absence of operational objects on disposable PG17
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d company_access_pilot -Atc "select version()" | grep 'PostgreSQL 17'
+          psql -h 127.0.0.1 -U postgres -d company_access_pilot -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_access_pilot_disposable_fixture.sql
