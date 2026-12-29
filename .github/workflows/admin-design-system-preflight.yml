@@ -93,7 +93,7 @@ jobs:
         run: bun test tests/admin_design_system.test.mjs
       - name: Probar piloto Empresas aislado
         run: |
-          node --test tests/admin_empresas_pilot_contract.test.mjs
+          node --test tests/admin_empresas_pilot_contract.test.mjs tests/admin_empresas_compact_360.test.mjs
           node tests/admin_empresas_pilot_logic.cjs
       - name: Validar directorio y pertenencia por separado en PostgreSQL aislado
         run: |
