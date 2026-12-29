@@ -64,6 +64,7 @@ function ProvisioningPanel({projectId,actorId}:{projectId:string;actorId:string}
      <label htmlFor="empresa-manager-email" className="block text-muted-foreground">Correo del gestor existente (contrato Print Market: 2,50 USD/entrega, 15 %, apoyo diario 3.000 CUP)</label>
      <div className="flex flex-wrap items-center gap-2"><Input id="empresa-manager-email" type="email" required maxLength={320} autoComplete="off" value={email} onChange={e=>setEmail(e.target.value)} className="max-w-md" disabled={busy}/><Button type="submit" disabled={busy||!emailOK(email.trim())}>Preparar acceso</Button></div>
     </form>}
+    {status&&env.VITE_EMPRESAS_COMPANY_CONTACT_ENABLED==="true"&&<CompanyBusinessContact key={status.company_id} companyId={status.company_id} rpc={rpc}/>}
     {status?.prepared&&<><p>Gestor: <span className="font-medium">{status.manager_email||"No disponible"}</span></p><p>{status.member_active?"Acceso reclamado":"Pendiente de reclamación"}</p>
      <div className="flex flex-wrap gap-2">
       {!status.member_active&&<Button variant="outline" disabled={busy} onClick={()=>void perform(async()=>{setLink("");const r=await rpc("tuktuk_company_issue_print_market_invite",{p_company:status.company_id});if(typeof r!=="string"||!invitationId(r))throw new Error("INVITE");setLink("https://admin.vrixora.com/empresas#invitacion="+encodeURIComponent(r));await refresh()})}><Link2 className="size-4"/>Generar enlace privado (48 h)</Button>}
@@ -76,4 +77,12 @@ function ProvisioningPanel({projectId,actorId}:{projectId:string;actorId:string}
    <p className="text-xs text-muted-foreground">No envía correos, no publica carreras ni cobra. El enlace reemplaza cualquier enlace pendiente anterior; compártelo únicamente con el gestor autorizado.</p>
   </div>}
  </section>
+}
+type BusinessContact={company_id:string;version:number;email:string;whatsapp:string};
+function CompanyBusinessContact({companyId,rpc}:{companyId:string;rpc:(name:string,args:Record<string,unknown>)=>Promise<unknown>}){
+ const [email,setEmail]=useState(""),[whatsapp,setWhatsapp]=useState(""),[loaded,setLoaded]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState("");
+ function apply(value:unknown){if(value===null){setEmail("");setWhatsapp("");setLoaded(true);return}const v=value as BusinessContact;if(v.company_id!==companyId||!Number.isInteger(v.version)||!emailOK(v.email)||!/^\+[0-9]{8,15}$/.test(v.whatsapp))throw Error("CONTACT");setEmail(v.email);setWhatsapp(v.whatsapp);setLoaded(true)}
+ async function load(){setSaving(true);setError("");try{apply(await rpc("tuktuk_company_contact_get",{p_company:companyId}))}catch{setError("No se pudieron comprobar los datos comerciales.");setLoaded(false)}finally{setSaving(false)}}
+ async function save(){setSaving(true);setError("");try{apply(await rpc("tuktuk_company_contact_save",{p_company:companyId,p_email:email.trim(),p_whatsapp:whatsapp.trim()}))}catch{setError("No se guardaron los datos. Verifica el correo y el teléfono internacional.")}finally{setSaving(false)}}
+ return <div className="space-y-2 rounded-lg border p-3"><strong>Datos comerciales de Print Market</strong>{error&&<p role="alert" className="text-destructive">{error}</p>}{!loaded?<Button variant="outline" size="sm" disabled={saving} onClick={()=>void load()}>Consultar datos de contacto</Button>:<form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void save()}}><label>Correo comercial<Input type="email" required autoComplete="off" value={email} onChange={e=>setEmail(e.target.value)} disabled={saving} maxLength={320}/></label><label>WhatsApp comercial (internacional)<Input type="tel" required autoComplete="off" value={whatsapp} onChange={e=>setWhatsapp(e.target.value)} disabled={saving} maxLength={16}/></label><Button type="submit" size="sm" className="sm:col-span-2 sm:justify-self-end" disabled={saving||!emailOK(email.trim())||!/^\+[0-9]{8,15}$/.test(whatsapp.trim())}>Guardar contacto</Button></form>}<p className="text-xs text-muted-foreground">Datos privados de gestión; no envía mensajes ni cambia el gestor.</p></div>
 }

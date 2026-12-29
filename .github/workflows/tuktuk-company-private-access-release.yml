@@ -25,6 +25,7 @@ jobs:
       VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
       VITE_EMPRESAS_ACCESS_PILOT_ENABLED: "false"
       VITE_EMPRESAS_REVIEW_PILOT_ENABLED: "false"
+      VITE_EMPRESAS_COMPANY_CONTACT_ENABLED: "false"
     services:
       postgres:
         image: postgres:17

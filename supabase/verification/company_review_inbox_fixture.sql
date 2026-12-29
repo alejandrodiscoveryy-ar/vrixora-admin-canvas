@@ -48,6 +48,47 @@ do $$declare x jsonb;begin
  if x->0->>'state'<>'returned' or x->0->>'reason'<>'capacidad' then raise exception 'return not visible';end if;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
+
+-- Contact fields are admin-only, versioned, idempotent; no real personal data.
+select public.tuktuk_company_contact_save(current_setting('pilot.print_id')::uuid,'contact@example.test','+10000000000');
+do $$declare x jsonb;begin
+ x:=public.tuktuk_company_contact_save(current_setting('pilot.print_id')::uuid,'CONTACT@example.test','+10000000000');
+ if x->>'version'<>'1' then raise exception 'duplicate contact version';end if;
+ x:=public.tuktuk_company_contact_save(current_setting('pilot.print_id')::uuid,'new@example.test','+10000000001');
+ if x->>'version'<>'2' or x->>'email'<>'new@example.test' then raise exception 'contact version not updated';end if;
+ begin perform public.tuktuk_company_contact_save(current_setting('pilot.print_id')::uuid,'bad','000');raise exception 'invalid contact saved';exception when invalid_parameter_value then null;end;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000901',false);
+do $$begin
+ begin perform public.tuktuk_company_contact_get(current_setting('pilot.print_id')::uuid);raise exception 'contact visible to customer';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_company_contact_save(current_setting('pilot.print_id')::uuid,'fake@example.test','+10000000000');raise exception 'customer edited contact';exception when insufficient_privilege then null;end;
+end $$;
+select public.tuktuk_company_review_submit(current_setting('pilot.print_id')::uuid,'00000000-0000-0000-0000-000000000002',4,'triciclo',array[2,2])->>'id' as req2 \gset
+select set_config('pilot.review_id2',:'req2',false);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
+do $$begin
+ begin perform public.tuktuk_company_review_route_intent('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,1,1);raise exception 'assigned before review';exception when invalid_parameter_value then null;end;
+end $$;
+select public.tuktuk_company_review_decide('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,'reviewed',null);
+select public.tuktuk_company_review_route_intent('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,1,1);
+select public.tuktuk_company_review_route_intent('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,1,1);
+do $$begin
+ begin perform public.tuktuk_company_review_route_intent('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,2,1);raise exception 'duplicate driver slot';exception when invalid_parameter_value then null;end;
+ begin perform public.tuktuk_company_review_route_intent('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,3,2);raise exception 'invalid ordinal';exception when invalid_parameter_value then null;end;
+end $$;
+select public.tuktuk_company_review_route_intent('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,2,2);
+do $$declare j jsonb;begin
+ j:=public.tuktuk_company_review_admin_list('00000000-0000-0000-0000-000000000100');
+ if not exists(select 1 from jsonb_array_elements(j) v where v->>'id'=current_setting('pilot.review_id2') and jsonb_array_length(v->'pilot_assignments')=2) then raise exception 'admin assignments not visible';end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000901',false);
+do $$declare j jsonb;begin
+ j:=public.tuktuk_company_review_list(current_setting('pilot.print_id')::uuid);
+ if exists(select 1 from jsonb_array_elements(j) v where v ? 'pilot_assignments') then raise exception 'customer assignments exposed';end if;
+ begin perform public.tuktuk_company_review_route_intent('00000000-0000-0000-0000-000000000100',current_setting('pilot.review_id2')::uuid,1,3);raise exception 'customer assigned';exception when insufficient_privilege then null;end;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
+
 select public.tuktuk_company_review_enable(current_setting('pilot.print_id')::uuid,false);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000901',false);
 do $$begin
