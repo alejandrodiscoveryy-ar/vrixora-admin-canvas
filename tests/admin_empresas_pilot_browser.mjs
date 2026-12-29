@@ -81,10 +81,9 @@ try {
     assert.equal(await f.locator(".route").count(),2);
     await f.getByRole("button",{name:"Solicitar revisión a TukTuk"}).click();
     await f.locator('[data-role="admin"]').click();
-    assert.equal(await f.locator("#person option").filter({hasText:"Conductor D"}).count(),0);
-    await f.locator("#person").selectOption("Conductor A");
-    await f.locator("#vehicle").selectOption("Triciclo");
-    assert.equal(await f.locator("#price").getAttribute("readonly"),"");
+    assert.equal(await f.locator(".kpi").count(),0);
+    assert.equal(await f.locator(".map").count(),0);
+    assert.equal(await f.locator("#person").count(),0);
     assert.match(await f.locator("#quoteSummary").innerText(),/Conuco/);
     assert.match(await f.locator("#quoteSummary").innerText(),/7[.,]50 USD/);
     await f.locator("#agreementCompany").selectOption("other");
@@ -94,7 +93,12 @@ try {
     await f.getByRole("button",{name:"Guardar acuerdo de prueba"}).click();
     assert.match(await f.locator("#quoteSummary").innerText(),/Conuco/);
     assert.match(await f.locator("#quoteSummary").innerText(),/7[.,]50 USD/);
-    await f.locator("#capacity").selectOption("yes");
+    await f.locator('[data-role="proposal"]').click();
+    assert.equal(await f.locator("#agreementName").count(),0);
+    assert.equal(await f.locator("#person option").filter({hasText:"Conductor D"}).count(),0);
+    await f.locator("#person").selectOption("Conductor A");
+    await f.locator("#vehicle").selectOption("Triciclo");
+    assert.equal(await f.locator("#price").getAttribute("readonly"),"");
     await f.locator("#capacity").selectOption("yes");
     assert.match(await f.locator("#financeBox").innerText(),/750 CUP/);
     await f.getByRole("button",{name:"Buscar conductor verificado (demo)"}).click();
