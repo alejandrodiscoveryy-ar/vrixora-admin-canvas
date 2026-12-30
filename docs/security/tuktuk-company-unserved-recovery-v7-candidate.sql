@@ -85,8 +85,8 @@ begin
  end if;
  if app_private.tuktuk_company_order_cancelled_v7(p_order) then raise exception 'RECOVERY_ALREADY_CANCELLED' using errcode='22023';end if;
  -- Only the modern selected lane is eligible: legacy selections need manual incident review.
- if not exists(select 1 from app_private.tuktuk_company_dispatch_selections_v2 s join app_private.tuktuk_company_dispatch_approvals b on b.id=s.approval_id where b.order_id=p_order)
- or exists(select 1 from app_private.tuktuk_company_personal_selection_candidates s join app_private.tuktuk_company_dispatch_approvals b on b.id=s.approval_id where b.order_id=p_order)
+ if not exists(select 1 from app_private.tuktuk_company_dispatch_selections_v2 z join app_private.tuktuk_company_dispatch_approvals b on b.id=z.approval_id where b.order_id=p_order)
+ or exists(select 1 from app_private.tuktuk_company_personal_selection_candidates z join app_private.tuktuk_company_dispatch_approvals b on b.id=z.approval_id where b.order_id=p_order)
  then raise exception 'RECOVERY_MODERN_SELECTION_REQUIRED' using errcode='22023';end if;
  -- Same order/account then day locks as v2 selection; then scheduled-driver
  -- locks shared with issue/response/acquire, in deterministic order.
@@ -98,8 +98,8 @@ begin
  end loop;
  if exists(select 1 from app_private.tuktuk_company_execution_links where order_id=p_order)
  or exists(select 1 from app_private.tuktuk_company_native_offers n join app_private.tuktuk_company_dispatch_approvals b on b.id=n.approval_id where b.order_id=p_order)
- or exists(select 1 from app_private.tuktuk_company_private_offers_v2 o join app_private.tuktuk_company_dispatch_approvals b on b.id=o.approval_id join app_private.tuktuk_company_private_offer_events_v2 e on e.offer_id=o.id where b.order_id=p_order and e.event='accepted_pending_native')
- or exists(select 1 from app_private.tuktuk_company_private_offers_v2 o join app_private.tuktuk_company_dispatch_approvals b on b.id=o.approval_id join app_private.tuktuk_company_route_occupancies_v3 k on k.offer_id=o.id where b.order_id=p_order)
+ or exists(select 1 from app_private.tuktuk_company_private_offers_v2 x join app_private.tuktuk_company_dispatch_approvals b on b.id=x.approval_id join app_private.tuktuk_company_private_offer_events_v2 e on e.offer_id=x.id where b.order_id=p_order and e.event='accepted_pending_native')
+ or exists(select 1 from app_private.tuktuk_company_private_offers_v2 x join app_private.tuktuk_company_dispatch_approvals b on b.id=x.approval_id join app_private.tuktuk_company_route_occupancies_v3 k on k.offer_id=x.id where b.order_id=p_order)
  then raise exception 'RECOVERY_CUSTODY_REQUIRES_INCIDENT' using errcode='22023';end if;
  -- An active other route may depend on the first allocation carrying the
  -- single helper for this day. Never release that allocation underneath it.
