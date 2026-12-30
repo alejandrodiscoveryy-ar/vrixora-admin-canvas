@@ -86,7 +86,7 @@ export function markPotentialDuplicates(rows:ImportedRow[],existing:readonly Del
  const seen=new Set(existing.map(duplicateKey));
  return rows.map(row=>{const k=row.delivery?duplicateKey(row.delivery):null,possibleDuplicate=k!==null&&seen.has(k);if(k)seen.add(k);return {...row,possibleDuplicate}});
 }
-export function reviewSpreadsheet(text:string,existing:readonly Delivery[]=[]):ImportReview{
+export function readDeliverySpreadsheetRecords(text:string):{delimiter:ImportReview["delimiter"];records:RecordLine[];columns:(Field|null)[]}{
  if(typeof text!=="string"||text.length>MAX_IMPORT_BYTES||new TextEncoder().encode(text).length>MAX_IMPORT_BYTES)throw Error("IMPORT_SIZE");
  if(!text.trim())throw Error("IMPORT_EMPTY");
  const source=text.replace(/^\uFEFF/,"");
@@ -97,7 +97,10 @@ export function reviewSpreadsheet(text:string,existing:readonly Delivery[]=[]):I
   catch(e){const code=e instanceof Error?e.message:"";if(["IMPORT_ROWS","IMPORT_COLUMNS","IMPORT_CELL","IMPORT_DUPLICATE_HEADERS"].includes(code))errorCode=code;else if(!errorCode)errorCode=code}
  }
  if(found.length!==1)throw Error(found.length>1?"IMPORT_AMBIGUOUS":errorCode==="IMPORT_QUOTES"?"IMPORT_FORMAT":errorCode||"IMPORT_HEADER");
- const {delimiter,records,columns}=found[0];
+ return found[0];
+}
+export function reviewSpreadsheet(text:string,existing:readonly Delivery[]=[]):ImportReview{
+ const {delimiter,records,columns}=readDeliverySpreadsheetRecords(text);
  return reviewRecords(records,columns,delimiter,existing);
 }
 function reviewRecords(records:RecordLine[],columns:(Field|null)[],delimiter:ImportReview["delimiter"],existing:readonly Delivery[]):ImportReview{
