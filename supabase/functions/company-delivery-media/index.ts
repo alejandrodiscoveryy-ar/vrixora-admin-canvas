@@ -21,9 +21,10 @@ Deno.serve(async req=>{
     const folder=asset.path.slice(0,idx),filename=asset.path.slice(idx+1);
     const {data:list,error:listError}=await storage.list(folder,{limit:10,search:filename});if(listError||!list)throw Error("STORAGE");
     const exact=list.filter(x=>x.name===filename&&x.id);
-    if(exact.length!==1)throw Error("STORAGE");
+    if(exact.length!==1||typeof exact[0].id!=="string")throw Error("STORAGE");
+    const objectId=exact[0].id;
     const {data,error}=await storage.download(asset.path);if(error||!data||data.size<=0||data.size>5242880)throw Error("STORAGE");
-    return {objectId:exact[0].id,bytes:new Uint8Array(await data.arrayBuffer())};
+    return {objectId,bytes:new Uint8Array(await data.arrayBuffer())};
   }
   const handle=companyDeliveryMediaCandidate({
     authenticate:async bearer=>{const {data,error}=await client.auth.getUser(bearer);const u=data.user;if(error||!u)return null;return {id:u.id,emailConfirmed:!!u.email_confirmed_at,anonymous:!!u.is_anonymous}},
