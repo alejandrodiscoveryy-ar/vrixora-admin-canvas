@@ -1,0 +1,29 @@
+name: Empresas disabled direct schema reconstruction
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-direct-disabled-schema.sql'
+      - 'supabase/verification/company_direct_disabled_schema_fixture.sql'
+      - '.github/workflows/tuktuk-company-direct-disabled-schema.yml'
+permissions:
+  contents: read
+jobs:
+  disabled:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: company_disabled
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres -d company_disabled" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Exact deployed company history plus disabled schema, no activation
+        env:
+          PGPASSWORD: synthetic
+        run: psql -h 127.0.0.1 -U postgres -d company_disabled -v ON_ERROR_STOP=1 -f supabase/verification/company_direct_disabled_schema_fixture.sql
