@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql'
-      - 'supabase/migrations/20261230121000_marketplace_wallet_owner_authorized_transfer.sql'
+      - 'supabase/migrations/20261230121759_marketplace_wallet_owner_authorized_transfer.sql'
       - 'src/features/admin/MarketplaceBalanceTransferPanel.tsx'
       - 'tests/admin_marketplace_balance_transfer.test.mjs'
       - 'supabase/verification/marketplace_wallet_account_transfer_isolated.sql'
@@ -56,7 +56,7 @@ jobs:
           cp docs/security/marketplace-scheduled-*-candidate.sql "$fixture/docs/security/"
           cp docs/security/{mi-tuktuk-impulsa-finance-{core,adapter},tuktuk-wallet-{transition-policy,credit-core,credit-adapter}}-candidate.sql "$fixture/docs/security/"
           cp supabase/verification/{impulsa_finance_reservation_baseline,wallet_credit_engine_fixture,marketplace_scheduled_real_job_isolated}.sql "$fixture/supabase/verification/"
-          cp supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql supabase/migrations/20261230121000_marketplace_wallet_owner_authorized_transfer.sql supabase/migrations/*_marketplace_private_scheduled_manual_finish.sql "$fixture/supabase/migrations/"
+          cp supabase/migrations/20261219234500_marketplace_verified_wallet_account_transfer.sql supabase/migrations/20261230121759_marketplace_wallet_owner_authorized_transfer.sql supabase/migrations/*_marketplace_private_scheduled_manual_finish.sql "$fixture/supabase/migrations/"
           cp supabase/verification/marketplace_wallet_account_transfer_isolated.sql "$fixture/supabase/verification/"
           cd "$fixture"
           printf '%s\n' '{"private":true,"dependencies":{"@electric-sql/pglite":"0.3.15"}}' > package.json
