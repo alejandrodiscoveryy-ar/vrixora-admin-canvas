@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\ir ../../docs/security/tuktuk-company-intake-route-draft-admin-v4.sql
+\ir ../migrations/20261230002524_tuktuk_company_intake_route_draft_admin_v4.sql
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',false);
 set role authenticated;
 do $$begin
