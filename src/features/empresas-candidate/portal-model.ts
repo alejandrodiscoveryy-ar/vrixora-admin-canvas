@@ -24,9 +24,10 @@ export function ownCompanies(actor: Actor, members: Membership[], companies: Com
 export function validPhone(value: string) { const normalized = value.trim().replace(/[\s().-]/g, ""); return /^\+?[0-9]{8,15}$/.test(normalized) ? normalized : null; }
 export function validDelivery(d: Delivery): boolean {
   const time = (v: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
+  const exactUnit=(n:number|null,scale:number)=>n===null||(Number.isFinite(n)&&n>0&&n<=300&&Math.round(n*scale)>=1&&Math.abs(n*scale-Math.round(n*scale))<1e-7);
   return !!d.key && !!d.recipientName.trim() && d.recipientName.trim().length <= 120 && (!d.alternatePhone.trim() || !!validPhone(d.alternatePhone)) && !!d.address.trim() && d.address.trim().length <= 300 && !!d.reference.trim() && d.reference.trim().length <= 300 &&
-    !!validPhone(d.phone) && [d.kg,d.length,d.width,d.height].every(n => n===null || (Number.isFinite(n) && n > 0 && n <= 300)) &&
-    ((!d.from && !d.until) || (time(d.from) && time(d.until) && d.from <= d.until));
+    !!validPhone(d.phone) && exactUnit(d.kg,1000) && [d.length,d.width,d.height].every(n=>exactUnit(n,10)) &&
+    ((!d.from && !d.until) || (time(d.from) && time(d.until) && d.from < d.until));
 }
 export function hasMeasuredLoad(d:Delivery):boolean { return [d.kg,d.length,d.width,d.height].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>0); }
 export function validPlan(plan: RoutePlan, deliveries: Delivery[], localOnly=false): boolean {

@@ -74,7 +74,7 @@ function toDelivery(fields:ImportFields):{issues:string[];delivery:Omit<Delivery
  const kg=numberField(fields.kg,3),length=numberField(fields.length,1),width=numberField(fields.width,1),height=numberField(fields.height,1);
  for(const [n,label] of [[kg,"Peso"],[length,"Largo"],[width,"Ancho"],[height,"Alto"]] as const){if(Number.isNaN(n))issues.push(label+" no válido")}
  const from=fields.from?normalizeTime(fields.from):"",until=fields.until?normalizeTime(fields.until):"";
- if(from===null||until===null||Boolean(from)!==Boolean(until)||(from&&until&&from>until))issues.push("Horario no válido o incompleto");
+ if(from===null||until===null||Boolean(from)!==Boolean(until)||(from&&until&&from>=until))issues.push("Horario no válido o incompleto");
  if(issues.length)return {issues,delivery:null};
  const delivery={recipientName:name,phone:phone!,alternatePhone:alternate!,address,reference,kg,length,width,height,from:from!,until:until!};
  if(!validDelivery({...delivery,key:"import-preview"}))return {issues:["Datos de entrega no válidos"],delivery:null};
