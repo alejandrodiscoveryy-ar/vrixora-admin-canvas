@@ -63,7 +63,7 @@ create function app_private.fixture_native_audit() returns trigger language plpg
 create trigger audit_marketplace_job_assignments after insert or update on public.job_assignments for each row execute function app_private.fixture_native_audit();
 drop trigger company_native_active_assignment_interlock_v3 on public.job_assignments;
 update app_private.tuktuk_company_private_dispatch_policy_v2 set enabled=false;
-\ir ../../docs/security/tuktuk-company-native-trigger-attach-candidate.sql
+\ir ../migrations/20261230134221_tuktuk_company_native_trigger_attach_disabled_v7.sql
 begin;
 do $test$
 declare project uuid:='00000000-0000-0000-0000-000000000100'; actor uuid:='00000000-0000-0000-0000-000000000801'; other_actor uuid:='00000000-0000-0000-0000-000000000802'; aid uuid:=gen_random_uuid(); job uuid:=gen_random_uuid(); blocker uuid:=gen_random_uuid(); comfort_job uuid:=gen_random_uuid(); off uuid; vehicle text;
