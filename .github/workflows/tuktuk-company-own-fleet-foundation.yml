@@ -1,0 +1,32 @@
+name: Empresas independent own fleet foundation (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-foundation-candidate.sql'
+      - 'docs/security/tuktuk-company-own-fleet-foundation-review.md'
+      - 'supabase/verification/company_own_fleet_foundation_fixture.sql'
+      - 'supabase/verification/company_applied_migrations_fixture.sql'
+      - 'supabase/migrations/20261229224243_tuktuk_company_access_only_disabled_pilot.sql'
+      - 'supabase/migrations/20261229231604_tuktuk_company_contact_admin_only_v1.sql'
+      - '.github/workflows/tuktuk-company-own-fleet-foundation.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact legacy migration and private own-fleet candidate in disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d own_fleet_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_foundation_fixture.sql
