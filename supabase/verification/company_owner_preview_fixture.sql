@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\ir ../../docs/security/tuktuk-company-owner-preview-v1-candidate.sql
+\ir ../migrations/20261230134924_tuktuk_company_owner_driver_preview_read_only_v1.sql
 begin;
 do $$begin
  if has_function_privilege('anon','public.driver_tuktuk_company_owner_preview_ready_v1()','execute')
