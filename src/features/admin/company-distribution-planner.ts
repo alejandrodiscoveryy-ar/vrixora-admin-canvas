@@ -35,9 +35,9 @@ export function planFleet(matrix:FleetMatrix,vehicles:number,maxStops:number):Fl
   }
   if(!chosen||selected<1)throw Error("FLEET_UNRESOLVED");routes=chosen;remaining=remaining.filter(i=>i!==selected);
  }
- let current=summarize(routes,matrix);if(!current)throw Error("FLEET_UNRESOLVED");
+ const initial=summarize(routes,matrix);if(!initial)throw Error("FLEET_UNRESOLVED");let current:FleetPlan=initial;
  for(let pass=0;pass<4;pass++){
-  let best=current,chosen=routes;
+  let best:FleetPlan=current,chosen=routes;
   const consider=(trial:number[][])=>{const p=summarize(trial,matrix);if(p&&better(p,best)){best=p;chosen=trial}};
   for(let r=0;r<routes.length;r++)for(let a=0;a<routes[r].length;a++)for(let b=a+1;b<routes[r].length;b++){
    const trial=routes.map(x=>[...x]);trial[r].splice(a,b-a+1,...trial[r].slice(a,b+1).reverse());consider(trial);
@@ -53,21 +53,32 @@ export function planFleet(matrix:FleetMatrix,vehicles:number,maxStops:number):Fl
  return current;
 }
 export type RoadFleetPlan={plan:FleetPlan;routes:{geometry:[number,number][];stops:RoadPoint[];distanceM:number;seconds:number;legs:FleetLeg[]}[]};
-// The actual graph is a fixed offline OSM snapshot. Bound CPU and yield to the interface
-// between solves. A deadline failure is explicit; caller must retain the previous draft.
-export async function estimateFleetRoads(graph:Pick<HavanaRoadGraph,"solve">,points:RoadPoint[],vehicles:number,maxStops:number,options:{deadlineMs?:number;cancelled?:()=>boolean;progress?:(done:number,total:number)=>void}={}):Promise<RoadFleetPlan>{
- const n=points.length-1;if(n<1||n>15||!Number.isInteger(vehicles)||vehicles<1||vehicles>15||!Number.isInteger(maxStops)||maxStops<1||maxStops>50||vehicles*maxStops<n)throw Error("FLEET_LIMIT");
+export type RoadSolveOptions={deadlineMs?:number;cancelled?:()=>boolean;progress?:(done:number,total:number)=>void};
+export type RoadSolver=Pick<HavanaRoadGraph,"solve">;
+// Shared bounded, directed cost collection for initial fleet planning and pending re-planning.
+// Index 0 is the explicit origin. Optional terminal is not a delivery stop.
+export async function collectDirectedRoadCosts(graph:RoadSolver,points:RoadPoint[],options:RoadSolveOptions={},terminal?:RoadPoint){
+ const n=points.length-1;if(n<1||n>15)throw Error("FLEET_LIMIT");
  const start=Date.now(),deadline=options.deadlineMs??35000;
  const check=()=>{if(options.cancelled?.())throw Error("FLEET_CANCELLED");if(Date.now()-start>deadline)throw Error("FLEET_DEADLINE")};
- const matrix:FleetMatrix=Array.from({length:n+1},()=>Array<FleetLeg|null>(n+1).fill(null));
- const cache=new Map<string,FleetLeg|null>();let done=0;const total=n*n;
- for(let a=0;a<=n;a++)for(let b=1;b<=n;b++){if(a===b)continue;check();
-  const k=points[a].lat+":"+points[a].lon+">"+points[b].lat+":"+points[b].lon;
-  if(!cache.has(k)){try{const p=graph.solve(points[a],points[b]);cache.set(k,{meters:p.distanceM,seconds:p.seconds})}catch{cache.set(k,null)}}
-  matrix[a][b]=cache.get(k)!;options.progress?.(++done,total);
-  if(done%3===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
+ const matrix:FleetMatrix=Array.from({length:n+1},()=>Array<FleetLeg|null>(n+1).fill(null)),terminalCosts=terminal?Array<FleetLeg|null>(n+1).fill(null):undefined;
+ const cache=new Map<string,FleetLeg|null>();let done=0;const total=n*n+(terminal?n:0);
+ function solve(a:RoadPoint,b:RoadPoint){
+  check();const k=a.lat+":"+a.lon+">"+b.lat+":"+b.lon;
+  if(!cache.has(k)){try{const p=graph.solve(a,b);cache.set(k,{meters:p.distanceM,seconds:p.seconds})}catch{cache.set(k,null)}}
+  return cache.get(k)!;
  }
- check();const plan=planFleet(matrix,vehicles,maxStops);
+ async function progress(){options.progress?.(++done,total);if(done%3===0)await new Promise<void>(resolve=>setTimeout(resolve,0));}
+ for(let a=0;a<=n;a++)for(let b=1;b<=n;b++){if(a===b)continue;matrix[a][b]=solve(points[a],points[b]);await progress()}
+ if(terminalCosts&&terminal)for(let a=1;a<=n;a++){terminalCosts[a]=solve(points[a],terminal);await progress()}
+ check();return {matrix,terminalCosts,check};
+}
+// The actual graph is a fixed offline OSM snapshot. Bound CPU and yield to the interface
+// between solves. A deadline failure is explicit; caller must retain the previous draft.
+export async function estimateFleetRoads(graph:RoadSolver,points:RoadPoint[],vehicles:number,maxStops:number,options:RoadSolveOptions={}):Promise<RoadFleetPlan>{
+ const n=points.length-1;if(n<1||n>15||!Number.isInteger(vehicles)||vehicles<1||vehicles>15||!Number.isInteger(maxStops)||maxStops<1||maxStops>50||vehicles*maxStops<n)throw Error("FLEET_LIMIT");
+ const {matrix,check}=await collectDirectedRoadCosts(graph,points,options);
+ const plan=planFleet(matrix,vehicles,maxStops);
  const routes=plan.routes.map(route=>{let from=0;const paths:RoadPath[]=[];for(const to of route.stops){check();paths.push(graph.solve(points[from],points[to]));from=to}
   const geometry=paths.flatMap(x=>x.geometry);if(geometry.length>16000)throw Error("FLEET_GEOMETRY");
   return {geometry,stops:[points[0],...route.stops.map(i=>points[i])],distanceM:route.meters,seconds:route.seconds,legs:route.legs}
