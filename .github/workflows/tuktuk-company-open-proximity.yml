@@ -1,0 +1,34 @@
+name: Empresas proximity grouping from open Havana data
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/admin/havana-open-geocoder.ts'
+      - 'src/features/admin/CompanyRouteDraftPanel.tsx'
+      - 'public/assets/empresas/**'
+      - 'tests/company_open_proximity*'
+      - '.github/workflows/tuktuk-company-open-proximity.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_open_proximity.test.ts
+      - name: Offline browser geometry proposal
+        run: |
+          mkdir -p "$RUNNER_TEMP/proximity/assets/empresas" "$RUNNER_TEMP/proximity-pw"
+          cp public/assets/empresas/havana-open-v1.json.gz "$RUNNER_TEMP/proximity/assets/empresas/"
+          bun build tests/company_open_proximity_fixture.tsx --target browser --outfile "$RUNNER_TEMP/proximity/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/proximity/index.html"
+          npm install --prefix "$RUNNER_TEMP/proximity-pw" playwright@1.51.1
+          "$RUNNER_TEMP/proximity-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8922 --bind 127.0.0.1 --directory "$RUNNER_TEMP/proximity" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8922/ >/dev/null && break; sleep 1; done
+          export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/proximity-pw/package.json"
+          node tests/company_open_proximity_browser.mjs
