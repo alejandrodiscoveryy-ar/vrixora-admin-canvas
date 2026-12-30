@@ -102,3 +102,18 @@ test("El recálculo de pendientes solo aparece en el ejemplo del propietario y n
  assert.match(replan,/key=\{routeIndex\}/);
  assert.doesNotMatch(replan,/getSupabase|navigator\.geolocation|localStorage|sessionStorage|fetch\(|\brpc\b|\bassignDriver\b|\bsaveRoute\b/);
 });
+
+
+test("La importación CSV revisa en memoria y no envía solicitudes ni usa servicios externos",()=>{
+ const example=read("src/features/admin/CompanyFleetPlanningExample.tsx");
+ const importer=read("src/features/empresas-candidate/CompanySpreadsheetImport.tsx");
+ const parser=read("src/features/empresas-candidate/company-delivery-import.ts");
+ const portal=read("src/features/empresas-candidate/CompanyIntakeRequestPanel.tsx");
+ assert.match(example,/<CompanySpreadsheetImport existing=\{items\} example onAdd=/);
+ assert.match(portal,/<CompanySpreadsheetImport existing=\{items\} onAdd=\{addImported\} disabled=\{busy\}/);
+ assert.match(importer,/file.arrayBuffer\(\)/);
+ assert.match(importer,/new TextDecoder\("utf-8",\{fatal:true\}\)/);
+ assert.match(importer,/!ignoredAccepted/);
+ assert.match(importer,/onAdd\(rows\)/);
+ assert.doesNotMatch(importer+parser,/fetch\(|XMLHttpRequest|localStorage|sessionStorage|indexedDB|supabase\.rpc|api.submit|dangerouslySetInnerHTML/);
+});

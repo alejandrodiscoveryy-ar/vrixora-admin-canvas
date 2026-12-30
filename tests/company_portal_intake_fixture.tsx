@@ -14,6 +14,17 @@ if(recovery==="admin"){
  root.render(<CompanyRealInbox api={{async requests(){return {candidate_only:true,more:false,requests:[request()]}},async routes(id){if(id!==order)throw Error("ORDER");return {candidate_only:true,order_id:order,routes:[routeDetail()]}},async approve(){throw Error("FORBIDDEN")},async roster(){throw Error("FORBIDDEN")},async propose(){throw Error("FORBIDDEN")},async select(){throw Error("FORBIDDEN")},async issue(){throw Error("FORBIDDEN")},async cancel(id,reason,key){if(id!==order||reason!=="Rechazó el conductor"||!key)throw Error("CANCEL");cancelled=true;return order}}}/>);
 }else if(recovery==="company"){
  root.render(<CompanyIntakeRequestPanel company={company} api={{async list(){return [{id:order,company_id:company.id,created_at:"2026-12-30T00:00:00Z",deliveries:1,state:"cancelled",route_count:1,delivered_count:0}]},async submit(){throw Error("No live submit")}}}/>);
+}else if(new URL(location.href).searchParams.get("import")==="1"){
+ root.render(<CompanyIntakeRequestPanel company={company} api={{
+  async list(c){if(c.id!==company.id)throw Error("TENANT");return result},
+  async submit(c,d,k){
+   const payload=intakePayload(d);
+   if(c.id!==company.id||!k||payload.length!==2||new Set(payload.map(x=>x.parcel_key)).size!==2)throw Error("PAYLOAD");
+   if(payload[0].recipient_name!=="Entrega ficticia A"||payload[0].phone!=="+5350000000"||payload[0].weight_g!==1500||payload[0].length_mm!==null||payload[0].address!=="Calle A, Palatino, Cerro")throw Error("IMPORT A");
+   if(payload[1].recipient_name!=="Entrega ficticia B"||payload[1].phone!=="50000001"||payload[1].weight_g!==null)throw Error("IMPORT B");
+   result=[{id:k,company_id:c.id,created_at:"2026-12-30T00:00:00Z",deliveries:2,state:"pending_load_review"}];return result[0]
+  }
+ }}/>);
 }else {
 root.render(<CompanyIntakeRequestPanel company={company} api={{async list(c){if(c.id!==company.id)throw Error("TENANT");if(result.length&&result[0].state==='pending_load_review'&&new URL(location.href).searchParams.get('direct')==='1'){result=[{...result[0],state:'route_draft_ready',draft_id:'55555555-5555-4555-8555-555555555555',route_count:1}]}return result},async submit(c,d,k){const p=intakePayload(d);if(c.id!==company.id||!k||p.length!==1||p[0].recipient_name!=="Persona de prueba"||p[0].phone!=="50000000"||p[0].alternate_phone!==null||p[0].weight_g!==null||p[0].length_mm!==null)throw Error("PAYLOAD");const row:IntakeSummary={id:k,company_id:c.id,created_at:"2026-12-30T00:00:00Z",deliveries:1,state:"pending_load_review"};result=[row];return row},async prepareQuote(c,r){if(c.id!==company.id||r.state!=="route_draft_ready")throw Error("TENANT");result=[{...r,state:"quote_ready",quote_id:"44444444-4444-4444-8444-444444444444",quote_cup_cents:120000}]},async acceptPrice(c,r){if(c.id!==company.id||r.state!=="quote_ready"||r.quote_cup_cents!==120000)throw Error("QUOTE");result=[{...r,state:"quote_accepted"}]}}}/>);
 
