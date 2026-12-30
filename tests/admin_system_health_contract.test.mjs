@@ -158,3 +158,20 @@ test("swap activity is optional and measured separately from occupancy",()=>{
   assert.match(sql,/secs between 30 and 900/);
   assert.match(health,/Intercambio real de memoria/);
 });
+
+
+test("Impulsa cron health tolerates scheduler jitter without suppressing failures",()=>{
+  const prior=read("supabase/migrations/20261207004743_system_health_cron_retention_aware_alert.sql");
+  const next=read("supabase/migrations/20261230120500_system_health_impulsa_cron_grace.sql");
+  const body = sql => sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION"));
+  assert.equal(body(next),body(prior).replace("('marketplace-impulsa-reconcile-v1',5)","('marketplace-impulsa-reconcile-v1',7)"));
+  const threshold=Number(next.match(/\('marketplace-impulsa-reconcile-v1',(\d+)\)/)[1])*60_000;
+  const overdue=(enabled,lastSuccessAge)=>enabled && (lastSuccessAge===null||lastSuccessAge>threshold);
+  assert.equal(overdue(true,300_018),false);
+  assert.equal(overdue(true,420_000),false);
+  assert.equal(overdue(true,420_001),true);
+  assert.equal(overdue(true,null),true);
+  assert.equal(overdue(false,null),false);
+  assert.match(next,/if missing_count>0 then[\s\S]*?'cron_disabled'/);
+  assert.match(next,/if \(d->>'cron_failed_sample'\)::int>0 then[\s\S]*?'cron_failed'/);
+});
