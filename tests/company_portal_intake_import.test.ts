@@ -64,3 +64,13 @@ test("fifteen fictional Havana blocks import once each, preserving optional unkn
  expect(payload.every(p=>p.weight_g===null&&p.length_mm===null&&p.width_mm===null&&p.height_mm===null)).toBe(true);
  expect(new Set(payload.map(p=>p.parcel_key)).size).toBe(15);
 });
+
+test("database-aligned time window and measurement precision reject zero duration and sub-unit values",()=>{
+ const result=reviewSpreadsheet(SPREADSHEET_HEADER+"\nFicticia;50000000;;Calle A;Ref;;;;;09:00;09:00");
+ expect(result.rows[0].delivery).toBeNull();expect(result.rows[0].issues).toContain("Horario no válido o incompleto");
+ const d=reviewSpreadsheet(SPREADSHEET_HEADER+"\nFicticia;50000000;;Calle A;Ref;1.001;0.1;0.1;0.1;09:00;09:01").rows[0].delivery!;
+ expect(intakePayload([{...d,key:"valid"}])[0]).toMatchObject({weight_g:1001,length_mm:1});
+ expect(()=>intakePayload([{...d,key:"equal",until:"09:00"}])).toThrow();
+ expect(()=>intakePayload([{...d,key:"sub-mm",length:0.01}])).toThrow();
+ expect(()=>intakePayload([{...d,key:"sub-g",kg:0.0001}])).toThrow();
+});
