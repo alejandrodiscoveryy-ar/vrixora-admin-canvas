@@ -53,3 +53,10 @@ test("synthetic route intentions and business contacts stay outside company proj
  const i=file("src/features/admin/CompanyReviewInbox.tsx"),p=file("src/features/admin/CompanyContactAdmin.tsx"),cfile=file("src/features/admin/CompanyContactPanel.tsx");expect(i).toContain("Guardar intención");expect(i).toContain("Selección sintética");expect(i).not.toMatch(/marketplace_jobs|driver_id|sendWhatsApp|dispatch/);
  expect(p).toContain('permissions.includes("members.manage")');expect(cfile).toContain("admin_tuktuk_company_print_market_contact_save");expect(cfile).toContain("No requiere habilitar Google");expect(cfile).not.toContain("tuktuk_company_prepare_print_market");
 });
+
+test("real intake is independent, opt-in and restricted to its two tenant RPCs",()=>{
+ const p=file("src/features/empresas-candidate/portal-api.ts"), [adapter,access]=p.split("export function createAccessPilotAPI");
+ expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess)}:{}');
+ const only=adapter.split("function createCompanyIntakeAPI")[1].split("// Production access-only pilot:")[0];expect(only).toContain("await requireAccess(company)");expect(only).toContain('client.rpc("tuktuk_company_portal_intake_list_v3"');expect(only).toContain('client.rpc("tuktuk_company_portal_intake_submit_v3"');expect((only.match(/client\.rpc\(/g)||[]).length).toBe(2);expect(only).not.toMatch(/\.from\(|accept\s*\(|service_role|job|wallet|mapbox/);
+ const q=file("docs/security/tuktuk-company-portal-intake-candidate.sql");expect(q).toContain("tuktuk_company_access_pilot_context");expect(q).toContain("tuktuk_company_intake_policy_v3");expect(q).not.toMatch(/grant execute/i);
+});

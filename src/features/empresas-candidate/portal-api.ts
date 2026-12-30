@@ -20,6 +20,10 @@ export interface PortalAPI {
   accept?(company: Company, quote: Quote, request: string): Promise<Quote>;
 }
 const uuid = (id:string)=> { if(!invitationId(id)) throw new Error("INVALID_ID"); return id; };
+// Dedicated company request-only API. No dispatch, quote, job or payment endpoints.
+function createCompanyIntakeAPI(client:ReturnType<typeof createClient>,requireAccess:(company:Company)=>Promise<void>):IntakeAPI {
+ return {async list(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25});if(error||!Array.isArray(data)||data.length>50)throw Error("INTAKE");return data.map(x=>parseIntake(x,company))},async submit(company:Company,deliveries:Delivery[],key:string){await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");return parseIntake(data,company)}};
+}
 // Production access-only pilot: explicitly gated and separate from staging/operational adapters.
 // This adapter knows only the private pilot RPCs and an in-memory synthetic visual plan.
 // No generic table reads, order submission, quote acceptance, geocoding, payments or job APIs.
@@ -49,7 +53,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
  }
  return {
   mode:"access-pilot",
-  ...(intakeEnabled?{realIntake:{async list(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25});if(error||!Array.isArray(data)||data.length>50)throw Error("INTAKE");return data.map(x=>parseIntake(x,company))},async submit(company:Company,deliveries:Delivery[],key:string){await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");return parseIntake(data,company)}}}:{}),
+  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess)}:{}),
   ...(reviewEnabled?{async reviewList(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");return reviewSummary(data,company.id)}}:{}),
   currentActor,
   subscribe(fn){let timer:ReturnType<typeof setTimeout>|undefined;const {data}=client.auth.onAuthStateChange(()=>{clearTimeout(timer);timer=setTimeout(fn,0)});return()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
