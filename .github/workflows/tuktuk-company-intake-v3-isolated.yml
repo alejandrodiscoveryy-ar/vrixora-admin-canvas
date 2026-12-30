@@ -4,6 +4,7 @@ on:
     branches: [alex/empresas-selected-private-offer-candidate]
     paths:
       - 'docs/security/tuktuk-company-direct-execution-candidate.sql'
+      - 'docs/security/tuktuk-company-direct-execution-api-candidate.sql'
       - 'supabase/verification/company_direct_execution_fixture.sql'
       - 'docs/security/tuktuk-company-shared-occupancy-candidate.sql'
       - 'supabase/verification/company_shared_occupancy_fixture.sql'

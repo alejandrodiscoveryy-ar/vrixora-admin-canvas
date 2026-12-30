@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 \ir ../../docs/security/tuktuk-company-direct-execution-candidate.sql
+\ir ../../docs/security/tuktuk-company-direct-execution-api-candidate.sql
 begin;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000801',true);
 do $$begin
@@ -10,7 +11,10 @@ select app_private.tuktuk_company_bind_direct_assignment_v3(current_setting('off
 select set_config('direct.execution',:'exec',true);
 do $$declare q jsonb;begin
  if app_private.tuktuk_company_bind_direct_assignment_v3(current_setting('offer.v2.two')::uuid,'00000000-0000-0000-0000-000000000993')<>current_setting('direct.execution')::uuid then raise exception 'binding retry';end if;
- q:=app_private.tuktuk_company_direct_itinerary_v3(current_setting('direct.execution')::uuid);
+ q:=app_private.tuktuk_company_direct_offer_list_v3(25);
+ if jsonb_array_length(q)<>1 or q->0->>'state'<>'assigned_company' or q->0->>'execution_id'<>current_setting('direct.execution') or q::text like '%phone%' or q::text like '%support_cup_cents%' then raise exception 'direct list projection %',q;end if;
+ q:=app_private.tuktuk_company_direct_itinerary_with_status_v3(current_setting('direct.execution')::uuid);
+ if q->'stops'->0->>'delivered'<>'false' then raise exception 'initial receipt status %',q;end if;
  if jsonb_array_length(q->'stops')<1 or q->>'net_cup_cents' is null or q::text like '%commission%' then raise exception 'direct ticket %',q;end if;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000802',true);
@@ -33,9 +37,16 @@ do $$declare p record; x uuid:=current_setting('direct.execution')::uuid; a uuid
   perform public.tuktuk_company_confirm_delivery(x,p.parcel_id,iid,'Receptor fixture',gen_random_uuid());
  end loop;
 end $$;
+do $$declare q jsonb;begin
+ q:=app_private.tuktuk_company_direct_offer_list_v3(25);
+ if q->0->>'state'<>'in_progress_company' then raise exception 'active list state %',q;end if;
+ q:=app_private.tuktuk_company_direct_itinerary_with_status_v3(current_setting('direct.execution')::uuid);
+ if exists(select 1 from jsonb_array_elements(q->'stops') z where z->>'delivered'<>'true') then raise exception 'receipt progress %',q;end if;
+end $$;
 -- New work disabled must not prevent verified existing custody from closing.
 update app_private.tuktuk_company_direct_execution_policy_v3 set enabled=false;
 update app_private.tuktuk_company_private_dispatch_policy_v2 set enabled=false;
+do $$begin if not app_private.tuktuk_company_direct_driver_visible_v3() then raise exception 'in-flight custody hidden by disable';end if;end $$;
 select app_private.tuktuk_company_finish_direct_execution_v3(current_setting('direct.execution')::uuid,'00000000-0000-0000-0000-000000000752');
 do $$declare x uuid:=current_setting('direct.execution')::uuid;begin
  if app_private.tuktuk_company_finish_direct_execution_v3(x,'00000000-0000-0000-0000-000000000752')<>x then raise exception 'finish retry';end if;
