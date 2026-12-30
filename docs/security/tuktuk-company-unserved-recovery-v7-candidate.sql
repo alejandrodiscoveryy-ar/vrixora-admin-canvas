@@ -638,4 +638,83 @@ begin
  left join app_private.tuktuk_company_execution_links x on x.private_offer_id=o.id));
 end $function$;
 
+CREATE OR REPLACE FUNCTION app_private.tuktuk_company_admin_real_inbox(p_project uuid, p_limit integer DEFAULT 25, p_before timestamp with time zone DEFAULT NULL::timestamp with time zone, p_before_order uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare result jsonb;
+begin
+ if not app_private.tuktuk_company_manager(p_project) then raise exception 'COMPANY_INBOX_FORBIDDEN' using errcode='42501';end if;
+ if p_limit is null or p_limit not between 1 and 50 or (p_before is null)<>(p_before_order is null) then raise exception 'COMPANY_INBOX_INVALID' using errcode='22023';end if;
+ with page as materialized (
+  select v.*,c.name,q.delivery_count,q.route_count,q.cup_cents as v1_total,p.depart_at,c.active as company_active,
+   (proof.expires_at>statement_timestamp() and p.depart_at>statement_timestamp() and v.proof_expires_at=proof.expires_at) as proof_time_current,
+   (exists(select 1 from public.tuktuk_company_memberships m join auth.users u on u.id=m.user_id where m.company_id=v.company_id and m.project_id=v.project_id and m.user_id=v.actor_user_id and m.active and m.role='empresa' and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=statement_timestamp())) as member_current
+  from app_private.tuktuk_company_verified_acceptances v
+  join public.tuktuk_company_accounts c on c.id=v.company_id and c.project_id=v.project_id
+  join app_private.tuktuk_company_order_quotes q on q.id=v.quote_id and q.order_id=v.order_id and q.company_id=v.company_id and q.project_id=v.project_id
+  join app_private.tuktuk_company_route_proofs proof on proof.id=v.proof_id and proof.order_id=v.order_id and proof.company_id=v.company_id and proof.plan_id=v.plan_id
+  join public.tuktuk_company_route_plans p on p.id=v.plan_id and p.order_id=v.order_id and p.company_id=v.company_id and p.project_id=v.project_id
+  where v.project_id=p_project and (p_before is null or (v.accepted_at,v.order_id)<(p_before,p_before_order))
+  order by v.accepted_at desc,v.order_id desc limit p_limit+1
+ ), projected as (
+  select page.order_id,page.company_id,page.name,page.accepted_at,page.depart_at,page.delivery_count,page.route_count,page.v1_total,page.proof_time_current,
+   rev.id as revision_id, rev.revision as revision_number,rev.gross_cup_cents as revision_total, ra.accepted_at as revision_accepted_at,
+   counts.approved,counts.selected,
+   case
+    when app_private.tuktuk_company_order_cancelled_v7(page.order_id) then 'cancelled'
+    when not page.company_active or not page.member_current then 'access_unavailable'
+    when counts.selected>0 then 'selection_candidate'
+    when not page.proof_time_current then 'proof_time_expired'
+    when counts.approved<page.route_count then 'pending_review'
+    when rev.id is null then 'pending_revision'
+    when ra.revision_id is null then 'pending_revision_acceptance'
+    else 'ready_for_selection_recheck'
+   end as review_state
+  from page
+  left join lateral (select r.id,r.revision,r.gross_cup_cents from app_private.tuktuk_company_quote_revisions_v2 r where r.order_id=page.order_id and r.company_id=page.company_id and r.project_id=page.project_id order by r.revision desc limit 1) rev on true
+  left join app_private.tuktuk_company_quote_revision_acceptances_v2 ra on ra.revision_id=rev.id and ra.company_id=page.company_id
+  cross join lateral (
+    select count(a.id)::int as approved,count(s.approval_id)::int as selected
+    from app_private.tuktuk_company_dispatch_approvals a
+    left join app_private.tuktuk_company_dispatch_selections_v2 s on s.approval_id=a.id
+    where a.order_id=page.order_id and a.company_id=page.company_id and a.project_id=page.project_id and a.proof_id=page.proof_id and a.quote_id=page.quote_id
+  ) counts
+  order by page.accepted_at desc,page.order_id desc limit p_limit
+ )
+ select jsonb_build_object('candidate_only',true,'more',(select count(*)>p_limit from page),
+   'requests',coalesce((select jsonb_agg(jsonb_build_object('order_id',x.order_id,'company_id',x.company_id,'company_name',x.name,'submitted_at',x.accepted_at,'departure_at',x.depart_at,'delivery_count',x.delivery_count,'route_count',x.route_count,'v1_total_cup_cents',x.v1_total,'revision_id',x.revision_id,'revision_number',x.revision_number,'revision_total_cup_cents',x.revision_total,'revision_accepted_at',x.revision_accepted_at,'approved_routes',x.approved,'selected_routes',x.selected,'proof_time_current',x.proof_time_current,'requires_native_recheck',true,'state',x.review_state) order by x.accepted_at desc,x.order_id desc) from projected x),'[]'::jsonb)) into result;
+ return result;
+end $function$;
+CREATE OR REPLACE FUNCTION app_private.tuktuk_company_dispatch_approve(p_company uuid, p_order uuid, p_plan uuid, p_proof uuid, p_quote uuid, p_route uuid, p_key uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare va app_private.tuktuk_company_verified_acceptances%rowtype; a app_private.tuktuk_company_dispatch_approvals%rowtype; actor uuid:=auth.uid();
+begin
+ if actor is null or p_key is null then raise exception 'DISPATCH_APPROVAL_REQUIRED' using errcode='42501';end if;
+ select * into va from app_private.tuktuk_company_verified_acceptances where company_id=p_company and order_id=p_order and plan_id=p_plan and proof_id=p_proof and quote_id=p_quote;
+ if not found or not app_private.tuktuk_company_manager(va.project_id) then raise exception 'DISPATCH_APPROVAL_REQUIRED' using errcode='42501';end if;
+ -- Serialize within immutable company order, including competing route approval.
+ perform 1 from public.tuktuk_company_accounts where id=p_company and project_id=va.project_id and active for update;
+ if not found then raise exception 'DISPATCH_APPROVAL_REQUIRED' using errcode='42501';end if;
+ perform 1 from public.tuktuk_company_orders where id=p_order and company_id=p_company for update;
+ if app_private.tuktuk_company_order_cancelled_v7(p_order) then raise exception 'COMPANY_ORDER_CANCELLED' using errcode='22023';end if;
+ select * into a from app_private.tuktuk_company_dispatch_approvals where project_id=va.project_id and request_key=p_key;
+ if found then
+  if row(a.company_id,a.order_id,a.plan_id,a.proof_id,a.quote_id,a.route_id,a.approved_by) is distinct from row(p_company,p_order,p_plan,p_proof,p_quote,p_route,actor) then raise exception 'DISPATCH_KEY_REUSED' using errcode='22023';end if;
+  return a.id;
+ end if;
+ if exists(select 1 from app_private.tuktuk_company_dispatch_approvals where route_id=p_route) then raise exception 'ROUTE_ALREADY_APPROVED' using errcode='22023';end if;
+ if not public.service_tuktuk_company_require_accepted_route_quote(va.actor_user_id,p_company,p_order,p_plan,p_proof,p_quote)
+ or not exists(select 1 from app_private.tuktuk_company_quote_route_lines l join app_private.tuktuk_company_route_proof_routes r on r.route_id=l.route_id and r.proof_id=p_proof and r.plan_id=p_plan where l.quote_id=p_quote and l.route_id=p_route and l.company_id=p_company and l.order_id=p_order and l.project_id=va.project_id and l.driver_net_cup_cents>0)
+ then raise exception 'DISPATCH_ROUTE_UNVERIFIED' using errcode='22023';end if;
+ insert into app_private.tuktuk_company_dispatch_approvals(company_id,project_id,order_id,route_id,plan_id,proof_id,quote_id,approved_by,request_key)
+ values(p_company,va.project_id,p_order,p_route,p_plan,p_proof,p_quote,actor,p_key) returning * into a;
+ return a.id;
+end $function$;
+
 commit;
