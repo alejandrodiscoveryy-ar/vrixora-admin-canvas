@@ -1,5 +1,6 @@
 import {useRef,useState} from "react";
 import {Inbox} from "lucide-react";
+import {CompanyRouteDraftPanel} from "./CompanyRouteDraftPanel";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {invitationId} from "@/features/empresas-candidate/portal-model";
@@ -33,6 +34,6 @@ export function CompanyIntakePanel({projectId,canReview,rpc}:{projectId:string;c
  {loaded&&!rows.length&&<p className="py-2 text-sm">No hay solicitudes reales registradas.</p>}
  {rows.map(r=><button key={r.intake_id} type="button" className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-left text-sm" aria-pressed={selected?.intake_id===r.intake_id} disabled={busy} onClick={()=>void run(()=>detail(r))}><strong>{r.company_name}</strong><span>{r.deliveries} paquetes · {r.state==="measurements_reviewed"?"Revisado":r.unmeasured>0?r.unmeasured+" por valorar":"Por revisar"}</span></button>)}
  {selected&&<div className="space-y-2 rounded-lg border p-2"><h3 className="font-medium">{selected.company_name} · {selected.deliveries} paquetes</h3>{parcels.map(p=><div className="rounded border p-2 text-sm" key={p.parcel_key}><strong>{p.recipient_name}</strong><p>{p.address} · {p.reference}</p><p>{p.phone}{p.alternate_phone?" · Alternativo: "+p.alternate_phone:""}</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{fields.map(k=>{const v=p[k]??p.reviewed_load?.[k];return v!=null?<label key={k}>{names[k]}<div>{v/divisor(k)}{p[k]===null?" (manual)":""}</div></label>:<label key={k}>{names[k]} (manual)<Input aria-label={p.parcel_key+" "+names[k]} type="number" min={k==="weight_g"?.001:.1} max={max(k)} step={k==="weight_g"?.001:.1} value={values[p.parcel_key+":"+k]??""} disabled={busy||!canReview||selected.state!=="pending_load_review"} placeholder="Por valorar" onChange={e=>setValues({...values,[p.parcel_key+":"+k]:e.target.value})}/></label>})}</div></div>)}
- {selected.state==="pending_load_review"&&canReview?<Button size="sm" disabled={busy} onClick={()=>void run(save)}>Guardar revisión de carga</Button>:<p className="text-xs text-muted-foreground">{selected.state==="measurements_reviewed"?"Pendiente planificar recorrido.":"La revisión necesita permiso de Operaciones."}</p>}</div>}
+ {selected.state==="pending_load_review"&&canReview?<Button size="sm" disabled={busy} onClick={()=>void run(save)}>Guardar revisión de carga</Button>:<p className="text-xs text-muted-foreground">{selected.state==="measurements_reviewed"?"Pendiente planificar recorrido.":"La revisión necesita permiso de Operaciones."}</p>}{selected.state==="measurements_reviewed"&&<CompanyRouteDraftPanel key={selected.intake_id} intakeId={selected.intake_id} parcels={parcels} canReview={canReview} rpc={call}/>}</div>}
  </div>}</section>
 }
