@@ -69,3 +69,26 @@ test('Empresas usa la firma aprobada: flecha oficial, nombre y descriptor sin re
   assert.equal(createHash('sha256').update(Buffer.from(raster[1], 'base64')).digest('hex'),'b3b583683eb93fee10174638424480785614120d2980b4624a525c4a85277d67');
   assert.doesNotMatch(mark,/<script|<foreignObject|(?:xlink:)?href="https?:/i);
 });
+
+test("El ejercicio de distribución es privado, sin adaptador de operación y no depende del cambio monetario",()=>{
+ const section=read("src/features/admin/EmpresasPilotSection.tsx");
+ const owner=read("src/features/admin/CompanyFleetPlanningOwner.tsx");
+ const example=read("src/features/admin/CompanyFleetPlanningExample.tsx");
+ const planner=read("src/features/admin/CompanyRouteDraftPanel.tsx");
+ const addresses=read("src/features/admin/company-fleet-example.ts");
+ assert.match(section,/<CompanyFleetPlanningOwner projectId=\{projectId\}\/>\s*\{!rate/);
+ assert.match(owner,/window.location.origin!=="https:\/\/admin.vrixora.com"/);
+ assert.match(owner,/TUKTUK_PRODUCTION_REF/);
+ assert.match(owner,/client\.auth\.getUser\(\)/);
+ assert.match(owner,/auth\.user\?\.id!==user\?\.id\|\|!auth\.user\?\.email_confirmed_at\|\|auth\.user\.is_anonymous/);
+ assert.match(owner,/permissions.includes\("settings.manage"\).*permissions.includes\("marketplace.manage"\)/);
+ assert.match(owner,/\.select\("slug, owner_id"\)/);
+ assert.match(owner,/identity\.data\?\.owner_id!==user\?\.id/);
+ assert.match(example,/<CompanyRouteDraftPanel key=\{revision\} mode="example" examplePickup=\{fleetPickup\} parcels=\{fleetParcels\} canReview\/>/);
+ assert.doesNotMatch(example,/getSupabase|rpc=|localStorage|sessionStorage|fetch\(|elTOQUE/);
+ assert.match(planner,/rpc=example\?null:props\.rpc/);
+ assert.match(planner,/if\(example\|\|!rpc\|\|!intakeId\|\|locked.current/);
+ assert.match(planner,/!example&&rpc&&intakeId&&canReview&&draft/);
+ assert.match(planner,/\{!example&&<Button[^>]*onClick=\{\(\)=>void save\(\)\}/);
+ assert.doesNotMatch(addresses,/#\d|\+53\d/);
+});
