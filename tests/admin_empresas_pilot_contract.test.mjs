@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('Empresas demo only in TukTuk and behind existing settings.manage permission',()=>{
@@ -52,3 +53,19 @@ test('Cada entrega exige contacto, dirección, referencia, nombre, firma y foto 
 test('Ayudante por conductor suma al total y comparte la comisión; no es una tarifa global',()=>{const d=read('src/features/admin/empresas-pilot/demo.html');assert.match(d,/helperCupCents:300000/);assert.match(d,/id="agreementHelper"/);assert.match(d,/totalCents=deliveryCents\+helperCents/);assert.match(d,/commissionCents=Math.round\(totalCents\*rate\/10000\)/);assert.match(d,/El conductor recibe el neto completo y gestiona el pago del ayudante/);assert.match(d,/Importe a recibir por el servicio/);assert.doesNotMatch(d,/Neto ayudante/);});
 
 test('Empresas sin marca de agua decorativa; conserva marca oficial en cabecera',()=>{const d=read('src/features/admin/empresas-pilot/demo.html');assert.doesNotMatch(d,/workspaceWatermark|company-premium-watermark|companyHeaderMark|data-watermark/);assert.match(d,/<header><strong class="brand" aria-label="TukTuk Empresas">/);assert.match(d,/class="brand-name"/);assert.match(d,/class="brand-section"/);});
+
+test('Empresas usa la firma aprobada: flecha oficial, nombre y descriptor sin red',()=>{
+  const mark=read('src/features/admin/empresas-pilot/wordmark.svg');
+  const portal=read('src/routes/empresas.tsx');
+  assert.match(portal,/empresas-pilot\/wordmark\.svg/);
+  assert.match(portal,/logoUrl=\{empresasWordmark\}/);
+  assert.match(mark,/viewBox="0 0 1050 328"/);
+  assert.match(mark,/<svg x="0" y="0" width="260" height="328" viewBox="467 238 892 1128"/);
+  assert.match(mark,/<svg x="315" y="57\.5" width="735" height="213"/);
+  assert.match(mark,/<title>EMPRESAS<\/title>/);
+  assert.match(mark,/#D0D6DC/);
+  const raster=mark.match(/xlink:href="data:image\/png;base64,([^"]+)"/);
+  assert.ok(raster);
+  assert.equal(createHash('sha256').update(Buffer.from(raster[1], 'base64')).digest('hex'),'b3b583683eb93fee10174638424480785614120d2980b4624a525c4a85277d67');
+  assert.doesNotMatch(mark,/<script|<foreignObject|(?:xlink:)?href="https?:/i);
+});
