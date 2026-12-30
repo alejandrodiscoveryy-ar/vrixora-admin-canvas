@@ -71,4 +71,35 @@ try{
   assert.equal(await p.getByLabel("Estimaciones viales").count(),0);
   assert.deepEqual(errors,[]);console.log("390px "+scenario+": draft unchanged");await p.close();
  }
+ // Exact owner-example UI: collapsed by default, no real intake adapter or storage.
+ {
+  const p=await mobile.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+  const errors=[],calls=[];
+  p.on("pageerror",e=>errors.push(e.message));
+  await p.route("**/*",r=>{calls.push([r.request().method(),r.request().url()]);return r.request().url().startsWith(url)?r.continue():r.abort()});
+  await p.goto(url+"?scenario=example");
+  assert.equal(await p.getByRole("button",{name:"Distribuir por red vial"}).count(),0);
+  await p.getByRole("button",{name:/Distribución inteligente/}).click();
+  await p.getByText(/Esta modalidad de planificación no requiere contratar conductores/).waitFor();
+  assert.equal(await p.getByRole("button",{name:"Guardar borrador de recorrido"}).count(),0);
+  assert.equal(await p.getByLabel("Salida (hora de La Habana)").count(),0);
+  assert.equal(await p.getByLabel("Dirección de recogida").getAttribute("readonly"),"");
+  assert.equal(await p.getByLabel("Dirección de recogida").inputValue(),"Calle I e/ 15 y 17, Vedado");
+  assert.equal(await p.getByLabel("Paquetes máximos por recorrido (orientativo)").inputValue(),"15");
+  await p.getByLabel("Vehículos a planificar").fill("2");
+  await p.getByRole("button",{name:"Distribuir por red vial"}).click();
+  await p.getByText(/Propuesta de 2 recorrido\(s\);/).waitFor({timeout:65000});
+  assert.equal(await p.getByLabel(/Tiempos estimados por tramo del recorrido/).locator("li").count(),15);
+  assert.equal(await p.getByRole("img",{name:"Trazado estimado de la red vial"}).count(),2);
+  await p.getByRole("button",{name:"Reiniciar ejemplo"}).click();
+  assert.equal(await p.getByLabel("Estimaciones viales").count(),0);
+  assert.equal((await readDraft(p))[0].orders.length,15);
+  await p.getByRole("button",{name:/Distribución inteligente/}).click();
+  assert.equal(await p.getByLabel("Planificación de recorridos").count(),0);
+  assert.ok(calls.every(([method,path])=>method==="GET"&&path.startsWith(url)));
+  assert.ok(calls.some(([,path])=>path.includes("havana-road-v1.part0.bin")));
+  assert.deepEqual(errors,[]);
+  console.log("390px owner example: 15 stops, local assets only, no save, reset verified");
+  await p.close();
+ }
 }finally{await mobile.close()}
