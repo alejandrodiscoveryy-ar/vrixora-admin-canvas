@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { CompanyIntakeRequestPanel } from "./CompanyIntakeRequestPanel";
 import { CompanyProcedureManual } from "./CompanyProcedureManual";
 import type { PortalAPI } from "./portal-api";
 import { cup, invitationId, validDelivery, validPhone, validPlan, hasMeasuredLoad, type Actor, type Company, type Delivery, type OrderDetail, type OrderSummary, type Quote, type RoutePlan, type Vehicle, type ReviewSummary, reviewLabels, reviewReasons } from "./portal-model";
@@ -93,14 +94,14 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
       {actor&&!checking&&<button className={button} onClick={()=>void signOut()}>Cerrar sesión</button>}
     </header>
     <main className="mx-auto max-w-6xl space-y-4 p-4">
-      <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{api.mode==="fixture"?"Entorno de prueba, datos ficticios":localPilot?(reviewPilot?"Piloto de revisión · usa solo datos ficticios. Se guarda un resumen sin contactos ni solicitud real.":"Acceso privado · piloto visual. Usa solo datos ficticios: ningún pedido se envía."):"Candidato de acceso aislado · operaciones reales deshabilitadas"}</div>
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{api.realIntake?"Solicitudes privadas de empresa. TukTuk revisará cada solicitud antes de confirmar el servicio.":api.mode==="fixture"?"Entorno de prueba, datos ficticios":localPilot?(reviewPilot?"Piloto de revisión · usa solo datos ficticios. Se guarda un resumen sin contactos ni solicitud real.":"Acceso privado · piloto visual. Usa solo datos ficticios: ningún pedido se envía."):"Candidato de acceso aislado · operaciones reales deshabilitadas"}</div>
       {error&&<p role="alert" className="rounded-lg bg-red-950 p-3 text-red-200">{error}</p>}
       {checking?<p>Cotejando acceso…</p>:!actor?<section className={card}><h1 className="text-xl font-bold">Acceso de empresa</h1><p>Inicia sesión con la cuenta de Google invitada.</p><button className={primary} onClick={()=>{setError("");void api.signIn().catch(()=>setError("No se pudo iniciar sesión."))}}>Continuar con Google</button><button className={button} onClick={()=>void refreshAuth()}>Comprobar acceso</button></section>:
       <>
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{actor.email}</span>{companies.length===1?<strong>{companies[0].name}</strong>:companies.length>0&&<label>Empresa <select aria-label="Empresa" className={field} value={companyId} onChange={e=>selectCompany(e.target.value)}>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>
       {(!companies.length||invite)&&<form className={card} onSubmit={claim}><h2 className="font-bold">Aceptar invitación empresarial</h2><p>La invitación solo funciona para el correo autorizado.</p><label>Código de invitación<input className={field} value={invite} autoComplete="off" maxLength={36} onChange={e=>setInvite(e.target.value)} required/></label><button className={primary} disabled={busy||!invitationId(invite)}>Aceptar invitación</button></form>}
       {!company?<p>No tienes acceso a una empresa activa. Solicita una invitación a TukTuk.</p>:<>
-      <nav aria-label="Secciones Empresa" className="flex flex-wrap gap-2">{tabs.map(t=><button className={tab===t?primary:button} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+      {api.realIntake?<><details className="rounded-lg border p-3"><summary className="font-semibold">Manual de procedimiento</summary><ol className="list-decimal pl-5 mt-2 space-y-2 text-sm"><li>Agrega cada paquete con nombre de quien recibe, teléfono principal, alternativo si existe, dirección y referencia.</li><li>Los datos de peso y dimensiones son opcionales. TukTuk los revisará cuando falten.</li><li>Envía una sola solicitud y revisa Mis solicitudes. Espera la confirmación antes de organizar la recogida.</li><li>El recorrido, vehículo y precio se confirman después de la revisión. No se asignan conductores ni se realizan cobros al enviar la solicitud.</li></ol></details><CompanyIntakeRequestPanel key={actor.id+":"+company.id} company={company} api={api.realIntake}/></>:<><nav aria-label="Secciones Empresa" className="flex flex-wrap gap-2">{tabs.map(t=><button className={tab===t?primary:button} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
       <CompanyProcedureManual reviewPilot={reviewPilot}/>
       {(tab==="Pedidos"||tab==="Rutas")&&<div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
         <section className={card}><h2 className="text-lg font-semibold">Mapa de entregas</h2><div className="mt-3 rounded-lg border border-border bg-[#14232a] p-3">
@@ -132,7 +133,7 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
         {orders.map(o=><button key={o.id} className={button} disabled={busy} onClick={()=>void openOrder(o)}>Pedido {o.id.slice(0,8)} · {new Date(o.created_at).toLocaleDateString("es-CU")}</button>)}
         {detail&&<div><h3>Detalle {detail.order.id.slice(0,8)}</h3>{detail.quotes.map(q=><p key={q.id}>{q.acceptedAt?"Aceptada":"Propuesta"}: {money(q)}</p>)}<p>{detail.contacts.length} entregas · {detail.routes.length} recorridos</p><ul>{detail.contacts.map(c=><li className="rounded border border-border p-2" key={c.id}>{c.recipient_name} · {c.address} · {c.phone}{c.alternate_phone?` · Alternativo: ${c.alternate_phone}`:""} · {c.reference}</li>)}</ul></div>}
       </section>}
-      {tab==="Entregas"&&<section className={card}><h2 className="text-lg font-semibold">Comprobantes de entrega</h2><p>No hay comprobantes operativos disponibles. Se exigirá nombre del receptor, firma y foto privada asociados a cada parada.</p></section>}
+      {tab==="Entregas"&&<section className={card}><h2 className="text-lg font-semibold">Comprobantes de entrega</h2><p>No hay comprobantes operativos disponibles. Se exigirá nombre del receptor, firma y foto privada asociados a cada parada.</p></section>}</>}
       </>}
       </>}
     </main></div>;

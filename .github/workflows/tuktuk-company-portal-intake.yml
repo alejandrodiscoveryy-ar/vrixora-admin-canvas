@@ -1,0 +1,53 @@
+name: Empresas own portal intake candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/empresas-candidate/**'
+      - 'docs/security/tuktuk-company-portal-intake-candidate.sql'
+      - 'supabase/verification/company_portal_intake_fixture.sql'
+      - 'tests/company_portal_intake*'
+      - 'src/features/admin/EmpresasPilotSection.tsx'
+      - 'docs/security/tuktuk-company-intake-admin-only-v3.sql'
+      - 'supabase/verification/company_intake_admin_only_fixture.sql'
+      - 'tests/company_intake_admin_only*'
+      - '.github/workflows/tuktuk-company-portal-intake.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: intake_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct applied migrations and validate isolated admin-only intake
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d intake_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql -f supabase/verification/company_intake_admin_only_fixture.sql -f supabase/verification/company_portal_intake_fixture.sql
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Browser fixture isolated from production
+        run: |
+          mkdir -p "$RUNNER_TEMP/intake" "$RUNNER_TEMP/intake-pw"
+          bun build tests/company_portal_intake_fixture.tsx --target browser --outfile "$RUNNER_TEMP/intake/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/intake/index.html"
+          npm install --prefix "$RUNNER_TEMP/intake-pw" playwright@1.51.1
+          "$RUNNER_TEMP/intake-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8920 --bind 127.0.0.1 --directory "$RUNNER_TEMP/intake" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8920/ >/dev/null && break; sleep 1; done
+          export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/intake-pw/package.json"
+          node tests/company_portal_intake_browser.mjs
