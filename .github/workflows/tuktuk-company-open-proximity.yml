@@ -20,7 +20,7 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
-      - run: bun test tests/company_open_proximity.test.ts
+      - run: bun test tests/company_open_proximity.test.ts tests/company_open_proximity_replan.test.ts
       - name: Offline browser geometry proposal
         run: |
           mkdir -p "$RUNNER_TEMP/proximity/assets/empresas" "$RUNNER_TEMP/proximity-pw"

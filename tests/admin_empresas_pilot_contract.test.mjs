@@ -92,3 +92,13 @@ test("El ejercicio de distribución es privado, sin adaptador de operación y no
  assert.match(planner,/\{!example&&<Button[^>]*onClick=\{\(\)=>void save\(\)\}/);
  assert.doesNotMatch(addresses,/#\d|\+53\d/);
 });
+
+
+test("El recálculo de pendientes solo aparece en el ejemplo del propietario y no modifica el borrador",()=>{
+ const planner=read("src/features/admin/CompanyRouteDraftPanel.tsx"),replan=read("src/features/admin/CompanyPendingRouteExample.tsx");
+ assert.match(planner,/example&&estimates\?\.length===routes.length&&estimates.every\(r=>r.legs\)&&<CompanyPendingRouteExample/);
+ assert.match(replan,/proposePendingRoute/);
+ assert.match(replan,/source:"operator_confirmed"/);
+ assert.match(replan,/key=\{routeIndex\}/);
+ assert.doesNotMatch(replan,/getSupabase|navigator\.geolocation|localStorage|sessionStorage|fetch\(|\brpc\b|\bassignDriver\b|\bsaveRoute\b/);
+});
