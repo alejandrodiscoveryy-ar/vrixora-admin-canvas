@@ -87,3 +87,23 @@ test("own fleet order contents go through one atomic v2 call with exact scoped r
  await expect(api.submitOrders(c,[delivery],{},batch)).rejects.toThrow();expect(writes).toBe(1);
  corrupt=true;await expect(api.submitOrders(c,[delivery],contents,batch)).rejects.toThrow("ORDER_VERIFY");
 });
+test("journey segmentation partitions one saved path per vehicle and verifies exact ordered readback",async()=>{
+ const rev="00000000-0000-0000-0000-000000000701",vehicle="00000000-0000-0000-0000-000000000501";
+ const parcels=Array.from({length:15},(_,i)=>"F"+(i+1));
+ const draft={id:rev,batch_id:batch,revision:1,pickup:"Ficticio",depart_local:null,state:"draft_unverified" as const,routes:[{ordinal:1,category:"triciclo" as const,vehicle_id:vehicle,parcel_keys:parcels}]};
+ const plan=[{route_ordinal:1,segment_counts:[4,4,4,3]}];
+ let snapshot:any=null,writes=0;
+ const api=createFleetDataAPI({rpc(name,args){
+  if(name.includes("context"))return Promise.resolve({data:c,error:null});
+  if(name==="tuktuk_fleet_prepare_journey_segments_v1"){
+   writes++;expect(args.p_plan).toEqual(plan);
+   let offset=0;snapshot={id:rev,draft_id:rev,state:"segmented_draft_only",journeys:[{route_ordinal:1,vehicle_id:vehicle,segments:plan[0].segment_counts.map((size,j)=>{const seg={ordinal:j+1,offset,parcel_keys:parcels.slice(offset,offset+size)};offset+=size;return seg})}]};return Promise.resolve({data:rev,error:null});
+  }
+  if(name==="tuktuk_fleet_journey_segments_read_v1")return Promise.resolve({data:snapshot,error:null});
+  throw Error("unexpected")
+ }},async()=>actor);
+ await expect(api.prepareJourneySegments(c,draft,batch,[{route_ordinal:1,segment_counts:[4,4]}])).rejects.toThrow();expect(writes).toBe(0);
+ const saved=await api.prepareJourneySegments(c,draft,batch,plan);
+ expect(saved.journeys[0].segments.map(x=>x.parcel_keys.length)).toEqual([4,4,4,3]);
+ expect(saved.journeys[0].segments.flatMap(x=>x.parcel_keys)).toEqual(parcels);
+});
