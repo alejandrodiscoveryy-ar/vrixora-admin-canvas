@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [alex/empresas-selected-private-offer-candidate]
     paths:
+      - 'docs/security/tuktuk-company-shared-occupancy-candidate.sql'
+      - 'supabase/verification/company_shared_occupancy_fixture.sql'
       - 'docs/security/tuktuk-company-private-dispatch-api-candidate.sql'
       - 'supabase/verification/company_private_dispatch_api_fixture.sql'
       - 'docs/security/tuktuk-company-intake-v3-candidate.sql'
@@ -39,4 +41,4 @@ jobs:
         run: |
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d company_roster -Atc "select version()" | grep 'PostgreSQL 17'
-          psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql -f supabase/verification/company_real_inbox_fixture.sql -f supabase/verification/company_real_inbox_operator_fixture.sql -f supabase/verification/company_private_offer_v2_fixture.sql -f supabase/verification/company_private_dispatch_api_fixture.sql -f supabase/verification/company_intake_v3_fixture.sql
+          psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_access_disposable_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql -f supabase/verification/company_real_inbox_fixture.sql -f supabase/verification/company_real_inbox_operator_fixture.sql -f supabase/verification/company_private_offer_v2_fixture.sql -f supabase/verification/company_private_dispatch_api_fixture.sql -f supabase/verification/company_shared_occupancy_fixture.sql -f supabase/verification/company_intake_v3_fixture.sql
