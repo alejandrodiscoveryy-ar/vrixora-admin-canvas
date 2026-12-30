@@ -10,7 +10,7 @@ create function app_private.marketplace_wallet_transfer_paid_available(p_project
  select greatest(0,b.real_available_balance-coalesce((select sum(i.amount) from app_private.fixture_company_impulsa_funds i where i.project_id=p_project and i.user_id=p_driver),0))
  from app_private.marketplace_wallet_source_balances(p_project,p_driver) b
 $$;
-\ir ../../docs/security/tuktuk-company-eligibility-v6-candidate.sql
+\ir ../migrations/20261230125254_tuktuk_company_authoritative_eligibility_disabled_v6.sql
 begin;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 do $$
