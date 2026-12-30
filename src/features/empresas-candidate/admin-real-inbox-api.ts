@@ -5,7 +5,7 @@ const int=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&
 const text=(v:unknown):v is string=>typeof v==="string"&&v.length>0&&v.length<=240;
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=="object"||Array.isArray(v))throw Error("INBOX_RESPONSE");return v as Record<string,unknown>};
 const nullable=(v:unknown,f:(x:unknown)=>boolean)=>v===null||f(v);
-const states=new Set<RequestState>(["access_unavailable","selection_candidate","proof_time_expired","pending_review","pending_revision","pending_revision_acceptance","ready_for_selection_recheck"]);
+const states=new Set<RequestState>(["cancelled","access_unavailable","selection_candidate","proof_time_expired","pending_review","pending_revision","pending_revision_acceptance","ready_for_selection_recheck"]);
 function request(value:unknown):VerifiedRequest{
  const v=obj(value);
  if(!uuid(v.order_id)||!uuid(v.company_id)||!text(v.company_name)||!iso(v.submitted_at)||!iso(v.departure_at)||![v.delivery_count,v.route_count,v.v1_total_cup_cents,v.approved_routes,v.selected_routes].every(int)||!nullable(v.revision_id,uuid)||!nullable(v.revision_number,int)||!nullable(v.revision_total_cup_cents,int)||!nullable(v.revision_accepted_at,iso)||typeof v.proof_time_current!=="boolean"||v.requires_native_recheck!==true||!states.has(v.state as RequestState))throw Error("INBOX_RESPONSE");
@@ -18,10 +18,11 @@ function route(value:unknown):RouteSummary{
 }
 function driver(value:unknown):DriverChoice{const v=obj(value);if(!uuid(v.driver_id)||!text(v.display_name)||!text(v.vehicle_id)||!text(v.category_code))throw Error("INBOX_RESPONSE");return {driver_id:v.driver_id,display_name:v.display_name,vehicle_id:v.vehicle_id,category_code:v.category_code};}
 // Candidate adapter. Callers must inject the authenticated admin transport; never mount in production before reviewed grant.
-export function companyRealInboxAPI(projectId:string,rpc:(name:string,args:Record<string,unknown>)=>Promise<unknown>,direct=false):CompanyRealInboxAPI{
+export function companyRealInboxAPI(projectId:string,rpc:(name:string,args:Record<string,unknown>)=>Promise<unknown>,direct=false,recovery=false):CompanyRealInboxAPI{
  if(!uuid(projectId))throw Error("PROJECT");
  const call=(name:string,args:Record<string,unknown>)=>rpc(name,{p_project:projectId,...args});
  return {
+ ...(direct&&recovery?{async cancel(order:string,reason:string,key:string){if(!uuid(order)||!uuid(key)||reason.trim().length<8||reason.trim().length>300)throw Error("CANCEL");const r=await call("admin_tuktuk_company_cancel_unserved_order_v7",{p_order:order,p_reason:reason.trim(),p_key:key});if(r!==order)throw Error("CANCEL");return order}}:{}),
  ...(direct?{async issue(approval:string,key:string){if(!uuid(approval)||!uuid(key))throw Error('OFFER');const r=await call('admin_issue_tuktuk_company_private_offer_v2',{p_approval:approval,p_key:key});if(!uuid(r))throw Error('OFFER');return r}}:{}),
  async requests(cursor){const r=obj(await call("admin_tuktuk_company_verified_requests",{p_limit:25,p_before:cursor?.before??null,p_before_order:cursor?.beforeOrder??null}));if(r.candidate_only!==true||typeof r.more!=="boolean"||!Array.isArray(r.requests)||r.requests.length>25)throw Error("INBOX_RESPONSE");return {candidate_only:true,more:r.more,requests:r.requests.map(request)}},
  async routes(order){if(!uuid(order))throw Error("ORDER");const r=obj(await call(direct?"admin_tuktuk_company_dispatch_routes_v5":"admin_tuktuk_company_verified_request_routes",{p_order:order}));if(r.candidate_only!==true||r.order_id!==order||!Array.isArray(r.routes)||r.routes.length>20)throw Error("INBOX_RESPONSE");return {candidate_only:true,order_id:order,routes:r.routes.map(route)}},
