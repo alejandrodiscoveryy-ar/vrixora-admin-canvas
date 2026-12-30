@@ -62,3 +62,11 @@ test("location evidence uses scoped review/draft and server-only response, not c
  await api.verifyNetwork!(c,rev,review);expect(called).toBe(1);
  await expect(api.reviewLocations(c,rev,batch,{pickup:{...p,lat:90},parcels:{one:p},service_minutes:5})).rejects.toThrow();
 });
+test("capacity review requires explicit attestation, scoped source digest and exact integer measures",async()=>{
+ const rev="00000000-0000-0000-0000-000000000701",proof="00000000-0000-0000-0000-000000000999",review="00000000-0000-0000-0000-000000000a03",m={weight_g:1000,length_mm:200,width_mm:200,height_mm:200};let calls=0;
+ const api=createFleetDataAPI({rpc(name,args){if(name.includes("context"))return Promise.resolve({data:c,error:null});if(name.includes("review_load")){calls++;expect(args.p_source_digest).toBe("a".repeat(64));expect(args.p_attested).toBe(true);return Promise.resolve({data:review,error:null})}if(name.includes("load_input"))return Promise.resolve({data:{draft_id:rev,proof_id:proof,source_digest:"a".repeat(64),load_review_id:null,recorded_parcels:null,recorded_vehicles:null,state:"measurements_pending",routes:[{ordinal:1,category:"triciclo",vehicle_id:a,vehicle_active:true,vehicle:{weight_g:null,length_mm:null,width_mm:null,height_mm:null},parcels:[{parcel_key:"one",...m}]}],phone:"hidden"},error:null});throw Error("unexpected")}},async()=>actor);
+ const source=await api.loadInput(c,rev);expect(source.state).toBe("measurements_pending");expect((source as any).phone).toBeUndefined();
+ await expect(api.reviewLoad(c,rev,batch,source.source_digest,{one:m},{[a]:m},false)).rejects.toThrow();
+ await expect(api.reviewLoad(c,rev,batch,source.source_digest,{one:{...m,weight_g:1.2}},{[a]:m},true)).rejects.toThrow();
+ expect(calls).toBe(0);expect(await api.reviewLoad(c,rev,batch,source.source_digest,{one:m},{[a]:m},true)).toBe(review);expect(calls).toBe(1);
+});

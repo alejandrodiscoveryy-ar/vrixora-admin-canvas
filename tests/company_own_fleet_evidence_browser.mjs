@@ -20,6 +20,16 @@ try{
  await page.getByRole("button",{name:"Registrar ubicaciones confirmadas"}).click();await page.getByText("Ubicaciones confirmadas; falta comprobar la red vial.").waitFor();assert.equal((await page.evaluate(()=>window.calls)).includes("edge_network"),false);
  await page.getByRole("button",{name:"Comprobar red vial en servidor"}).click();await page.getByText("Red comprobada, sin autorización de ejecución.").waitFor();
  assert.equal((await page.evaluate(()=>window.calls)).filter(s=>s==="edge_network").length,1);
+ await page.getByRole("button",{name:"Revisar capacidad y carga"}).click();
+ await page.getByRole("button",{name:"Registrar revisión de carga"}).waitFor();
+ const numeric=page.locator('section').filter({has:page.getByRole("button",{name:"Cerrar revisión de carga",exact:true})}).last().locator('input[type="number"]');
+ assert.equal(await numeric.count(),12);
+ for(let i=0;i<await numeric.count();i++)await numeric.nth(i).fill(i<4?(i===0?"20":"100"):(i%4===0?"2":"20"));
+ assert.equal(await page.getByRole("button",{name:"Registrar revisión de carga"}).isEnabled(),false);
+ await page.getByRole("checkbox",{name:/He comprobado las medidas reales/}).check();
+ await page.getByRole("button",{name:"Registrar revisión de carga"}).click();
+ await page.getByText("Medidas y revisión de carga registradas. No autorizan salida, asignación ni ocupación.").waitFor();
+ assert.equal((await page.evaluate(()=>window.calls)).filter(s=>s.includes("review_load")).length,1);
  await page.getByLabel("Origen de recogida").fill("Origen distinto");assert.equal(await page.getByRole("button",{name:"Comprobar estado de evidencia"}).isEnabled(),false);
  await page.getByRole("combobox",{name:"Empresa",exact:true}).selectOption("00000000-0000-0000-0000-000000000302");assert.equal(await page.getByText("Red comprobada, sin autorización de ejecución.").count(),0);
  assert.equal(errors.length,0,errors.join(";"));assert.equal(blocked.length,0,blocked.join(";"));console.log("PASS reviewed coordinates, explicit saved draft, service readback and company switch");

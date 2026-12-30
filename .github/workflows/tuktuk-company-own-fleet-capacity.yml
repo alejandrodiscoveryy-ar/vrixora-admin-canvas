@@ -1,0 +1,55 @@
+name: Empresas own fleet measured load review (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-capacity-review-candidate.sql'
+      - 'supabase/verification/company_own_fleet_capacity_review_fixture.sql'
+      - 'supabase/verification/company_own_fleet_route_evidence_fixture.sql'
+      - 'docs/security/tuktuk-company-own-fleet-route-evidence-candidate.sql'
+      - 'src/features/empresas-candidate/own-fleet-api.ts'
+      - 'src/features/empresas-candidate/OwnFleetPortal.tsx'
+      - 'src/features/empresas-candidate/OwnFleetLoadReview.tsx'
+      - 'tests/company_own_fleet_adapters*'
+      - 'tests/company_own_fleet_evidence_browser.mjs'
+      - '.github/workflows/tuktuk-company-own-fleet-capacity.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_load_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Own fleet measured load snapshot in disposable PG17
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d own_fleet_load_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_capacity_review_fixture.sql
+  client:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_own_fleet_adapters.test.ts
+      - name: Browser candidate capacity review, no external services
+        run: |
+          mkdir -p "$RUNNER_TEMP/load/assets/empresas" "$RUNNER_TEMP/load-pw"
+          cp public/assets/empresas/havana-open-v1.json.gz public/assets/empresas/havana-road-v1.part*.bin "$RUNNER_TEMP/load/assets/empresas/"
+          bun build tests/company_own_fleet_adapters_fixture.tsx --target browser --outfile "$RUNNER_TEMP/load/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/load/index.html"
+          npm install --prefix "$RUNNER_TEMP/load-pw" playwright@1.51.1
+          "$RUNNER_TEMP/load-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8931 --bind 127.0.0.1 --directory "$RUNNER_TEMP/load" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8931/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/load-pw/package.json" node tests/company_own_fleet_evidence_browser.mjs
