@@ -4,11 +4,11 @@
 -- Comfort eligibility dependencies and audit sink here are synthetic so no
 -- production jobs, customer data or wallet RPCs are touched.
 alter table public.job_assignments
- add column acceptance_idempotency_key uuid not null default gen_random_uuid(),
- add column created_at timestamptz not null default now(),
- add column updated_at timestamptz not null default now(),
- add column trial_started_at_snapshot timestamptz,
- add column trial_ends_at_snapshot timestamptz;
+ add column if not exists acceptance_idempotency_key uuid not null default gen_random_uuid(),
+ add column if not exists created_at timestamptz not null default now(),
+ add column if not exists updated_at timestamptz not null default now(),
+ add column if not exists trial_started_at_snapshot timestamptz,
+ add column if not exists trial_ends_at_snapshot timestamptz;
 alter table public.job_assignments alter column commission_amount_snapshot type numeric(14,2);
 create table app_private.marketplace_comfort_runtime_policy(project_id uuid primary key);
 create table app_private.fixture_comfort_job_flags(project_id uuid,job_id uuid,eligible boolean,primary key(project_id,job_id));
