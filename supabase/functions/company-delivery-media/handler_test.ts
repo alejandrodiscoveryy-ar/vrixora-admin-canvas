@@ -1,3 +1,4 @@
+// @deno-types="npm:@types/pngjs@6.0.5"
 import { PNG } from "npm:pngjs@7.0.0";
 import jpeg from "npm:jpeg-js@0.4.4";
 import { Buffer } from "node:buffer";
