@@ -1,5 +1,6 @@
 \set ON_ERROR_STOP on
 \ir ../../docs/security/tuktuk-company-materialize-v4-candidate.sql
+\ir ../../docs/security/tuktuk-company-osm-proof-v4-candidate.sql
 begin;
 -- Synthetic current company actor from exact-baseline candidate chain only.
 insert into app_private.tuktuk_company_access_pilots(company_id,project_id,manager_user_id,enabled) values(current_setting('vquote.ca')::uuid,'00000000-0000-0000-0000-000000000100','00000000-0000-0000-0000-000000000240',true);
@@ -29,5 +30,38 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201'
 do $$begin
  begin perform app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,gen_random_uuid(),'Otro almacén',to_char((clock_timestamp()+interval '40 minutes') at time zone 'America/Havana','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"moto","parcel_keys":["PX"]}]');raise exception 'materialized route revised';exception when invalid_parameter_value then null;end;
 end $$;
+
+-- Synthetic SQL proof contract; distances are test fixtures only. The trusted Edge graph is tested separately.
+select app_private.tuktuk_company_review_osm_point_v4('00000000-0000-0000-0000-000000000100',current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,'',23.1000,-82.3700,'Punto confirmado en prueba',gen_random_uuid());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',true);
+do $$
+declare m app_private.tuktuk_company_intake_v4_materializations%rowtype;p uuid;r uuid;b uuid;pr uuid;inp jsonb;geo jsonb;
+ c uuid:=current_setting('vquote.ca')::uuid; a uuid:='00000000-0000-0000-0000-000000000240';
+ ih text:='6d69c4a1b23f974cd94600b1373745eccaebee418659d8a7d6016394964ba40d';gh text:='44d6a9eca010ea655c257243ed04360050f688bb51f384abadff8a578c8eab4d';
+ pick jsonb:='{"lat":23.10,"lon":-82.37,"source":"operator_confirmed","label":"Operador"}';
+begin
+ select * into strict m from app_private.tuktuk_company_intake_v4_materializations where intake_id=current_setting('mat.intake')::uuid;
+ select id into strict p from public.tuktuk_company_parcels where order_id=m.order_id;
+ select id into strict r from public.tuktuk_company_routes where order_id=m.order_id;
+ inp:=app_private.tuktuk_company_osm_input_v4(a,c,m.order_id,m.plan_id);
+ if jsonb_array_length(public.service_tuktuk_company_osm_capacity_refs_v4(a,c,m.order_id,m.plan_id))<>1 then raise exception 'capacity route coverage';end if;
+ if (inp->'pickup_review'->>'lat')::numeric<>23.1 then raise exception 'review not read back';end if;
+ geo:=jsonb_build_array(jsonb_build_object('parcel_id',p,'lat',23.101,'lon',-82.371,'source','openstreetmap','label','Dirección exacta de prueba'));
+ begin perform public.service_tuktuk_company_record_osm_geocodes_v4(a,c,m.order_id,m.plan_id,pick,geo,'wrong',gh);raise exception 'untrusted hash accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.service_tuktuk_company_record_osm_geocodes_v4(a,c,m.order_id,m.plan_id,jsonb_set(pick,'{lat}','23.12'),geo,ih,gh);raise exception 'reviewed point changed';exception when invalid_parameter_value then null;end;
+ begin perform public.service_tuktuk_company_record_osm_geocodes_v4(a,c,m.order_id,m.plan_id,pick,jsonb_set(geo,'{0,source}','"operator_confirmed"'),ih,gh);raise exception 'unreviewed operator point accepted';exception when invalid_parameter_value then null;end;
+ b:=public.service_tuktuk_company_record_osm_geocodes_v4(a,c,m.order_id,m.plan_id,pick,geo,ih,gh);
+ if not exists(select 1 from app_private.tuktuk_company_geocode_batches x where x.id=b and x.expires_at>x.created_at+interval '15 minutes') then raise exception 'daily proof duration missing';end if;
+ pr:=public.service_tuktuk_company_record_osm_route_proof_v4(a,c,m.order_id,m.plan_id,b,jsonb_build_array(jsonb_build_object('route_id',r,'capacity_reference_vehicle_id','fixture-tricycle','legs',jsonb_build_array(jsonb_build_object('parcel_id',p,'distance_m',220,'duration_seconds',60)),'geometry',jsonb_build_array(jsonb_build_object('lat',23.10,'lon',-82.37),jsonb_build_object('lat',23.101,'lon',-82.371)))));
+ if public.service_tuktuk_company_existing_osm_proof_v4(a,c,m.order_id,m.plan_id) is distinct from pr then raise exception 'proof retry lookup failed';end if;
+ if not exists(select 1 from app_private.tuktuk_company_route_proofs x where x.id=pr and x.provider='openstreetmap' and x.expires_at>x.created_at+interval '15 minutes') then raise exception 'osm proof missing';end if;
+ perform app_private.tuktuk_company_verified_proof(a,c,m.order_id,m.plan_id,pr,true);
+ if has_function_privilege('authenticated','public.service_tuktuk_company_record_osm_route_proof_v4(uuid,uuid,uuid,uuid,uuid,jsonb)','execute') or has_function_privilege('service_role','public.service_tuktuk_company_record_osm_route_proof_v4(uuid,uuid,uuid,uuid,uuid,jsonb)','execute') then raise exception 'premature caller grant';end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
+do $$begin
+ begin perform app_private.tuktuk_company_review_osm_point_v4('00000000-0000-0000-0000-000000000100',current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,'',23.102,-82.370,'Cambio tardío',gen_random_uuid());raise exception 'review changed after proof';exception when invalid_parameter_value then null;end;
+end $$;
+
 rollback;
 \echo PASS: real intake plus latest admin plan becomes exact company-owned draft; no impersonation, charge, quote or native service.
