@@ -461,7 +461,7 @@ begin
  -- Coordinate with the existing private scheduled driver advisory lock; native acceptance must
  -- later take its own canonical additional job/wallet locks, not use this candidate as a reservation.
  perform pg_advisory_xact_lock(hashtextextended('scheduled-assignment:driver:'||s.driver_id::text,0));
- if exists(select 1 from app_private.tuktuk_company_dispatch_approvals a where a.id=s.approval_id and app_private.tuktuk_company_order_cancelled_v7(a.order_id)) then raise exception 'COMPANY_ORDER_CANCELLED' using errcode='22023';end if;
+ if exists(select 1 from app_private.tuktuk_company_dispatch_approvals ca where ca.id=s.approval_id and app_private.tuktuk_company_order_cancelled_v7(ca.order_id)) then raise exception 'COMPANY_ORDER_CANCELLED' using errcode='22023';end if;
  perform 1 from public.driver_profiles where project_id=p_project and user_id=s.driver_id for update;
  if not found then raise exception 'PRIVATE_OFFER_DRIVER_UNAVAILABLE' using errcode='42501';end if;
  perform 1 from public.vehicles where project_id=p_project and id=s.vehicle_id and owner_user_id=s.driver_id for update;
@@ -505,7 +505,7 @@ begin
  select * into offer from app_private.tuktuk_company_private_offers_v2 where project_id=p_project and request_key=p_key;
  if found then
  if offer.approval_id<>p_approval or offer.issued_by<>actor then raise exception 'PRIVATE_OFFER_KEY_CONFLICT' using errcode='22023';end if;
- if exists(select 1 from app_private.tuktuk_company_dispatch_approvals a where a.id=offer.approval_id and app_private.tuktuk_company_order_cancelled_v7(a.order_id)) then raise exception 'COMPANY_ORDER_CANCELLED' using errcode='22023';end if;
+ if exists(select 1 from app_private.tuktuk_company_dispatch_approvals ca where ca.id=offer.approval_id and app_private.tuktuk_company_order_cancelled_v7(ca.order_id)) then raise exception 'COMPANY_ORDER_CANCELLED' using errcode='22023';end if;
  return offer.id;
  end if;
  select * into s from app_private.tuktuk_company_dispatch_selections_v2 where project_id=p_project and approval_id=p_approval for share;
