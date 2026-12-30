@@ -7,6 +7,7 @@ on:
       - 'src/features/admin/EmpresasPilotSection.tsx'
       - 'docs/security/tuktuk-company-intake-admin-only-v3.sql'
       - 'supabase/verification/company_intake_admin_only_fixture.sql'
+      - 'supabase/migrations/20261230000556_tuktuk_company_intake_admin_only_v3.sql'
       - 'tests/company_intake_admin_only*'
       - '.github/workflows/tuktuk-company-intake-admin-only.yml'
 permissions:
@@ -28,7 +29,10 @@ jobs:
       - name: Reconstruct applied migrations and validate isolated admin-only intake
         env:
           PGPASSWORD: fixture
-        run: psql -h 127.0.0.1 -U postgres -d intake_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql -f supabase/verification/company_intake_admin_only_fixture.sql
+        run: |
+          echo '43216fa64b1235508852e41028ecfe8a5acf122d6827109aee47c7895c37883d  supabase/migrations/20261230000556_tuktuk_company_intake_admin_only_v3.sql' | sha256sum -c -
+          cmp docs/security/tuktuk-company-intake-admin-only-v3.sql supabase/migrations/20261230000556_tuktuk_company_intake_admin_only_v3.sql
+          psql -h 127.0.0.1 -U postgres -d intake_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql -f supabase/verification/company_intake_admin_only_fixture.sql
   browser:
     runs-on: ubuntu-24.04
     steps:

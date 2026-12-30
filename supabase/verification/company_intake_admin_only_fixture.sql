@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\ir ../../docs/security/tuktuk-company-intake-admin-only-v3.sql
+\ir ../migrations/20261230000556_tuktuk_company_intake_admin_only_v3.sql
 insert into public.projects values('00000000-0000-0000-0000-000000000100','tuktuk-control'),('00000000-0000-0000-0000-000000000101','other');
 insert into auth.users(id,email,email_confirmed_at) values('00000000-0000-0000-0000-000000000201','admin@example.test',now()),('00000000-0000-0000-0000-000000000240','company@example.test',now()),('00000000-0000-0000-0000-000000000241','other@example.test',now());
 insert into public.project_members values('00000000-0000-0000-0000-000000000100','00000000-0000-0000-0000-000000000201','owner');
