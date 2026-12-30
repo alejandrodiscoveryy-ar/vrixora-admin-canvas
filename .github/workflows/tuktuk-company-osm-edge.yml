@@ -1,0 +1,19 @@
+name: Empresas trusted offline road proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/company-osm-proof/**'
+      - '.github/workflows/tuktuk-company-osm-edge.yml'
+permissions:
+  contents: read
+jobs:
+  offline-proof:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.10
+      - run: deno check supabase/functions/company-osm-proof/index.ts
+      - run: deno test --no-prompt --allow-read=public/assets/empresas supabase/functions/company-osm-proof/planner_test.ts
