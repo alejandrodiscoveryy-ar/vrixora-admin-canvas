@@ -24,7 +24,7 @@ const importer=p.getByLabel("Importación de pedidos");
 await importer.getByText("Importar pedidos desde hoja de cálculo",{exact:true}).click();
 const header="Nombre;Teléfono principal;Dirección;Municipio;Reparto;Referencia;Peso (kg);Producto";
 const csv=header+"\r\nEntrega ficticia A;+53 50000000;Calle A;Cerro;Palatino;Esquina;1,5;Producto ficticio\r\nEntrega ficticia A;50000000;Calle A;Cerro;Palatino;Esquina;;Producto ficticio\r\nEntrega ficticia B;;Calle B;Plaza;;Referencia;;Producto ficticio";
-await importer.getByLabel("Archivo CSV o TSV").setInputFiles({name:"entregas-ficticias.csv",mimeType:"text/csv",buffer:Buffer.from(csv,"utf8")});
+await importer.getByLabel("Archivo Excel XLSX, CSV o TSV").setInputFiles({name:"entregas-ficticias.csv",mimeType:"text/csv",buffer:Buffer.from(csv,"utf8")});
 const review=importer.getByLabel("Revisión de filas");
 await review.waitFor();
 await review.getByText("3 filas",{exact:true}).waitFor();

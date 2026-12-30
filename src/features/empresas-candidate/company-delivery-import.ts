@@ -27,7 +27,7 @@ const aliases:Record<Field,string[]>={
 };
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g," ").trim();
 const headerLookup=new Map(IMPORT_FIELDS.flatMap(field=>aliases[field].map(a=>[norm(a),field] as const)));
-type RecordLine={line:number;cells:string[]};
+export type RecordLine={line:number;cells:string[]};
 const clean=(s:string)=>s.replace(/\r\n|\r|\n/g," ").trim();
 const textIsSafe=(s:string)=>!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(s)&&!/^\s*[=@]/.test(s);
 function readRecords(text:string,delimiter:ImportReview["delimiter"]):RecordLine[]{
@@ -98,6 +98,9 @@ export function reviewSpreadsheet(text:string,existing:readonly Delivery[]=[]):I
  }
  if(found.length!==1)throw Error(found.length>1?"IMPORT_AMBIGUOUS":errorCode==="IMPORT_QUOTES"?"IMPORT_FORMAT":errorCode||"IMPORT_HEADER");
  const {delimiter,records,columns}=found[0];
+ return reviewRecords(records,columns,delimiter,existing);
+}
+function reviewRecords(records:RecordLine[],columns:(Field|null)[],delimiter:ImportReview["delimiter"],existing:readonly Delivery[]):ImportReview{
  const ignoredHeaders=records[0].cells.flatMap((h,i)=>columns[i]===null?[h.trim()||"(columna sin nombre)"]:[]);
  if(records.length===1)throw Error("IMPORT_EMPTY");
  const rows=records.slice(1).map(({line,cells}):ImportedRow=>{
@@ -107,6 +110,17 @@ export function reviewSpreadsheet(text:string,existing:readonly Delivery[]=[]):I
   return {line,fields,...toDelivery(fields),possibleDuplicate:false};
  });
  return {rows:markPotentialDuplicates(rows,existing),ignoredHeaders,delimiter};
+}
+/** Native worksheet rows preserve the source row number and sparse cells. A
+ * spreadsheet omits trailing empty cells structurally; pad only to the header,
+ * and never discard data beyond the header. The same common validator applies. */
+export function reviewWorkbookRows(rows:RecordLine[],existing:readonly Delivery[]=[]):ImportReview{
+ if(!Array.isArray(rows)||!rows.length)throw Error("IMPORT_EMPTY");
+ if(rows.length>MAX_IMPORT_ROWS+1)throw Error("IMPORT_ROWS");
+ let total=0,previous=0;for(const r of rows){if(!Number.isSafeInteger(r.line)||r.line<=previous||!Array.isArray(r.cells)||r.cells.length>32)throw Error("IMPORT_FORMAT");previous=r.line;for(const v of r.cells){if(typeof v!=="string"||v.length>4096)throw Error("IMPORT_CELL");if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v))throw Error("IMPORT_ENCODING");total+=new TextEncoder().encode(v).length;if(total>MAX_IMPORT_BYTES)throw Error("IMPORT_SIZE")}}
+ const columns=detectHeader(rows);if(!columns)throw Error("IMPORT_HEADER");
+ const records=rows.map((r,i)=>i===0||r.cells.length>=columns.length?r:{line:r.line,cells:[...r.cells,...Array(columns.length-r.cells.length).fill("")]});
+ return reviewRecords(records,columns,";",existing);
 }
 export function updateImportRow(review:ImportReview,line:number,fields:ImportFields,existing:readonly Delivery[]):ImportReview{
  // An edited malformed-width row must be re-imported: the column mapping may not be reliable.
