@@ -1,7 +1,7 @@
 \set ON_ERROR_STOP on
 \ir ../../docs/security/tuktuk-company-materialize-v4-candidate.sql
 \ir ../migrations/20261230013235_tuktuk_company_osm_proof_disabled_v4.sql
-\ir ../../docs/security/tuktuk-company-portal-progress-v5-candidate.sql
+\ir ../migrations/20261230124909_tuktuk_company_portal_progress_disabled_v5.sql
 begin;
 -- Synthetic current company actor from exact-baseline candidate chain only.
 insert into app_private.tuktuk_company_access_pilots(company_id,project_id,manager_user_id,enabled) values(current_setting('vquote.ca')::uuid,'00000000-0000-0000-0000-000000000100','00000000-0000-0000-0000-000000000240',true);
