@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   postgres:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17
@@ -30,7 +30,7 @@ jobs:
           PGPASSWORD: fixture
         run: psql -h 127.0.0.1 -U postgres -d intake_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql -f supabase/verification/company_intake_admin_only_fixture.sql
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -45,5 +45,6 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/intake-pw" playwright@1.51.1
           "$RUNNER_TEMP/intake-pw/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m http.server 8919 --bind 127.0.0.1 --directory "$RUNNER_TEMP/intake" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8919/ >/dev/null && break; sleep 1; done
           export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/intake-pw/package.json"
           node tests/company_intake_admin_only_browser.mjs
