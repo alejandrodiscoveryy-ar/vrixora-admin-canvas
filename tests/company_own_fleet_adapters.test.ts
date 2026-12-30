@@ -107,3 +107,23 @@ test("journey segmentation partitions one saved path per vehicle and verifies ex
  expect(saved.journeys[0].segments.map(x=>x.parcel_keys.length)).toEqual([4,4,4,3]);
  expect(saved.journeys[0].segments.flatMap(x=>x.parcel_keys)).toEqual(parcels);
 });
+test("forty-order staged network checks eight segments sequentially then finalizes exact review",async()=>{
+ const rev="00000000-0000-0000-0000-000000000701",review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999",jid="00000000-0000-0000-0000-000000000902";
+ const routes=[a,b].map((vehicle_id,i)=>({ordinal:i+1,category:"triciclo" as const,vehicle_id,parcel_keys:Array.from({length:20},(_,j)=>"F"+(i*20+j+1))}));
+ const draft={id:rev,batch_id:batch,revision:1,pickup:"Ficticio",depart_local:"2026-12-30T08:00",state:"draft_unverified" as const,routes};
+ const snapshot={id:jid,draft_id:rev,state:"segmented_draft_only",journeys:routes.map(r=>({route_ordinal:r.ordinal,vehicle_id:r.vehicle_id,segments:Array.from({length:4},(_,i)=>({ordinal:i+1,offset:i*5,parcel_keys:r.parcel_keys.slice(i*5,i*5+5)}))}))};
+ let complete=false;const calls:Record<string,unknown>[]=[],progress:number[][]=[];
+ const api=createFleetDataAPI({rpc(name,args){
+  if(name.includes("context"))return Promise.resolve({data:c,error:null});
+  if(name.includes("evidence_status"))return Promise.resolve({data:{draft_id:rev,review_id:review,proof_id:complete?proof:null,state:complete?"network_checked_only":"network_pending"},error:null});
+  if(name.includes("journey_segments_read"))return Promise.resolve({data:snapshot,error:null});
+  throw Error("unexpected "+name)
+ }},async()=>actor,undefined,async body=>{
+  calls.push(body);expect(body.project).toBe(FLEET_PROJECT);expect(body.org).toBe(a);expect(body.journey).toBe(jid);expect(body.review).toBe(review);
+  if(body.operation==="segment")return {state:"segment_checked_only",route:body.route,segment:body.segment};
+  expect(calls.filter(x=>x.operation==="segment")).toHaveLength(8);complete=true;return {state:"network_checked_only",proof_id:proof};
+ });
+ const result=await api.verifySegmentedNetwork!(c,draft,review,(done,total)=>progress.push([done,total]));
+ expect(result.proof_id).toBe(proof);expect(calls).toHaveLength(9);expect(progress.at(-1)).toEqual([8,8]);expect(calls[4].route).toBe(2);expect(calls[4].segment).toBe(1);
+ await api.verifySegmentedNetwork!(c,draft,review);expect(calls).toHaveLength(9);
+});

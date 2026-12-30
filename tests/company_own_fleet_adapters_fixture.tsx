@@ -8,7 +8,7 @@ const params=new URLSearchParams(location.search),role=params.get("role")||"mana
 const ctx={org_id:a,project_id:FLEET_PROJECT,name:"Ficticia A",role,service:"own_fleet"},other={...ctx,org_id:b,name:"Ficticia B"};
 let actor={id:u,email:"fixture@example.test"} as {id:string;email:string}|null,listener=()=>{};
 let rows:any[]=[],parcels:any[]=[],orderContents:any[]=[],latest:any=null,journeySnapshot:any=null,orgs:any[]=[],preparedVehicles:any[]=[],preparedStaff=0;
-const review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999";let evidenceState="location_pending";const loadId="00000000-0000-0000-0000-000000000A03";let recordedParcels:any=null,recordedVehicles:any=null;
+const review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999";let evidenceState="location_pending";let checkedSegments=0;const loadId="00000000-0000-0000-0000-000000000A03";let recordedParcels:any=null,recordedVehicles:any=null;
 const calls:string[]=[];(window as any).calls=calls;
 const client={async rpc(name:string,args:Record<string,any>){calls.push(name);let data:unknown=null;const op=name.replace("tuktuk_fleet_","").replace(/_v[12]$/,"");
  switch(op){
@@ -40,5 +40,9 @@ const client={async rpc(name:string,args:Record<string,any>){calls.push(name);le
  default:throw Error("UNEXPECTED "+name)
  }return {data,error:null}}};
 const currentActor=async()=>actor;
-const api:FleetPortalAPI={...createFleetDataAPI(client,currentActor,async()=>{calls.push("edge_network");evidenceState="network_checked_only";return {proof_id:proof,state:evidenceState}}),currentActor,subscribe(fn){listener=fn;return ()=>{}},async signIn(){},async signOut(){actor=null;listener()}};
+const api:FleetPortalAPI={...createFleetDataAPI(client,currentActor,async()=>{calls.push("edge_network");evidenceState="network_checked_only";return {proof_id:proof,state:evidenceState}},async body=>{
+ if(body.operation==="segment"){calls.push("edge_segment");checkedSegments++;return {state:"segment_checked_only",route:body.route,segment:body.segment}}
+ if(body.operation==="finalize"){if(checkedSegments!==journeySnapshot.journeys.reduce((n:number,j:any)=>n+j.segments.length,0))throw Error("INCOMPLETE");calls.push("edge_finalize");evidenceState="network_checked_only";return {proof_id:proof,state:evidenceState}}
+ throw Error("unexpected segment operation")
+}),currentActor,subscribe(fn){listener=fn;return ()=>{}},async signIn(){},async signOut(){actor=null;listener()}};
 createRoot(document.getElementById("root")!).render(admin?<CompanyOwnFleetAdminPanel api={createFleetAdminAPI(client,async()=>{})}/>:<OwnFleetPortal api={api} logoUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"/>);
