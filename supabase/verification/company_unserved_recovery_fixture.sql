@@ -390,11 +390,11 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201'
 select app_private.tuktuk_company_review_intake_load_v3('00000000-0000-0000-0000-000000000100',:'intake',gen_random_uuid(),'[]');
 select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char((clock_timestamp()+interval '120 minutes') at time zone 'America/Havana','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
 select set_config('mat.draft',:'draft',true);
-do $begin
+do $$begin
  begin perform app_private.tuktuk_company_materialize_latest_draft_v4(current_setting('vquote.ca')::uuid,current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,gen_random_uuid());raise exception 'operator impersonated company';exception when insufficient_privilege then null;end;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',true);
-do $declare q jsonb; x jsonb;begin
+do $$declare q jsonb; x jsonb;begin
  q:=app_private.tuktuk_company_portal_intake_progress_v4(current_setting('vquote.ca')::uuid,25);
  if not exists(select 1 from jsonb_array_elements(q) a where a->>'id'=current_setting('mat.intake') and a->>'draft_id'=current_setting('mat.draft') and a->>'state'='route_draft_ready' and a->>'route_count'='1') then raise exception 'draft not visible to company %',q;end if;
  x:=app_private.tuktuk_company_materialize_latest_draft_v4(current_setting('vquote.ca')::uuid,current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,'00000000-0000-0000-0000-000000001764');
@@ -403,16 +403,16 @@ do $declare q jsonb; x jsonb;begin
  if exists(select 1 from app_private.tuktuk_company_order_quotes where order_id=(x->>'order_id')::uuid) then raise exception 'premature quote';end if;
  q:=app_private.tuktuk_company_portal_intake_progress_v4(current_setting('vquote.ca')::uuid,25);
  if not exists(select 1 from jsonb_array_elements(q) a where a->>'id'=current_setting('mat.intake') and a->>'state'='plan_confirmed') then raise exception 'confirmed plan not reflected';end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
-do $begin
+do $$begin
  begin perform app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,gen_random_uuid(),'Otro almacén',to_char((clock_timestamp()+interval '40 minutes') at time zone 'America/Havana','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"moto","parcel_keys":["PX"]}]');raise exception 'materialized route revised';exception when invalid_parameter_value then null;end;
-end $;
+end $$;
 
 -- Synthetic SQL proof contract; distances are test fixtures only. The trusted Edge graph is tested separately.
 select app_private.tuktuk_company_review_osm_point_v4('00000000-0000-0000-0000-000000000100',current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,'',23.1000,-82.3700,'Punto confirmado en prueba',gen_random_uuid());
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',true);
-do $
+do $$
 declare m app_private.tuktuk_company_intake_v4_materializations%rowtype;p uuid;r uuid;b uuid;pr uuid;inp jsonb;geo jsonb;
  c uuid:=current_setting('vquote.ca')::uuid; a uuid:='00000000-0000-0000-0000-000000000240';
  ih text:='6d69c4a1b23f974cd94600b1373745eccaebee418659d8a7d6016394964ba40d';gh text:='44d6a9eca010ea655c257243ed04360050f688bb51f384abadff8a578c8eab4d';
@@ -435,15 +435,15 @@ begin
  if not exists(select 1 from app_private.tuktuk_company_route_proofs x where x.id=pr and x.provider='openstreetmap' and x.expires_at>x.created_at+interval '15 minutes') then raise exception 'osm proof missing';end if;
  perform app_private.tuktuk_company_verified_proof(a,c,m.order_id,m.plan_id,pr,true);
  if has_function_privilege('authenticated','public.service_tuktuk_company_record_osm_route_proof_v4(uuid,uuid,uuid,uuid,uuid,jsonb)','execute') or has_function_privilege('service_role','public.service_tuktuk_company_record_osm_route_proof_v4(uuid,uuid,uuid,uuid,uuid,jsonb)','execute') then raise exception 'premature caller grant';end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
-do $begin
+do $$begin
  begin perform app_private.tuktuk_company_review_osm_point_v4('00000000-0000-0000-0000-000000000100',current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,'',23.102,-82.370,'Cambio tardío',gen_random_uuid());raise exception 'review changed after proof';exception when invalid_parameter_value then null;end;
-end $;
+end $$;
 
 
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',true);
-do $
+do $$
 declare m app_private.tuktuk_company_intake_v4_materializations%rowtype; f uuid; c uuid:=current_setting('vquote.ca')::uuid; r jsonb; q uuid; x jsonb;
 begin
  select * into strict m from app_private.tuktuk_company_intake_v4_materializations where intake_id=current_setting('mat.intake')::uuid;
@@ -459,16 +459,16 @@ begin
  if not exists(select 1 from jsonb_array_elements(app_private.tuktuk_company_portal_progress_v5(c,25)) a where a->>'quote_id'=q::text and a->>'state'='quote_accepted') then raise exception 'acceptance not listed';end if;
  if public.tuktuk_company_portal_receipts_v5(c,m.intake_id)<>'[]'::jsonb then raise exception 'unexpected receipt';end if;
  if has_function_privilege('authenticated','public.tuktuk_company_portal_quote_action_v5(uuid,uuid,text,uuid,uuid)','execute') then raise exception 'premature grant';end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
-do $declare m app_private.tuktuk_company_intake_v4_materializations%rowtype;r jsonb;begin
+do $$declare m app_private.tuktuk_company_intake_v4_materializations%rowtype;r jsonb;begin
  select * into strict m from app_private.tuktuk_company_intake_v4_materializations where intake_id=current_setting('mat.intake')::uuid;
  r:=public.admin_tuktuk_company_dispatch_routes_v5('00000000-0000-0000-0000-000000000100',m.order_id);
  if jsonb_array_length(r->'routes')<>1 or r->'routes'->0->>'offer_id' is not null then raise exception 'unexpected admin route %',r;end if;
  begin perform app_private.tuktuk_company_portal_quote_action_v5(current_setting('vquote.ca')::uuid,m.intake_id,'quote',gen_random_uuid(),gen_random_uuid());raise exception 'admin impersonation';exception when insufficient_privilege then null;end;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
-do $
+do $$
 declare m app_private.tuktuk_company_intake_v4_materializations%rowtype; va app_private.tuktuk_company_verified_acceptances%rowtype;
  p uuid:='00000000-0000-0000-0000-000000000100'; c uuid:=current_setting('vquote.ca')::uuid; r uuid; a uuid; rev uuid; offer uuid; inputs jsonb; day date;
 begin
@@ -490,7 +490,7 @@ begin
  perform set_config('rec.rev4',rev::text,true);
  perform set_config('rec.offer4',offer::text,true);
  perform set_config('rec.day',day::text,true);
-end $;
+end $$;
 create table app_private.fixture_recovery_race(label text primary key, order_id uuid not null, offer_id uuid not null);
 insert into app_private.fixture_recovery_race values
  ('accept_first',current_setting('rec.order3')::uuid,current_setting('rec.offer3')::uuid),
