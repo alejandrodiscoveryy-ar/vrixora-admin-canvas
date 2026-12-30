@@ -1,0 +1,32 @@
+import React from "react";
+import {createRoot} from "react-dom/client";
+import {OwnFleetPortal} from "../src/features/empresas-candidate/OwnFleetPortal";
+import {createFleetDataAPI,createFleetAdminAPI,FLEET_PROJECT,type FleetPortalAPI} from "../src/features/empresas-candidate/own-fleet-api";
+import {CompanyOwnFleetAdminPanel} from "../src/features/admin/CompanyOwnFleetAdmin";
+const a="00000000-0000-0000-0000-000000000301",b="00000000-0000-0000-0000-000000000302",u="00000000-0000-0000-0000-000000000202",id="00000000-0000-0000-0000-000000000601",rev="00000000-0000-0000-0000-000000000701",vehicle="00000000-0000-0000-0000-000000000501";
+const params=new URLSearchParams(location.search),role=params.get("role")||"manager",admin=params.get("admin")==="1";
+const ctx={org_id:a,project_id:FLEET_PROJECT,name:"Ficticia A",role,service:"own_fleet"},other={...ctx,org_id:b,name:"Ficticia B"};
+let actor={id:u,email:"fixture@example.test"} as {id:string;email:string}|null,listener=()=>{};
+let rows:any[]=[],parcels:any[]=[],latest:any=null,orgs:any[]=[],preparedVehicles:any[]=[],preparedStaff=0;
+const calls:string[]=[];(window as any).calls=calls;
+const client={async rpc(name:string,args:Record<string,any>){calls.push(name);let data:unknown=null;const op=name.replace("tuktuk_fleet_","").replace("_v1","");
+ switch(op){
+ case "contexts":data=role==="none"?[]:role==="manager"?[ctx,other]:[ctx];break;
+ case "context":data=args.p_org===a?ctx:args.p_org===b&&role==="manager"?other:null;break;
+ case "list_batches":data=args.p_org===a?rows:[];break;
+ case "batch_details":data=parcels;break;
+ case "roster":data=[{id:vehicle,vehicle_code:"A1",category:"triciclo",max_weight_g:null,cargo_length_mm:null,cargo_width_mm:null,cargo_height_mm:null}];break;
+ case "latest_draft":data=latest;break;
+ case "submit_batch":parcels=args.p_deliveries;rows=[{id,created_at:"2026-12-30T00:00:00Z",deliveries:parcels.length,unknown_load:parcels.length,latest_draft_id:null}];data=id;break;
+ case "save_draft":latest={id:rev,batch_id:id,revision:1,pickup:args.p_pickup,depart_local:args.p_depart_local,state:"draft_unverified",routes:args.p_routes.map((r:any,i:number)=>({...r,ordinal:i+1}))};rows[0].latest_draft_id=rev;data=rev;break;
+ case "admin_orgs":data=orgs;break;
+ case "transport_choices":data=orgs.length?[]:[{id:b,name:"Transporte ficticio"}];break;
+ case "prepare_org":orgs=[{org_id:a,transport_company_id:args.p_transport_company,name:args.p_own_name||"Transporte ficticio",active:true,own_fleet_enabled:false,staff_active:0,vehicles_active:0}];data=a;break;
+ case "admin_detail":data={org_id:a,staff_prepared:preparedStaff,vehicles:preparedVehicles};break;
+ case "prepare_staff":preparedStaff++;data=u;break;
+ case "prepare_vehicle":preparedVehicles=[{id:vehicle,vehicle_code:args.p_code,category:args.p_category,max_weight_g:args.p_weight_g,cargo_length_mm:args.p_length_mm,cargo_width_mm:args.p_width_mm,cargo_height_mm:args.p_height_mm,status:"prepared"}];data=vehicle;break;
+ default:throw Error("UNEXPECTED "+name)
+ }return {data,error:null}}};
+const currentActor=async()=>actor;
+const api:FleetPortalAPI={...createFleetDataAPI(client,currentActor),currentActor,subscribe(fn){listener=fn;return ()=>{}},async signIn(){},async signOut(){actor=null;listener()}};
+createRoot(document.getElementById("root")!).render(admin?<CompanyOwnFleetAdminPanel api={createFleetAdminAPI(client,async()=>{})}/>:<OwnFleetPortal api={api} logoUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"/>);

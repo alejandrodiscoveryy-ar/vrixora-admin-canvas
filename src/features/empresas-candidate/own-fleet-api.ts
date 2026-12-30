@@ -1,0 +1,85 @@
+import {createClient} from "@supabase/supabase-js";
+import {z} from "zod";
+import {TUKTUK_PRODUCTION_REF,invitationId,type Actor,type Delivery} from "./portal-model";
+import {intakePayload} from "./company-intake-model";
+
+export const FLEET_PROJECT="dfb41cea-a812-46f2-b511-7a60bd3d78af";
+export const FLEET_AUTH_KEY="vrixora-empresa-own-fleet-auth-v1";
+export const FLEET_CATEGORIES=["moto","bicitaxi","triciclo","auto","furgoneta","camion","otro"] as const;
+export const FLEET_ROLES=["manager","dispatcher","driver"] as const;
+const uuid=z.string().refine(x=>!!invitationId(x));
+const count=z.number().int().nonnegative();
+const category=z.enum(FLEET_CATEGORIES);
+const role=z.enum(FLEET_ROLES);
+const name=z.string().min(1).max(120);
+const measure=z.number().int().positive().nullable();
+const context=z.object({org_id:uuid,project_id:uuid,name,role,service:z.literal("own_fleet")});
+const vehicle=z.object({id:uuid,vehicle_code:z.string().min(1).max(40),category,max_weight_g:measure,cargo_length_mm:measure,cargo_width_mm:measure,cargo_height_mm:measure});
+const batch=z.object({id:uuid,created_at:z.string().refine(x=>Number.isFinite(Date.parse(x))),deliveries:count.min(1).max(500),unknown_load:count.max(500),latest_draft_id:uuid.nullable()}).refine(x=>x.unknown_load<=x.deliveries);
+const parcel=z.object({parcel_key:z.string().min(1).max(80),recipient_name:z.string().min(1).max(120),address:z.string().min(1).max(300),phone:z.string().regex(/^\+?[0-9]{8,15}$/),alternate_phone:z.string().regex(/^\+?[0-9]{8,15}$/).nullable(),reference:z.string().min(1).max(300),weight_g:measure,length_mm:measure,width_mm:measure,height_mm:measure,window_from:z.string().nullable(),window_until:z.string().nullable()});
+const route=z.object({category,vehicle_id:uuid.nullable(),parcel_keys:z.array(z.string().min(1).max(80)).min(1).max(500)});
+const draft=z.object({id:uuid,batch_id:uuid,revision:count.min(1),pickup:z.string().min(1).max(300),depart_local:z.string().nullable(),state:z.literal("draft_unverified"),routes:z.array(route.extend({ordinal:count.min(1)})).min(1).max(50)});
+const org=z.object({org_id:uuid,transport_company_id:uuid.nullable(),name,active:z.boolean(),own_fleet_enabled:z.boolean(),staff_active:count,vehicles_active:count});
+const adminDetail=z.object({org_id:uuid,staff_prepared:count,vehicles:z.array(vehicle.extend({status:z.enum(["prepared","active","retired"])})).max(200)});
+export type FleetContext=z.infer<typeof context>;
+export type FleetCategory=z.infer<typeof category>;
+export type FleetRoute=z.infer<typeof route>;
+export type FleetBatch=z.infer<typeof batch>;
+export type FleetParcel=z.infer<typeof parcel>;
+export type FleetDraft=z.infer<typeof draft>;
+export type FleetVehicle=z.infer<typeof vehicle>;
+export type FleetOrg=z.infer<typeof org>;
+export type FleetAdminDetail=z.infer<typeof adminDetail>;
+type RPC={rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:unknown;error:unknown}>};
+const rpc=async<T>(client:RPC,method:string,args:Record<string,unknown>,schema:z.ZodType<T>):Promise<T>=>{
+ const {data,error}=await client.rpc("tuktuk_fleet_"+method+"_v1",{p_project:FLEET_PROJECT,...args});if(error)throw Error("FLEET_RPC");return schema.parse(data);
+};
+export function fleetEnabled(flag:string|undefined,url:string|undefined,ref:string|undefined,origin:string):boolean {
+ return flag==="true"&&url==="https://"+TUKTUK_PRODUCTION_REF+".supabase.co"&&ref===TUKTUK_PRODUCTION_REF&&origin==="https://admin.vrixora.com";
+}
+export function createFleetAdminAPI(client:RPC,authorize:()=>Promise<void>){
+ const call=async<T>(method:string,args:Record<string,unknown>,schema:z.ZodType<T>)=>{await authorize();const result=await rpc(client,method,args,schema);await authorize();return result};
+ return {
+  orgs:()=>call("admin_orgs",{p_limit:100},z.array(org).max(100)),
+  transportChoices:()=>call("transport_choices",{},z.array(z.object({id:uuid,name})).max(200)),
+  detail:async(id:string)=>{const r=await call("admin_detail",{p_org:uuid.parse(id)},adminDetail);if(r.org_id!==id)throw Error("FLEET_SCOPE");return r},
+  prepareOrg:(transport:string|null,ownName:string|null,key:string)=>call("prepare_org",{p_transport_company:transport===null?null:uuid.parse(transport),p_own_name:ownName,p_key:uuid.parse(key)},uuid),
+  prepareStaff:(id:string,email:string,staffRole:typeof FLEET_ROLES[number])=>call("prepare_staff",{p_org:uuid.parse(id),p_email:z.string().email().max(254).parse(email.trim()),p_role:role.parse(staffRole)},uuid),
+  prepareVehicle:(id:string,code:string,kind:FleetCategory,weight:number|null,length:number|null,width:number|null,height:number|null)=>call("prepare_vehicle",{p_org:uuid.parse(id),p_code:z.string().trim().min(1).max(40).parse(code),p_category:category.parse(kind),p_weight_g:measure.parse(weight),p_length_mm:measure.parse(length),p_width_mm:measure.parse(width),p_height_mm:measure.parse(height)},uuid)
+ };
+}
+export type FleetAdminAPI=ReturnType<typeof createFleetAdminAPI>;
+export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|null>){
+ async function contexts(){const actor=await currentActor();if(!actor)throw Error("AUTH");const data=await rpc(client,"contexts",{},z.array(context).max(100));if((await currentActor())?.id!==actor.id||data.some(c=>c.project_id!==FLEET_PROJECT)||new Set(data.map(c=>c.org_id)).size!==data.length)throw Error("FLEET_SCOPE");return data}
+ async function authorize(c:FleetContext,expected:string){
+  const a=await currentActor();if(a?.id!==expected||c.project_id!==FLEET_PROJECT||c.service!=="own_fleet"||!["manager","dispatcher"].includes(c.role))throw Error("FLEET_SCOPE");
+  const fresh=await rpc(client,"context",{p_org:uuid.parse(c.org_id)},context.nullable());
+  if(!fresh||fresh.org_id!==c.org_id||fresh.project_id!==c.project_id||fresh.role!==c.role||(await currentActor())?.id!==expected)throw Error("FLEET_SCOPE");
+ }
+ const call=async<T>(c:FleetContext,method:string,args:Record<string,unknown>,schema:z.ZodType<T>)=>{const actor=await currentActor();if(!actor)throw Error("AUTH");await authorize(c,actor.id);const r=await rpc(client,method,{p_org:c.org_id,...args},schema);await authorize(c,actor.id);return r};
+ return {
+  contexts,
+  roster:(c:FleetContext)=>call(c,"roster",{p_limit:200},z.array(vehicle).max(200)),
+  batches:(c:FleetContext)=>call(c,"list_batches",{p_limit:50},z.array(batch).max(50)),
+  details:(c:FleetContext,id:string)=>call(c,"batch_details",{p_batch:uuid.parse(id)},z.array(parcel).min(1).max(500)),
+  latest:async(c:FleetContext,id:string)=>{const r=await call(c,"latest_draft",{p_batch:uuid.parse(id)},draft.nullable());if(r&&r.batch_id!==id)throw Error("FLEET_SCOPE");return r},
+  submit:(c:FleetContext,items:Delivery[],key:string)=>call(c,"submit_batch",{p_key:uuid.parse(key),p_deliveries:intakePayload(items)},uuid),
+  save:async(c:FleetContext,batchId:string,parent:string|null,key:string,pickup:string,depart:string|null,routes:FleetRoute[])=>{
+   const rs=z.array(route).min(1).max(50).parse(routes);const keys=rs.flatMap(r=>r.parcel_keys);if(new Set(keys).size!==keys.length)throw Error("DUPLICATE");
+   const vehicles=rs.flatMap(r=>r.vehicle_id?[r.vehicle_id]:[]);if(new Set(vehicles).size!==vehicles.length)throw Error("DUPLICATE");
+   return call(c,"save_draft",{p_batch:uuid.parse(batchId),p_expected:parent===null?null:uuid.parse(parent),p_key:uuid.parse(key),p_pickup:z.string().trim().min(1).max(300).parse(pickup),p_depart_local:depart===null?null:z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).parse(depart),p_routes:rs},uuid);
+  }
+ };
+}
+export type FleetDataAPI=ReturnType<typeof createFleetDataAPI>;
+export function createFleetPortalAPI(){
+ const env=import.meta.env;
+ if(typeof window==="undefined"||!fleetEnabled(env.VITE_EMPRESAS_OWN_FLEET_PORTAL_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_OWN_FLEET_PROJECT_REF,window.location.origin)||!env.VITE_SUPABASE_PUBLISHABLE_KEY)return null;
+ const client=createClient(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:FLEET_AUTH_KEY,flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ async function currentActor():Promise<Actor|null>{const {data:cached}=await client.auth.getSession();if(!cached.session)return null;const {data,error}=await client.auth.getUser();if(error)throw Error("AUTH");const u=data.user;if(!u?.email||!u.email_confirmed_at||u.is_anonymous||!invitationId(u.id))return null;return {id:u.id,email:u.email}}
+ return {...createFleetDataAPI(client,currentActor),currentActor,subscribe(fn:()=>void){let timer:ReturnType<typeof setTimeout>|undefined;let identity:string|null|undefined;const {data}=client.auth.onAuthStateChange((event,session)=>{const next=session?.user.id??null;if(identity===next&&event!=="USER_UPDATED")return;identity=next;clearTimeout(timer);timer=setTimeout(fn,0)});return ()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
+  async signIn(){const {error}=await client.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/empresas/flota",queryParams:{prompt:"select_account"}}});if(error)throw Error("AUTH")},
+  async signOut(){const {error}=await client.auth.signOut({scope:"local"});if(error)throw Error("AUTH")}
+ };
+}
+export type FleetPortalAPI=NonNullable<ReturnType<typeof createFleetPortalAPI>>;

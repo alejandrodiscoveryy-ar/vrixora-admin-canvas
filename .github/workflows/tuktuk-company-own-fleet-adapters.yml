@@ -1,0 +1,62 @@
+name: Empresas own fleet adapters (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-adapters-candidate.sql'
+      - 'docs/security/tuktuk-company-own-fleet-intake-draft-candidate.sql'
+      - 'supabase/verification/company_own_fleet_intake_draft_fixture.sql'
+      - 'src/features/empresas-candidate/own-fleet-api.ts'
+      - 'src/features/empresas-candidate/OwnFleetPortal.tsx'
+      - 'src/features/admin/CompanyOwnFleetAdmin.tsx'
+      - 'src/routes/empresas_.flota.tsx'
+      - 'tests/company_own_fleet_adapters*'
+      - 'src/routeTree.gen.ts'
+      - 'docs/security/tuktuk-company-own-fleet-adapters-review.md'
+      - 'docs/security/tuktuk-company-own-fleet-intake-draft-review.md'
+      - 'docs/security/tuktuk-company-own-fleet-foundation-candidate.sql'
+      - 'supabase/verification/company_own_fleet_adapters_fixture.sql'
+      - 'supabase/verification/company_applied_migrations_fixture.sql'
+      - 'supabase/migrations/20261229224243_tuktuk_company_access_only_disabled_pilot.sql'
+      - 'supabase/migrations/20261229231604_tuktuk_company_contact_admin_only_v1.sql'
+      - 'supabase/migrations/20261230000556_tuktuk_company_intake_admin_only_v3.sql'
+      - '.github/workflows/tuktuk-company-own-fleet-adapters.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_adapter_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Own fleet narrow RPC and roles in disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d own_fleet_adapter_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_adapters_fixture.sql
+  client:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_own_fleet_adapters.test.ts
+      - name: Browser candidate, isolated from production
+        run: |
+          mkdir -p "$RUNNER_TEMP/fleet" "$RUNNER_TEMP/fleet-pw"
+          bun build tests/company_own_fleet_adapters_fixture.tsx --target browser --outfile "$RUNNER_TEMP/fleet/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/fleet/index.html"
+          npm install --prefix "$RUNNER_TEMP/fleet-pw" playwright@1.51.1
+          "$RUNNER_TEMP/fleet-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8929 --bind 127.0.0.1 --directory "$RUNNER_TEMP/fleet" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8929/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/fleet-pw/package.json" node tests/company_own_fleet_adapters_browser.mjs
