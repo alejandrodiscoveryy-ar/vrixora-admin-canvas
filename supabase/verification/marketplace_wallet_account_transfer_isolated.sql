@@ -1,3 +1,4 @@
+create table if not exists public.project_members(project_id uuid,user_id uuid,role text);
 create or replace function app_private.require_project_permission(uuid,text) returns uuid language plpgsql as $$
 begin
  if auth.uid() not in ('90000000-0000-0000-0000-000000000001'::uuid,'90000000-0000-0000-0000-000000000002'::uuid,'90000000-0000-0000-0000-000000000003'::uuid) or auth.uid() is null or $1<>'10000000-0000-0000-0000-000000000001'::uuid then
@@ -39,7 +40,6 @@ begin
  perform pg_temp.check_true((select count(*)=0 from public.topups where user_id=b),'no deposit falsely recorded');
 end $$;
 -- Owner role is modelled explicitly in the disposable fixture only.
-create table if not exists public.project_members(project_id uuid,user_id uuid,role text);
 do $$
 declare p uuid:='10000000-0000-0000-0000-000000000001'; a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); o uuid:='90000000-0000-0000-0000-000000000003'; k uuid:=gen_random_uuid(); result jsonb; repeated jsonb;
 begin
