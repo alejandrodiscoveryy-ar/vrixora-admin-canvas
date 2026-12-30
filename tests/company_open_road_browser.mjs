@@ -91,6 +91,44 @@ try{
   await p.getByText(/Propuesta de 2 recorrido\(s\);/).waitFor({timeout:65000});
   assert.equal(await p.getByLabel(/Tiempos estimados por tramo del recorrido/).locator("li").count(),15);
   assert.equal(await p.getByRole("img",{name:"Trazado estimado de la red vial"}).count(),2);
+  // Replan a selected example route from a simulated public road point.
+  const currentDraft=await readDraft(p);
+  await p.getByText("Recalcular entregas pendientes · prueba",{exact:true}).click();
+  const routeChoice=p.getByLabel("Recorrido a simular");
+  const ri=currentDraft[0].orders.length>=currentDraft[1].orders.length?0:1;
+  await routeChoice.selectOption(String(ri));
+  const routeIds=currentDraft[ri].orders.map(x=>Number(x.replace("Subir F","")));
+  assert.ok(routeIds.length>=5);
+  const statuses=p.getByLabel("Estados del recorrido original");
+  const setState=(id,state)=>p.getByLabel("Estado Entrega ficticia "+id,{exact:true}).selectOption(state);
+  await setState(routeIds[0],"delivered");await setState(routeIds[1],"postponed");await setState(routeIds[2],"incident");
+  await p.getByLabel("Ubicación actual simulada").selectOption("F"+routeIds[0]);
+  await p.getByRole("button",{name:"Regresar al punto de recogida (opcional)"}).click();
+  assert.equal(await p.getByRole("button",{name:"Regresar al punto de recogida (opcional)"}).getAttribute("aria-pressed"),"true");
+  await p.getByRole("button",{name:"Recalcular pendientes",exact:true}).click();
+  const proposal=p.getByLabel("Propuesta de pendientes");
+  await proposal.waitFor({timeout:65000});
+  const order=await proposal.getByLabel("Nuevo orden de pendientes").locator("li").allTextContents();
+  const orderedNames=await proposal.getByLabel("Nuevo orden de pendientes").locator("strong").allTextContents();
+  assert.deepEqual(orderedNames.map(s=>Number(s.match(/Entrega ficticia (\d+)$/)[1])).sort((a,b)=>a-b),routeIds.slice(3).sort((a,b)=>a-b));
+  assert.ok(order.every(s=>/\d+\.\d{2} km · \d+ min · acumulado \d+ min/.test(s)));
+  const saved=await proposal.getByLabel("Entregas conservadas").locator("li").allTextContents();
+  assert.deepEqual(saved,[`Entrega ficticia ${routeIds[0]} · Entregada`,`Entrega ficticia ${routeIds[1]} · Pospuesta`,`Entrega ficticia ${routeIds[2]} · Incidencia`]);
+  await proposal.getByText(/Regreso a recogida ·/).waitFor();
+  assert.equal(await proposal.getByRole("img",{name:"Trazado estimado de la red vial"}).count(),1);
+  assert.deepEqual(await readDraft(p),currentDraft);
+  // A changed scenario must invalidate the old proposal, and a completed route
+  // cannot silently create a return or reopen previously resolved stops.
+  for(const id of routeIds.slice(3))await setState(id,"delivered");
+  assert.equal(await proposal.count(),0);
+  await p.getByText("No hay entregas pendientes en este recorrido.").waitFor();
+  assert.equal(await p.getByRole("button",{name:"Recalcular pendientes",exact:true}).isEnabled(),false);
+  await routeChoice.selectOption(String(1-ri));
+  assert.equal(await statuses.locator("select").count(),currentDraft[1-ri].orders.length);
+  assert.equal(await p.getByLabel("Ubicación actual simulada").inputValue(),"");
+  assert.equal(await p.getByRole("button",{name:"Recalcular pendientes",exact:true}).isEnabled(),false);
+  assert.deepEqual(await readDraft(p),currentDraft);
+  console.log("390px owner exercise: replan only selected route's pending stops, preserve 3 states, explicit return, all resolved and route switch verified");
   await p.getByRole("button",{name:"Reiniciar ejemplo"}).click();
   assert.equal(await p.getByLabel("Estimaciones viales").count(),0);
   assert.equal((await readDraft(p))[0].orders.length,15);
