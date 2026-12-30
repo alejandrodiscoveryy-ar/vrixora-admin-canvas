@@ -68,7 +68,7 @@ export default function MarketplaceBalanceTransferPanel({projectId, canManage, w
     setPreview({...p,transferable_paid_cup:Number(p.transferable_paid_cup)});
    } else if(action==="record"){
     await rpc("admin_record_marketplace_wallet_identity_verification",{...pair,p_identity_verification_ref:ref});
-    setNotice("Verificación registrada. Otro administrador autorizado debe ejecutar el traslado con esta referencia.");
+    setNotice("Verificación registrada. Si eres propietario del proyecto, puedes completar el traslado. Otro administrador autorizado debe ejecutarlo si no eres propietario.");
    } else {
     // No personal data or amounts are stored. A retry reuses this operation key.
     const storageKey=`marketplace-wallet-transfer:${projectId}:${ref}`;
@@ -87,7 +87,7 @@ export default function MarketplaceBalanceTransferPanel({projectId, canManage, w
    if(action==="lookup"){setPreview(null);setNotice("No se pudieron verificar estas cuentas. No se movió saldo.");}
    else if(action==="record")setNotice("No pude confirmar el registro. Comprueba la referencia antes de volver a registrarla.");
    else if(sent && /^WALLET_TRANSFER_(VERIFICATION_CONSUMED|IDEMPOTENCY_CONFLICT)$/.test(msg)){setUncertain(false);setConflict(true);setNotice("Esta referencia ya está vinculada a otro resultado. Concilia por la referencia o el folio. No crees otra operación.");}
-   else if(sent && /^WALLET_TRANSFER_(INSUFFICIENT_PAID_FUNDS|VERIFICATION_REQUIRED|DESTINATION_INACTIVE|INVALID_REQUEST|DISABLED|ACCOUNT_NOT_FOUND)$/.test(msg)){setUncertain(false);setReview(false);setNotice("El servidor rechazó el traslado. Comprueba el saldo y que otra persona haya registrado la verificación.");}
+   else if(sent && /^WALLET_TRANSFER_(INSUFFICIENT_PAID_FUNDS|VERIFICATION_REQUIRED|DESTINATION_INACTIVE|INVALID_REQUEST|DISABLED|ACCOUNT_NOT_FOUND)$/.test(msg)){setUncertain(false);setReview(false);setNotice("El servidor rechazó el traslado. Comprueba el saldo y la referencia de verificación registrada; los administradores que no son propietarios necesitan una segunda persona.");}
    else if(sent){setUncertain(true);setNotice("El resultado no está confirmado. Reintenta esta misma solicitud sin cambiar datos ni abrir otra.");}
    else setNotice("No se pudo conservar la referencia del intento. No se envió el traslado.");
   } finally { lock.current=false;setStage(null); }
