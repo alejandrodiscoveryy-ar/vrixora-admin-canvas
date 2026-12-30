@@ -1,4 +1,22 @@
 import {createRequire} from "node:module";
 import assert from "node:assert/strict";
 const {chromium}=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE)("playwright");const b=await chromium.launch({headless:true});
-try{for(const width of [390,1280]){const p=await b.newPage({viewport:{width,height:900}});const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8920/")?r.continue():r.abort());await p.goto("http://127.0.0.1:8920/?direct=1");await p.getByLabel("Nombre de quien recibe").fill("Persona de prueba");await p.getByLabel("Teléfono principal").fill("50000000");await p.getByLabel("Dirección de entrega").fill("Calle de prueba");await p.getByLabel("Punto de referencia").fill("Esquina");await p.getByRole("button",{name:"Agregar paquete"}).click();await p.getByRole("button",{name:"Enviar solicitud"}).click();await p.getByText("Solicitud registrada. TukTuk revisará el recorrido y la capacidad antes de cotizar.").waitFor();await p.getByText("1 paquete(s) · Recorrido preparado").waitFor();await p.getByRole("button",{name:"Consultar cotización"}).click();await p.getByText("Cotización disponible. Comprueba el importe antes de aceptar.").waitFor();await p.getByRole("button",{name:"Aceptar cotización"}).click();await p.getByText("1 paquete(s) · Cotización aceptada; TukTuk selecciona conductor").waitFor();assert.deepEqual(errors,[]);await p.close();console.log(width+"px submission with unknown load and readback");}}finally{await b.close()}
+try{for(const width of [390,1280]){const p=await b.newPage({viewport:{width,height:900}});const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8920/")?r.continue():r.abort());await p.goto("http://127.0.0.1:8920/?direct=1");await p.getByLabel("Nombre de quien recibe").fill("Persona de prueba");await p.getByLabel("Teléfono principal").fill("50000000");await p.getByLabel("Dirección de entrega").fill("Calle de prueba");await p.getByLabel("Punto de referencia").fill("Esquina");await p.getByRole("button",{name:"Agregar paquete"}).click();await p.getByRole("button",{name:"Enviar solicitud"}).click();await p.getByText("Solicitud registrada. TukTuk revisará el recorrido y la capacidad antes de cotizar.").waitFor();await p.getByText("1 paquete(s) · Recorrido preparado").waitFor();await p.getByRole("button",{name:"Consultar cotización"}).click();await p.getByText("Cotización disponible. Comprueba el importe antes de aceptar.").waitFor();await p.getByRole("button",{name:"Aceptar cotización"}).click();await p.getByText("1 paquete(s) · Cotización aceptada; TukTuk selecciona conductor").waitFor();assert.deepEqual(errors,[]);
+await p.goto("http://127.0.0.1:8920/?recovery=admin");
+await p.getByRole("button",{name:"Consultar solicitudes"}).click();
+await p.getByRole("button",{name:/Empresa ficticia.*1 entregas/}).click();
+await p.getByRole("button",{name:"Cancelar pedido sin recogida"}).click();
+assert.equal(await p.getByRole("button",{name:"Confirmar cancelación del pedido"}).isEnabled(),false);
+await p.getByLabel("Motivo de cancelación").fill("Rechazó el conductor");
+await p.getByRole("button",{name:"Confirmar cancelación del pedido"}).click();
+await p.getByText("Pedido cancelado antes de la recogida",{exact:false}).waitFor();
+assert.equal(await p.getByRole("button",{name:"Ofertar solo a este conductor"}).count(),0);
+assert.equal(await p.getByRole("button",{name:"Cancelar pedido sin recogida"}).count(),0);
+await p.goto("http://127.0.0.1:8920/?recovery=company");
+await p.getByRole("button",{name:"Mis solicitudes"}).click();
+await p.getByText("1 paquete(s) · Cancelada antes de la recogida").waitFor();
+assert.equal(await p.getByRole("button",{name:"Aceptar cotización"}).count(),0);
+await p.getByRole("button",{name:"Nueva solicitud"}).click();
+await p.getByLabel("Nombre de quien recibe").waitFor();
+assert.deepEqual(errors,[]);
+await p.close();console.log(width+"px submission, terminal cancellation, and safe new request");}}finally{await b.close()}
