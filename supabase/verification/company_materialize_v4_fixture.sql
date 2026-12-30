@@ -1,6 +1,7 @@
 \set ON_ERROR_STOP on
 \ir ../../docs/security/tuktuk-company-materialize-v4-candidate.sql
-\ir ../../docs/security/tuktuk-company-osm-proof-v4-candidate.sql
+\ir ../migrations/20261230013235_tuktuk_company_osm_proof_disabled_v4.sql
+\ir ../../docs/security/tuktuk-company-portal-progress-v5-candidate.sql
 begin;
 -- Synthetic current company actor from exact-baseline candidate chain only.
 insert into app_private.tuktuk_company_access_pilots(company_id,project_id,manager_user_id,enabled) values(current_setting('vquote.ca')::uuid,'00000000-0000-0000-0000-000000000100','00000000-0000-0000-0000-000000000240',true);
@@ -61,6 +62,32 @@ end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 do $$begin
  begin perform app_private.tuktuk_company_review_osm_point_v4('00000000-0000-0000-0000-000000000100',current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,'',23.102,-82.370,'Cambio tardío',gen_random_uuid());raise exception 'review changed after proof';exception when invalid_parameter_value then null;end;
+end $$;
+
+
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',true);
+do $$
+declare m app_private.tuktuk_company_intake_v4_materializations%rowtype; f uuid; c uuid:=current_setting('vquote.ca')::uuid; r jsonb; q uuid; x jsonb;
+begin
+ select * into strict m from app_private.tuktuk_company_intake_v4_materializations where intake_id=current_setting('mat.intake')::uuid;
+ select id into strict f from app_private.tuktuk_company_route_proofs where order_id=m.order_id;
+ r:=app_private.tuktuk_company_portal_progress_v5(c,25);
+ if not exists(select 1 from jsonb_array_elements(r) a where a->>'id'=m.intake_id::text and a->>'state'='plan_confirmed' and a->>'order_id'=m.order_id::text) then raise exception 'plan progress unavailable';end if;
+ x:=app_private.tuktuk_company_portal_quote_action_v5(c,m.intake_id,'quote',f,'00000000-0000-0000-0000-000000000981');
+ q:=(x->>'quote_id')::uuid;
+ if q is null or (x->>'cup_cents')::bigint<=0 or x ? 'driver_net_cup_cents' or x ? 'commission_cup_cents' then raise exception 'quote projection unsafe %',x;end if;
+ if not exists(select 1 from jsonb_array_elements(app_private.tuktuk_company_portal_progress_v5(c,25)) a where a->>'quote_id'=q::text and a->>'state'='quote_ready') then raise exception 'quote not listed';end if;
+ x:=app_private.tuktuk_company_portal_quote_action_v5(c,m.intake_id,'accept_quote',q,'00000000-0000-0000-0000-000000000982');
+ if x->>'accepted'<>'true' then raise exception 'quote acceptance missing';end if;
+ if not exists(select 1 from jsonb_array_elements(app_private.tuktuk_company_portal_progress_v5(c,25)) a where a->>'quote_id'=q::text and a->>'state'='quote_accepted') then raise exception 'acceptance not listed';end if;
+ if has_function_privilege('authenticated','public.tuktuk_company_portal_quote_action_v5(uuid,uuid,text,uuid,uuid)','execute') then raise exception 'premature grant';end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
+do $$declare m app_private.tuktuk_company_intake_v4_materializations%rowtype;r jsonb;begin
+ select * into strict m from app_private.tuktuk_company_intake_v4_materializations where intake_id=current_setting('mat.intake')::uuid;
+ r:=public.admin_tuktuk_company_dispatch_routes_v5('00000000-0000-0000-0000-000000000100',m.order_id);
+ if jsonb_array_length(r->'routes')<>1 or r->'routes'->0->>'offer_id' is not null then raise exception 'unexpected admin route %',r;end if;
+ begin perform app_private.tuktuk_company_portal_quote_action_v5(current_setting('vquote.ca')::uuid,m.intake_id,'quote',gen_random_uuid(),gen_random_uuid());raise exception 'admin impersonation';exception when insufficient_privilege then null;end;
 end $$;
 
 rollback;

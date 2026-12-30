@@ -1,11 +1,23 @@
 import {invitationId,validDelivery,validPhone,type Delivery,type Company} from "./portal-model";
-export type IntakeSummary={id:string;company_id:string;created_at:string;deliveries:number;state:"pending_load_review"|"measurements_reviewed"};
-export type IntakeAPI={list(company:Company):Promise<IntakeSummary[]>;submit(company:Company,deliveries:Delivery[],key:string):Promise<IntakeSummary>};
+export type IntakeState="pending_load_review"|"measurements_reviewed"|"route_draft_ready"|"plan_confirmed"|"quote_ready"|"quote_accepted"|"revision_ready"|"revision_accepted"|"assigned"|"in_service"|"completed";
+export type IntakeSummary={id:string;company_id:string;created_at:string;deliveries:number;state:IntakeState;draft_id?:string|null;order_id?:string|null;plan_id?:string|null;quote_id?:string|null;quote_cup_cents?:number|null;revision_id?:string|null;revision_cup_cents?:number|null;route_count?:number|null;delivered_count?:number};
+export type IntakeAPI={list(company:Company):Promise<IntakeSummary[]>;submit(company:Company,deliveries:Delivery[],key:string):Promise<IntakeSummary>;prepareQuote?(company:Company,intake:IntakeSummary):Promise<void>;acceptPrice?(company:Company,intake:IntakeSummary):Promise<void>};
 export function parseIntake(value:unknown,company:Company):IntakeSummary{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("INTAKE");
  const r=value as Record<string,unknown>;
- if(!invitationId(r.id)||r.company_id!==company.id||typeof r.created_at!=="string"||!Number.isFinite(Date.parse(r.created_at))||typeof r.deliveries!=="number"||!Number.isSafeInteger(r.deliveries)||r.deliveries<1||r.deliveries>500||(r.state!=="pending_load_review"&&r.state!=="measurements_reviewed"))throw Error("INTAKE");
- return {id:String(r.id),company_id:company.id,created_at:r.created_at,deliveries:r.deliveries,state:r.state};
+ if(!invitationId(r.id)||r.company_id!==company.id||typeof r.created_at!=="string"||!Number.isFinite(Date.parse(r.created_at))||typeof r.deliveries!=="number"||!Number.isSafeInteger(r.deliveries)||r.deliveries<1||r.deliveries>500||!["pending_load_review","measurements_reviewed","route_draft_ready","plan_confirmed","quote_ready","quote_accepted","revision_ready","revision_accepted","assigned","in_service","completed"].includes(String(r.state)))throw Error("INTAKE");
+ const row:IntakeSummary={id:String(r.id),company_id:company.id,created_at:r.created_at,deliveries:r.deliveries,state:r.state as IntakeState};
+ if(r.draft_id!==undefined){
+   for(const k of ["draft_id","order_id","plan_id","quote_id","revision_id"] as const){if(r[k]!==null&&!invitationId(r[k]))throw Error("INTAKE");row[k]=r[k] as string|null}
+   for(const k of ["quote_cup_cents","revision_cup_cents","route_count"] as const){if(r[k]!==null&&(typeof r[k]!=="number"||!Number.isSafeInteger(r[k])||Number(r[k])<=0))throw Error("INTAKE");row[k]=r[k] as number|null}
+   if(typeof r.delivered_count!=="number"||!Number.isSafeInteger(r.delivered_count)||r.delivered_count<0||r.delivered_count>row.deliveries)throw Error("INTAKE");
+   row.delivered_count=r.delivered_count;
+   if(row.state==="route_draft_ready"&&(!row.draft_id||!row.route_count))throw Error("INTAKE");
+   if(["plan_confirmed","quote_ready","quote_accepted","revision_ready","revision_accepted","assigned","in_service","completed"].includes(row.state)&&(!row.order_id||!row.plan_id))throw Error("INTAKE");
+   if(row.state==="quote_ready"&&(!row.quote_id||!row.quote_cup_cents))throw Error("INTAKE");
+   if(row.state==="revision_ready"&&(!row.revision_id||!row.revision_cup_cents))throw Error("INTAKE");
+ }else if(row.state!=="pending_load_review"&&row.state!=="measurements_reviewed")throw Error("INTAKE");
+ return row;
 }
 export function intakePayload(deliveries:Delivery[]){
  if(!deliveries.length||deliveries.length>500||deliveries.some(d=>!validDelivery(d))||new Set(deliveries.map(d=>d.key)).size!==deliveries.length)throw Error("INTAKE");

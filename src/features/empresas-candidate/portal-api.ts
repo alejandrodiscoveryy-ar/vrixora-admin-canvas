@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
-import {parseIntake,intakePayload,type IntakeAPI} from "./company-intake-model";
+import {parseIntake,intakePayload,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
 export interface PortalAPI {
   readonly realIntake?: IntakeAPI;
   readonly mode: "access-pilot" | "fixture";
@@ -21,8 +21,55 @@ export interface PortalAPI {
 }
 const uuid = (id:string)=> { if(!invitationId(id)) throw new Error("INVALID_ID"); return id; };
 // Dedicated company request-only API. No dispatch, quote, job or payment endpoints.
-function createCompanyIntakeAPI(client:ReturnType<typeof createClient>,requireAccess:(company:Company)=>Promise<void>):IntakeAPI {
- return {async list(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25});if(error||!Array.isArray(data)||data.length>50)throw Error("INTAKE");return data.map(x=>parseIntake(x,company))},async submit(company:Company,deliveries:Delivery[],key:string){await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");return parseIntake(data,company)}};
+async function stableRequest(parts:string[]){
+ const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(parts))));
+ const h=Array.from(bytes).map(x=>x.toString(16).padStart(2,"0")).join("");
+ return h.slice(0,8)+"-"+h.slice(8,12)+"-8"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
+}
+function createCompanyIntakeAPI(client:ReturnType<typeof createClient>,requireAccess:(company:Company)=>Promise<void>,operations:boolean):IntakeAPI {
+ const list=async(company:Company)=>{await requireAccess(company);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25});if(error||!Array.isArray(data)||data.length>50)throw Error("INTAKE");return data.map(x=>parseIntake(x,company))};
+ const action=async(company:Company,row:IntakeSummary,action:string,target:string)=>{
+   await requireAccess(company);
+   const key=await stableRequest(["company-intake-v5",company.id,row.id,action,target]);
+   const {data,error}=await client.rpc("tuktuk_company_portal_quote_action_v5",{p_company:company.id,p_intake:row.id,p_action:action,p_target:uuid(target),p_key:key});
+   if(error||!data||typeof data.cup_cents!=="number"||!Number.isSafeInteger(data.cup_cents)||data.cup_cents<=0)throw Error("INTAKE_QUOTE");
+   if(action==="quote"&&!invitationId(data.quote_id))throw Error("INTAKE_QUOTE");
+   if(action==="accept_quote"&&(data.quote_id!==target||data.accepted!==true))throw Error("INTAKE_QUOTE");
+   if(action==="accept_revision"&&(data.revision_id!==target||data.accepted!==true))throw Error("INTAKE_QUOTE");
+ };
+ return {list,async submit(company,deliveries,key){await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");return parseIntake(data,company)},
+ ...(operations?{
+ async prepareQuote(company:Company,intake:IntakeSummary){
+   await requireAccess(company);
+   const row=(await list(company)).find(x=>x.id===intake.id);
+   if(!row||!["route_draft_ready","plan_confirmed"].includes(row.state))throw Error("INTAKE");
+   let order=row.order_id,plan=row.plan_id;
+   if(!order||!plan){
+     if(!row.draft_id)throw Error("INTAKE");
+     const key=await stableRequest(["company-intake-v4",company.id,row.id,row.draft_id]);
+     const {data,error}=await client.rpc("tuktuk_company_materialize_latest_draft_v4",{p_company:company.id,p_intake:row.id,p_draft:row.draft_id,p_key:key});
+     if(error||!data||!invitationId(data.order_id)||!invitationId(data.plan_id))throw Error("INTAKE");
+     order=String(data.order_id);plan=String(data.plan_id);
+   }
+   await requireAccess(company);
+   const {data,error}=await client.functions.invoke("company-osm-proof",{body:{company:company.id,order,plan}});
+   if(error||!data||!invitationId(data.proof_id))throw Error("INTAKE_PROOF");
+   await action(company,row,"quote",String(data.proof_id));
+   const readback=(await list(company)).find(x=>x.id===row.id);
+   if(!readback||readback.state!=="quote_ready"||readback.order_id!==order||readback.plan_id!==plan)throw Error("INTAKE_QUOTE");
+ },
+ async acceptPrice(company:Company,intake:IntakeSummary){
+   await requireAccess(company);
+   const row=(await list(company)).find(x=>x.id===intake.id);
+   if(!row||row.state!==intake.state)throw Error("INTAKE_CHANGED");
+   if(row.state==="quote_ready"&&row.quote_id&&row.quote_id===intake.quote_id&&row.quote_cup_cents===intake.quote_cup_cents)await action(company,row,"accept_quote",row.quote_id);
+   else if(row.state==="revision_ready"&&row.revision_id&&row.revision_id===intake.revision_id&&row.revision_cup_cents===intake.revision_cup_cents)await action(company,row,"accept_revision",row.revision_id);
+   else throw Error("INTAKE_CHANGED");
+   const readback=(await list(company)).find(x=>x.id===row.id);
+   if(!readback||!(row.state==="quote_ready"?["quote_accepted","revision_ready","revision_accepted"]:["revision_accepted","assigned","in_service","completed"]).includes(readback.state))throw Error("INTAKE_CONFIRM");
+ }
+ }:{} )
+ };
 }
 // Production access-only pilot: explicitly gated and separate from staging/operational adapters.
 // This adapter knows only the private pilot RPCs and an in-memory synthetic visual plan.
@@ -53,7 +100,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
  }
  return {
   mode:"access-pilot",
-  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess)}:{}),
+  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true")}:{}),
   ...(reviewEnabled?{async reviewList(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");return reviewSummary(data,company.id)}}:{}),
   currentActor,
   subscribe(fn){let timer:ReturnType<typeof setTimeout>|undefined;const {data}=client.auth.onAuthStateChange(()=>{clearTimeout(timer);timer=setTimeout(fn,0)});return()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
