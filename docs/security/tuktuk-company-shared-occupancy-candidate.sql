@@ -36,11 +36,11 @@ end $$;
 create trigger company_native_active_assignment_interlock_v3 before insert or update of project_id,driver_user_id,vehicle_id,completed_at,cancelled_at on public.job_assignments for each row execute function app_private.tuktuk_company_native_active_assignment_interlock_v3();
 create function app_private.tuktuk_company_acquire_active_occupancy_v3(p_offer uuid)
 returns uuid language plpgsql security definer set search_path='' as $$
-declare o app_private.tuktuk_company_private_offers_v2%rowtype;old app_private.tuktuk_company_route_occupancies_v3%rowtype;actor uuid:=app_private.tuktuk_company_actor();ctx jsonb;
+declare o app_private.tuktuk_company_private_offers_v2%rowtype;old app_private.tuktuk_company_route_occupancies_v3%rowtype;v_actor uuid:=app_private.tuktuk_company_actor();ctx jsonb;
 begin
- if actor is null or not app_private.tuktuk_company_private_dispatch_ready_v2() then raise exception 'COMPANY_OCCUPANCY_FORBIDDEN' using errcode='42501';end if;
- select * into o from app_private.tuktuk_company_private_offers_v2 where id=p_offer and driver_id=actor;
- if not found or not exists(select 1 from app_private.tuktuk_company_private_offer_events_v2 e where e.offer_id=o.id and e.actor=actor and e.event='accepted_pending_native') then raise exception 'COMPANY_OCCUPANCY_FORBIDDEN' using errcode='42501';end if;
+ if v_actor is null or not app_private.tuktuk_company_private_dispatch_ready_v2() then raise exception 'COMPANY_OCCUPANCY_FORBIDDEN' using errcode='42501';end if;
+ select * into o from app_private.tuktuk_company_private_offers_v2 where id=p_offer and driver_id=v_actor;
+ if not found or not exists(select 1 from app_private.tuktuk_company_private_offer_events_v2 e where e.offer_id=o.id and e.actor=v_actor and e.event='accepted_pending_native') then raise exception 'COMPANY_OCCUPANCY_FORBIDDEN' using errcode='42501';end if;
  -- First existing company/native schedule and physical vehicle locks; then
  -- the common driver/vehicle advisory locks, matching native insert order.
  ctx:=app_private.tuktuk_company_offer_context_v2(o.project_id,o.approval_id);
