@@ -6,6 +6,7 @@ on:
       - 'src/features/empresas-candidate/**'
       - 'docs/security/tuktuk-company-portal-intake-candidate.sql'
       - 'supabase/verification/company_portal_intake_fixture.sql'
+      - 'supabase/migrations/20261230001538_tuktuk_company_portal_intake_disabled_v3.sql'
       - 'tests/company_portal_intake*'
       - 'src/features/admin/EmpresasPilotSection.tsx'
       - 'docs/security/tuktuk-company-intake-admin-only-v3.sql'
@@ -31,7 +32,10 @@ jobs:
       - name: Reconstruct applied migrations and validate isolated admin-only intake
         env:
           PGPASSWORD: fixture
-        run: psql -h 127.0.0.1 -U postgres -d intake_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql -f supabase/verification/company_intake_admin_only_fixture.sql -f supabase/verification/company_portal_intake_fixture.sql
+        run: |
+          echo '0eb000bcf5b0dd357197dc27dae145597675cf74fac2fa88581534c4650773d9  supabase/migrations/20261230001538_tuktuk_company_portal_intake_disabled_v3.sql' | sha256sum -c -
+          cmp docs/security/tuktuk-company-portal-intake-candidate.sql supabase/migrations/20261230001538_tuktuk_company_portal_intake_disabled_v3.sql
+          psql -h 127.0.0.1 -U postgres -d intake_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql -f supabase/verification/company_intake_admin_only_fixture.sql -f supabase/verification/company_portal_intake_fixture.sql
   browser:
     runs-on: ubuntu-24.04
     steps:

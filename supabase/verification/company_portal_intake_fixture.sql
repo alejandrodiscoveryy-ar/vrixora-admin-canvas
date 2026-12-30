@@ -1,5 +1,5 @@
 \set ON_ERROR_STOP on
-\ir ../../docs/security/tuktuk-company-portal-intake-candidate.sql
+\ir ../migrations/20261230001538_tuktuk_company_portal_intake_disabled_v3.sql
 -- Only synthetic fixture created by company_intake_admin_only_fixture.sql.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',false);
 do $$begin
