@@ -6,6 +6,7 @@ on:
       - 'docs/security/tuktuk-company-*-candidate.sql'
       - 'supabase/verification/company_*'
       - 'supabase/migrations/20261230013235_tuktuk_company_osm_proof_disabled_v4.sql'
+      - 'supabase/migrations/20261230124909_tuktuk_company_portal_progress_disabled_v5.sql'
       - '.github/workflows/tuktuk-company-direct-baseline-isolated.yml'
 permissions:
   contents: read
@@ -32,6 +33,8 @@ jobs:
           set -euo pipefail
           cmp docs/security/tuktuk-company-osm-proof-v4-candidate.sql supabase/migrations/20261230013235_tuktuk_company_osm_proof_disabled_v4.sql
           echo '968e92e61fd8ec77edee0ce421539cb3207b8e452de949f2dc66ae7c106f15ad  supabase/migrations/20261230013235_tuktuk_company_osm_proof_disabled_v4.sql' | sha256sum -c -
+          cmp docs/security/tuktuk-company-portal-progress-v5-candidate.sql supabase/migrations/20261230124909_tuktuk_company_portal_progress_disabled_v5.sql
+          echo '7f2af6cccda0fd6ae3b6b89f57c9deb1609389c0e6a3ead48cabca14c8765e22  supabase/migrations/20261230124909_tuktuk_company_portal_progress_disabled_v5.sql' | sha256sum -c -
           psql -h 127.0.0.1 -U postgres -d company_roster -Atc "select version()" | grep 'PostgreSQL 17'
-          psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_direct_applied_baseline_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql -f supabase/verification/company_real_inbox_fixture.sql -f supabase/verification/company_real_inbox_operator_fixture.sql -f supabase/verification/company_private_offer_v2_fixture.sql -f supabase/verification/company_private_dispatch_api_fixture.sql -f supabase/verification/company_shared_occupancy_fixture.sql -f supabase/verification/company_direct_execution_fixture.sql -f supabase/verification/company_materialize_v4_fixture.sql
+          psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_direct_applied_baseline_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql -f supabase/verification/company_real_inbox_fixture.sql -f supabase/verification/company_real_inbox_operator_fixture.sql -f supabase/verification/company_private_offer_v2_fixture.sql -f supabase/verification/company_private_dispatch_api_fixture.sql -f supabase/verification/company_shared_occupancy_fixture.sql -f supabase/verification/company_direct_execution_fixture.sql -f supabase/verification/company_materialize_v4_fixture.sql -f supabase/verification/company_eligibility_v6_fixture.sql
           bash supabase/verification/company_shared_occupancy_concurrent.sh
