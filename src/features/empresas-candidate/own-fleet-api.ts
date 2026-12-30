@@ -23,6 +23,11 @@ const orderContent=z.object({parcel_key:z.string().min(1).max(80),order_ref:z.st
 export type FleetOrderContent=z.infer<typeof orderContent>;
 const route=z.object({category,vehicle_id:uuid.nullable(),parcel_keys:z.array(z.string().min(1).max(80)).min(1).max(500)});
 const draft=z.object({id:uuid,batch_id:uuid,revision:count.min(1),pickup:z.string().min(1).max(300),depart_local:z.string().nullable(),state:z.literal("draft_unverified"),routes:z.array(route.extend({ordinal:count.min(1)})).min(1).max(50)});
+const journeySegment=z.object({ordinal:z.number().int().min(1).max(50),offset:z.number().int().nonnegative().max(500),parcel_keys:z.array(z.string().min(1).max(80)).min(1).max(500)}).strict();
+const journey=z.object({route_ordinal:z.number().int().min(1).max(50),vehicle_id:uuid,segments:z.array(journeySegment).min(1).max(50)}).strict();
+const journeySnapshot=z.object({id:uuid,draft_id:uuid,state:z.literal("segmented_draft_only"),journeys:z.array(journey).min(1).max(50)}).strict();
+export type FleetJourneySnapshot=z.infer<typeof journeySnapshot>;
+export type FleetJourneyPlan={route_ordinal:number;segment_counts:number[]};
 const org=z.object({org_id:uuid,transport_company_id:uuid.nullable(),name,active:z.boolean(),own_fleet_enabled:z.boolean(),staff_active:count,vehicles_active:count});
 const adminDetail=z.object({org_id:uuid,staff_prepared:count,vehicles:z.array(vehicle.extend({status:z.enum(["prepared","active","retired"])})).max(200)});
 const reviewedPoint=z.object({lat:z.number().min(22.87).max(23.23),lon:z.number().min(-82.60).max(-82.10),source:z.enum(["mapped_address","mapped_block","operator_point"])}).strict();
@@ -103,6 +108,17 @@ export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|nul
    const canonical=(rows:FleetOrderContent[])=>JSON.stringify([...rows].sort((a,b)=>a.parcel_key.localeCompare(b.parcel_key)));
    if(canonical(expected)!==canonical(actual))throw Error("ORDER_VERIFY");
    return id;
+  },
+  journeySegments:async(c:FleetContext,draftId:string)=>{const x=await call(c,"journey_segments_read",{p_draft:uuid.parse(draftId)},journeySnapshot.nullable());if(x&&x.draft_id!==draftId)throw Error("JOURNEY_SCOPE");return x},
+  async prepareJourneySegments(c:FleetContext,d:FleetDraft,key:string,plan:FleetJourneyPlan[]){
+   const parsed=z.array(z.object({route_ordinal:z.number().int().min(1).max(50),segment_counts:z.array(z.number().int().min(1).max(500)).min(1).max(50)}).strict()).min(1).max(50).parse(plan);
+   if(parsed.length!==d.routes.length||parsed.reduce((n,p)=>n+p.segment_counts.length,0)>50)throw Error("JOURNEY_SCOPE");
+   const expected=parsed.map((p,i)=>{const r=d.routes[i];if(!r.vehicle_id||r.ordinal!==p.route_ordinal||p.route_ordinal!==i+1||p.segment_counts.reduce((n,x)=>n+x,0)!==r.parcel_keys.length)throw Error("JOURNEY_SCOPE");let offset=0;
+    return {route_ordinal:r.ordinal,vehicle_id:r.vehicle_id,segments:p.segment_counts.map((size,j)=>{const segment={ordinal:j+1,offset,parcel_keys:r.parcel_keys.slice(offset,offset+size)};offset+=size;return segment})};});
+   const id=await call(c,"prepare_journey_segments",{p_draft:uuid.parse(d.id),p_key:uuid.parse(key),p_plan:parsed},uuid);
+   const actual=await call(c,"journey_segments_read",{p_draft:d.id},journeySnapshot.nullable());
+   if(!actual||actual.id!==id||actual.draft_id!==d.id||JSON.stringify(actual.journeys)!==JSON.stringify(expected))throw Error("JOURNEY_VERIFY");
+   return actual;
   },
   save:async(c:FleetContext,batchId:string,parent:string|null,key:string,pickup:string,depart:string|null,routes:FleetRoute[])=>{
    const rs=z.array(route).min(1).max(50).parse(routes);const keys=rs.flatMap(r=>r.parcel_keys);if(new Set(keys).size!==keys.length)throw Error("DUPLICATE");

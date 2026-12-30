@@ -1,0 +1,53 @@
+name: Empresas own fleet multiroute journeys (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-journey-segments-v1-candidate.sql'
+      - 'docs/security/tuktuk-company-own-fleet-journey-segments-review.md'
+      - 'supabase/verification/company_own_fleet_journey_segments_fixture.sql'
+      - 'src/features/empresas-candidate/own-fleet-journey.ts'
+      - 'src/features/empresas-candidate/OwnFleetDaySegments.tsx'
+      - 'src/features/empresas-candidate/OwnFleetPortal.tsx'
+      - 'src/features/empresas-candidate/own-fleet-api.ts'
+      - 'tests/company_own_fleet_journey*'
+      - '.github/workflows/tuktuk-company-own-fleet-journey-segments.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_journeys_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact ordered journey segment snapshots in disposable PG17
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d own_fleet_journeys_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_journey_segments_fixture.sql
+  client:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_own_fleet_journey.test.ts tests/company_own_fleet_adapters.test.ts
+      - name: Browser draft journey grouping, no production operations
+        run: |
+          mkdir -p "$RUNNER_TEMP/journeys" "$RUNNER_TEMP/journeys-pw"
+          bun build tests/company_own_fleet_adapters_fixture.tsx --target browser --outfile "$RUNNER_TEMP/journeys/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/journeys/index.html"
+          npm install --prefix "$RUNNER_TEMP/journeys-pw" playwright@1.51.1
+          "$RUNNER_TEMP/journeys-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8929 --bind 127.0.0.1 --directory "$RUNNER_TEMP/journeys" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8929/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/journeys-pw/package.json" node tests/company_own_fleet_journey_browser.mjs
