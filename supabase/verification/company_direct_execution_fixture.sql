@@ -1,13 +1,19 @@
 \set ON_ERROR_STOP on
 \ir ../../docs/security/tuktuk-company-direct-execution-candidate.sql
 \ir ../../docs/security/tuktuk-company-direct-execution-api-candidate.sql
+\ir ../../docs/security/tuktuk-company-helper-confirmation-candidate.sql
 begin;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000801',true);
 do $$begin
  begin perform app_private.tuktuk_company_bind_direct_assignment_v3(current_setting('offer.v2.two')::uuid,'00000000-0000-0000-0000-000000000993');raise exception 'disabled direct assignment';exception when insufficient_privilege then null;end;
 end $$;
 insert into app_private.tuktuk_company_direct_execution_policy_v3 values('00000000-0000-0000-0000-000000000100',true);
-select app_private.tuktuk_company_bind_direct_assignment_v3(current_setting('offer.v2.two')::uuid,'00000000-0000-0000-0000-000000000993') exec \gset
+do $$begin
+ if not app_private.tuktuk_company_offer_helper_required_v3(current_setting('offer.v2.two')::uuid) then raise exception 'helper not required';end if;
+ begin perform app_private.tuktuk_company_driver_response_with_helper_v3(current_setting('offer.v2.two')::uuid,true,false,'00000000-0000-0000-0000-000000000993');raise exception 'missing helper response accepted';exception when insufficient_privilege then null;end;
+ if app_private.tuktuk_company_driver_response_with_helper_v3(current_setting('offer.v2.two')::uuid,true,true,'00000000-0000-0000-0000-000000000993')<>'assigned_company' then raise exception 'assignment with helper failed';end if;
+end $$;
+select id as exec from app_private.tuktuk_company_execution_links where private_offer_id=current_setting('offer.v2.two')::uuid \gset
 select set_config('direct.execution',:'exec',true);
 do $$declare q jsonb;begin
  if app_private.tuktuk_company_bind_direct_assignment_v3(current_setting('offer.v2.two')::uuid,'00000000-0000-0000-0000-000000000993')<>current_setting('direct.execution')::uuid then raise exception 'binding retry';end if;
@@ -22,7 +28,10 @@ do $$begin
  begin perform app_private.tuktuk_company_direct_itinerary_v3(current_setting('direct.execution')::uuid);raise exception 'other driver itinerary leak';exception when insufficient_privilege then null;end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000801',true);
-select app_private.tuktuk_company_start_direct_execution_v3(current_setting('direct.execution')::uuid,'00000000-0000-0000-0000-000000000751');
+do $$begin
+ begin perform app_private.tuktuk_company_start_direct_with_helper_v3(current_setting('direct.execution')::uuid,false,'00000000-0000-0000-0000-000000000751');raise exception 'start without helper';exception when insufficient_privilege then null;end;
+end $$;
+select app_private.tuktuk_company_start_direct_with_helper_v3(current_setting('direct.execution')::uuid,true,'00000000-0000-0000-0000-000000000751');
 do $$begin
  begin perform app_private.tuktuk_company_finish_direct_execution_v3(current_setting('direct.execution')::uuid,gen_random_uuid());raise exception 'unverified finish';exception when invalid_parameter_value then null;end;
 end $$;

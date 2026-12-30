@@ -1,7 +1,7 @@
 -- Disabled company-only package; no data, grant, native trigger, job or wallet write.
--- Built from exact main candidate source; no reapplication of earlier live migrations.
+-- Built from tested candidate source; no reapplication of earlier live migrations.
 begin;
--- exact candidate source from main tuktuk-company-orders-candidate.sql
+-- exact candidate source tuktuk-company-orders-candidate.sql
 -- CANDIDATE ONLY. Disposable PostgreSQL verification; NOT a migration.
 -- Depends on tuktuk-company-access-candidate.sql and onboarding candidate.
 -- Persist submitted planning drafts and exact quotes; no jobs, drivers, payments, GPS, notifications, storage, or invitations.
@@ -399,7 +399,7 @@ begin
 end $$;
 
 
--- exact candidate source from main tuktuk-company-route-proof-candidate.sql
+-- exact candidate source tuktuk-company-route-proof-candidate.sql
 -- CANDIDATE ONLY, disposable PostgreSQL after the company orders candidate. NOT a migration.
 -- No actual geocoding/provider calls, job, assignment, GPS, payment or notification. The future
 -- authenticated Edge adapter must validate the session, read the immutable order's addresses,
@@ -822,7 +822,7 @@ begin
 end $$;
 
 
--- exact candidate source from main tuktuk-company-verified-quote-candidate.sql
+-- exact candidate source tuktuk-company-verified-quote-candidate.sql
 -- CANDIDATE ONLY. Proof-bound commercial authorization layer; NOT a migration.
 -- Load after access, onboarding, financial prototypes AND server route-proof candidate.
 -- Earlier quote-only RPCs are non-operational fixture stages; this layer removes public/direct
@@ -1099,7 +1099,7 @@ begin
 end $$;
 
 
--- exact candidate source from main tuktuk-company-delivery-evidence-candidate.sql
+-- exact candidate source tuktuk-company-delivery-evidence-candidate.sql
 -- CANDIDATE ONLY, no production migration or storage change.
 -- Depends on company access/orders candidates. Dispatch must first validate an accepted verified route proof
 -- and be explicitly integrated with the existing TukTuk native jobs/assignments. This file exposes NO method
@@ -1315,7 +1315,7 @@ revoke all on function app_private.tuktuk_company_confirm_delivery(uuid,uuid,uui
 grant execute on function app_private.tuktuk_company_confirm_delivery(uuid,uuid,uuid,text,uuid),public.tuktuk_company_confirm_delivery(uuid,uuid,uuid,text,uuid),app_private.tuktuk_company_list_delivery_receipts(uuid,uuid),public.tuktuk_company_list_delivery_receipts(uuid,uuid) to authenticated;
 
 
--- exact candidate source from main tuktuk-company-native-dispatch-candidate.sql
+-- exact candidate source tuktuk-company-native-dispatch-candidate.sql
 -- REVIEW ONLY. NOT a migration. Requires entire verified quote and evidence candidate chain.
 -- No native jobs, grants, vehicle assignments, wallet reservations, wallet debits, payouts or outbox writes.
 -- All functions are internal owner-only. Native integration MUST be atomic, and has no callable entry point here.
@@ -1559,7 +1559,7 @@ do $$declare f record;begin
 end $$;
 
 
--- exact candidate source from main tuktuk-company-verified-roster-candidate.sql
+-- exact candidate source tuktuk-company-verified-roster-candidate.sql
 -- CANDIDATE ONLY. Read-only approved-route driver roster; depends on #546 proof/quote/approval.
 -- No native jobs, assignments, offers, wallet writes, contact details, or grants to callers.
 
@@ -1639,7 +1639,7 @@ returns jsonb language sql stable security invoker set search_path='' as $$selec
 revoke all on function app_private.tuktuk_company_admin_verified_roster(uuid,uuid,text,integer),public.admin_tuktuk_company_verified_roster(uuid,uuid,text,integer) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-personal-selection-candidate.sql
+-- exact candidate source tuktuk-company-personal-selection-candidate.sql
 -- CANDIDATE ONLY. Depends on #560 and #546. Personal selection/daily allowance
 -- intent only; no native job, reservation, payment, wallet, notification or grants.
 
@@ -1743,7 +1743,7 @@ end $$;
 revoke all on function app_private.tuktuk_company_daily_helper_expected(uuid,uuid,bigint,uuid,uuid,bigint),app_private.tuktuk_company_personal_selection_preview(uuid,uuid,uuid,text),app_private.tuktuk_company_record_personal_selection(uuid,uuid,uuid,text,uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-quote-revision-v2-candidate.sql
+-- exact candidate source tuktuk-company-quote-revision-v2-candidate.sql
 -- CANDIDATE ONLY: immutable quote revision v2; requires #561/#560/#546.
 -- No operational mode, assignments, payment, actual allocation or granted endpoint.
 
@@ -1876,7 +1876,7 @@ end $$;
 revoke all on function app_private.tuktuk_company_revision_digest_v2(uuid),app_private.tuktuk_company_revision_view_v2(uuid),app_private.tuktuk_company_propose_revision_v2(uuid,uuid,jsonb,uuid),app_private.tuktuk_company_accept_revision_v2(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-dispatch-selection-v2-candidate.sql
+-- exact candidate source tuktuk-company-dispatch-selection-v2-candidate.sql
 -- CANDIDATE ONLY: v2 accepted revision → exact personal selection and private ticket.
 -- No native job, native assignment, payout, notification, or callable grant.
 
@@ -1995,7 +1995,7 @@ end $$;
 revoke all on function app_private.tuktuk_company_reject_superseded_v1_selection(),app_private.tuktuk_company_reject_revision_after_selection_v2(),app_private.tuktuk_company_select_accepted_revision_v2(uuid,uuid,uuid),app_private.tuktuk_company_selected_ticket_v2(uuid,uuid,text) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-real-inbox-candidate.sql
+-- exact candidate source tuktuk-company-real-inbox-candidate.sql
 -- CANDIDATE ONLY: actual persisted commercial submissions, not synthetic review summaries.
 -- Requires entire v2 candidate chain. No operational writes or callable grants.
 
@@ -2067,7 +2067,7 @@ end $$;
 revoke all on function app_private.tuktuk_company_admin_real_inbox(uuid,integer,timestamptz,uuid),app_private.tuktuk_company_admin_real_inbox_routes(uuid,uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-real-inbox-operator-candidate.sql
+-- exact candidate source tuktuk-company-real-inbox-operator-candidate.sql
 -- CANDIDATE ONLY: review/roster/proposal/selection APIs for native admin inbox.
 -- Internal SECURITY DEFINER with verified auth and both company & operations permissions.
 -- No callable grant until full staging/activation review. No native jobs or notifications.
@@ -2119,7 +2119,7 @@ returns uuid language sql security invoker set search_path='' as $$select app_pr
 revoke all on function app_private.tuktuk_company_admin_inbox_operator(uuid),app_private.tuktuk_company_admin_review_exact_route(uuid,uuid,uuid,uuid),app_private.tuktuk_company_admin_inbox_roster(uuid,uuid,text),app_private.tuktuk_company_admin_inbox_propose(uuid,uuid,jsonb,uuid),app_private.tuktuk_company_admin_inbox_select(uuid,uuid,uuid),public.admin_tuktuk_company_verified_requests(uuid,integer,timestamptz,uuid),public.admin_tuktuk_company_verified_request_routes(uuid,uuid),public.admin_tuktuk_company_review_route(uuid,uuid,uuid,uuid),public.admin_tuktuk_company_review_roster(uuid,uuid,text),public.admin_tuktuk_company_propose_revision(uuid,uuid,jsonb,uuid),public.admin_tuktuk_company_select_revision(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-private-offer-v2-candidate.sql
+-- exact candidate source tuktuk-company-private-offer-v2-candidate.sql
 -- CANDIDATE ONLY: driver-specific company offers and response ledger, not native jobs.
 -- No audience fanout, push, ordinary radar, payout, storage or callable grants.
 
@@ -2338,7 +2338,7 @@ end $$;
 revoke all on function app_private.tuktuk_company_paid_active_v2(uuid,uuid),app_private.tuktuk_company_offer_context_v2(uuid,uuid),app_private.tuktuk_company_issue_private_offer_v2(uuid,uuid,uuid),app_private.tuktuk_company_my_private_offers_v2(integer),app_private.tuktuk_company_private_offer_response_v2(uuid,boolean,uuid),app_private.tuktuk_company_cancel_private_offer_v2(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-private-dispatch-api-candidate.sql
+-- exact candidate source tuktuk-company-private-dispatch-api-candidate.sql
 -- Candidate only. Driver-private direct offers, no exposed RPC grants or live enablement.
 
 create table app_private.tuktuk_company_private_dispatch_policy_v2(project_id uuid primary key references public.projects(id),enabled boolean not null default false);
@@ -2379,7 +2379,7 @@ create function public.admin_issue_tuktuk_company_private_offer_v2(p_project uui
 revoke all on function app_private.tuktuk_company_private_dispatch_ready_v2(),app_private.tuktuk_company_private_dispatch_list_v2(integer),app_private.tuktuk_company_private_dispatch_respond_v2(uuid,boolean,uuid),app_private.tuktuk_company_private_dispatch_issue_v2(uuid,uuid,uuid),public.driver_tuktuk_company_private_offers_ready_v2(),public.driver_list_tuktuk_company_private_offers_v2(integer),public.driver_respond_tuktuk_company_private_offer_v2(uuid,boolean,uuid),public.admin_issue_tuktuk_company_private_offer_v2(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-shared-occupancy-candidate.sql
+-- exact candidate source tuktuk-company-shared-occupancy-candidate.sql
 -- Candidate cross-lane occupancy interlock, never applied to production.
 -- Does not create ordinary jobs, change wallet balances or use radar.
 -- Feature must stay disabled until exact native staging regression and company
@@ -2441,7 +2441,7 @@ end $$;
 revoke all on function app_private.tuktuk_company_lock_shared_occupancy_v3(uuid,uuid,text),app_private.tuktuk_company_native_active_assignment_interlock_v3(),app_private.tuktuk_company_acquire_active_occupancy_v3(uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-direct-execution-candidate.sql
+-- exact candidate source tuktuk-company-direct-execution-candidate.sql
 -- CANDIDATE: dedicated company assignment/execution, no ordinary job or wallet commission.
 -- This is a separate, initially disabled lane and no new callable grants are included.
 
@@ -2613,7 +2613,7 @@ end $$;
 revoke all on function app_private.tuktuk_company_bind_direct_assignment_v3(uuid,uuid),app_private.tuktuk_company_direct_itinerary_v3(uuid),app_private.tuktuk_company_start_direct_execution_v3(uuid,uuid),app_private.tuktuk_company_finish_direct_execution_v3(uuid,uuid) from public,anon,authenticated,service_role;
 
 
--- exact candidate source from main tuktuk-company-direct-execution-api-candidate.sql
+-- exact candidate source tuktuk-company-direct-execution-api-candidate.sql
 -- Candidate direct company execution adapters. No public grants; only the exact verified actor.
 
 create function app_private.tuktuk_company_direct_driver_visible_v3()
@@ -2667,13 +2667,89 @@ create function public.driver_start_tuktuk_company_execution_v3(p_execution uuid
 create function public.driver_finish_tuktuk_company_execution_v3(p_execution uuid,p_key uuid) returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_finish_direct_execution_v3($1,$2)$$;
 revoke all on function app_private.tuktuk_company_direct_driver_visible_v3(),app_private.tuktuk_company_direct_offer_list_v3(integer),app_private.tuktuk_company_direct_offer_response_v3(uuid,boolean,uuid),app_private.tuktuk_company_direct_itinerary_with_status_v3(uuid),public.driver_tuktuk_company_private_offers_ready_v2(),public.driver_list_tuktuk_company_private_offers_v2(integer),public.driver_respond_tuktuk_company_private_offer_v2(uuid,boolean,uuid),public.driver_get_tuktuk_company_itinerary_v3(uuid),public.driver_start_tuktuk_company_execution_v3(uuid,uuid),public.driver_finish_tuktuk_company_execution_v3(uuid,uuid) from public,anon,authenticated,service_role;
 
--- Final deny-all ACL in the SAME transaction, including legacy fixture-facing wrappers.
--- No transient externally callable permission can be committed, and all activation rows remain empty.
+
+-- exact candidate source tuktuk-company-helper-confirmation-candidate.sql
+-- Additional company helper confirmation. No identities or independent helper charges.
+create table app_private.tuktuk_company_helper_confirmations_v3(
+ offer_id uuid primary key references app_private.tuktuk_company_private_offers_v2(id),
+ driver_id uuid not null,request_key uuid not null,confirmed_at timestamptz not null default clock_timestamp(),
+ unique(driver_id,request_key)
+);
+alter table app_private.tuktuk_company_helper_confirmations_v3 enable row level security;
+revoke all on app_private.tuktuk_company_helper_confirmations_v3 from public,anon,authenticated,service_role;
+create trigger company_helper_confirmation_immutable before update or delete on app_private.tuktuk_company_helper_confirmations_v3 for each row execute function app_private.tuktuk_company_immutable_order_row();
+create function app_private.tuktuk_company_offer_helper_required_v3(p_offer uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select coalesce((select q.helper_contract_cents>0 from app_private.tuktuk_company_private_offers_v2 o join app_private.tuktuk_company_quote_revisions_v2 q on q.id=o.revision_id where o.id=p_offer),true)
+$$;
+create or replace function app_private.tuktuk_company_bind_direct_assignment_v3(p_offer uuid,p_key uuid)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare o app_private.tuktuk_company_private_offers_v2%rowtype;s app_private.tuktuk_company_dispatch_selections_v2%rowtype;
+ a app_private.tuktuk_company_dispatch_approvals%rowtype;x app_private.tuktuk_company_execution_links%rowtype;v_actor uuid:=app_private.tuktuk_company_actor();ctx jsonb;
+begin
+ if v_actor is null or p_key is null then raise exception 'COMPANY_DIRECT_FORBIDDEN' using errcode='42501';end if;
+ select * into o from app_private.tuktuk_company_private_offers_v2 where id=p_offer and driver_id=v_actor;
+ if not found or not exists(select 1 from app_private.tuktuk_company_direct_execution_policy_v3 where project_id=o.project_id and enabled) then raise exception 'COMPANY_DIRECT_FORBIDDEN' using errcode='42501';end if;
+ if app_private.tuktuk_company_offer_helper_required_v3(o.id) and not exists(select 1 from app_private.tuktuk_company_helper_confirmations_v3 h where h.offer_id=o.id and h.driver_id=v_actor and h.request_key=p_key) then raise exception 'COMPANY_HELPER_CONFIRMATION_REQUIRED' using errcode='42501';end if;
+ if app_private.tuktuk_company_private_offer_response_v2(p_offer,true,p_key)<>'accepted_pending_native' then raise exception 'COMPANY_DIRECT_FORBIDDEN' using errcode='42501';end if;
+ select * into x from app_private.tuktuk_company_execution_links where private_offer_id=o.id;
+ if found then return x.id;end if;
+ ctx:=app_private.tuktuk_company_offer_context_v2(o.project_id,o.approval_id);
+ select * into strict s from app_private.tuktuk_company_dispatch_selections_v2 where revision_id=o.revision_id and route_id=o.route_id and approval_id=o.approval_id and driver_id=v_actor;
+ select * into strict a from app_private.tuktuk_company_dispatch_approvals where id=o.approval_id and project_id=o.project_id and route_id=o.route_id;
+ insert into app_private.tuktuk_company_execution_links(company_id,project_id,order_id,route_id,quote_id,proof_id,private_offer_id,private_net_cup_cents)
+ values(a.company_id,a.project_id,a.order_id,a.route_id,a.quote_id,a.proof_id,o.id,s.net_cup_cents) returning * into x;
+ return x.id;
+end $$;
+
+create function app_private.tuktuk_company_driver_response_with_helper_v3(p_offer uuid,p_accept boolean,p_helper_confirmed boolean,p_key uuid)
+returns text language plpgsql security definer set search_path='' as $$
+declare o app_private.tuktuk_company_private_offers_v2%rowtype;h app_private.tuktuk_company_helper_confirmations_v3%rowtype;v_actor uuid:=app_private.tuktuk_company_actor();
+begin
+ if v_actor is null or p_key is null or p_accept is null or not app_private.tuktuk_company_private_dispatch_ready_v2() then raise exception 'PRIVATE_OFFER_FORBIDDEN' using errcode='42501';end if;
+ select * into o from app_private.tuktuk_company_private_offers_v2 where id=p_offer and driver_id=v_actor;
+ if not found then raise exception 'PRIVATE_OFFER_FORBIDDEN' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended('scheduled-assignment:driver:'||v_actor::text,0));
+ select * into strict o from app_private.tuktuk_company_private_offers_v2 where id=p_offer and driver_id=v_actor for update;
+ if p_accept and app_private.tuktuk_company_offer_helper_required_v3(o.id) then
+  if p_helper_confirmed is distinct from true then raise exception 'COMPANY_HELPER_CONFIRMATION_REQUIRED' using errcode='42501';end if;
+  select * into h from app_private.tuktuk_company_helper_confirmations_v3 where offer_id=o.id;
+  if found then
+   if h.driver_id<>v_actor or h.request_key<>p_key then raise exception 'COMPANY_HELPER_CONFIRMATION_CONFLICT' using errcode='22023';end if;
+  else insert into app_private.tuktuk_company_helper_confirmations_v3(offer_id,driver_id,request_key) values(o.id,v_actor,p_key);end if;
+ end if;
+ return app_private.tuktuk_company_direct_offer_response_v3(p_offer,p_accept,p_key);
+end $$;
+create function public.driver_respond_tuktuk_company_private_offer_v3(p_offer uuid,p_accept boolean,p_helper_confirmed boolean,p_key uuid)
+returns text language sql security invoker set search_path='' as $$select app_private.tuktuk_company_driver_response_with_helper_v3($1,$2,$3,$4)$$;
+create or replace function public.driver_respond_tuktuk_company_private_offer_v2(p_offer uuid,p_accept boolean,p_key uuid)
+returns text language sql security invoker set search_path='' as $$select app_private.tuktuk_company_driver_response_with_helper_v3($1,$2,false,$3)$$;
+create function app_private.tuktuk_company_direct_offer_list_with_helper_v3(p_limit integer default 25)
+returns jsonb language sql stable security definer set search_path='' as $$
+select coalesce(jsonb_agg(r||jsonb_build_object('helper_required',app_private.tuktuk_company_offer_helper_required_v3((r->>'offer_id')::uuid)) order by n),'[]'::jsonb)
+from jsonb_array_elements(app_private.tuktuk_company_direct_offer_list_v3(p_limit)) with ordinality a(r,n)
+$$;
+create or replace function public.driver_list_tuktuk_company_private_offers_v2(p_limit integer default 25)
+returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_company_direct_offer_list_with_helper_v3($1)$$;
+create function app_private.tuktuk_company_start_direct_with_helper_v3(p_execution uuid,p_helper_present boolean,p_key uuid)
+returns uuid language plpgsql security definer set search_path='' as $$
+declare x app_private.tuktuk_company_execution_links%rowtype;v_actor uuid:=app_private.tuktuk_company_actor();
+begin
+ x:=app_private.tuktuk_company_require_execution(p_execution,v_actor,false);
+ if x.private_offer_id is null or (app_private.tuktuk_company_offer_helper_required_v3(x.private_offer_id) and (p_helper_present is distinct from true or not exists(select 1 from app_private.tuktuk_company_helper_confirmations_v3 where offer_id=x.private_offer_id and driver_id=v_actor))) then raise exception 'COMPANY_HELPER_CONFIRMATION_REQUIRED' using errcode='42501';end if;
+ return app_private.tuktuk_company_start_direct_execution_v3(p_execution,p_key);
+end $$;
+create function public.driver_start_tuktuk_company_execution_v4(p_execution uuid,p_helper_present boolean,p_key uuid)
+returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_start_direct_with_helper_v3($1,$2,$3)$$;
+create or replace function public.driver_start_tuktuk_company_execution_v3(p_execution uuid,p_key uuid)
+returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_company_start_direct_with_helper_v3($1,false,$2)$$;
+revoke all on function app_private.tuktuk_company_offer_helper_required_v3(uuid),app_private.tuktuk_company_driver_response_with_helper_v3(uuid,boolean,boolean,uuid),public.driver_respond_tuktuk_company_private_offer_v3(uuid,boolean,boolean,uuid),app_private.tuktuk_company_direct_offer_list_with_helper_v3(integer),app_private.tuktuk_company_start_direct_with_helper_v3(uuid,boolean,uuid),public.driver_start_tuktuk_company_execution_v4(uuid,boolean,uuid) from public,anon,authenticated,service_role;
+
 do $$declare f record; t regclass;begin
- foreach t in array array['app_private.tuktuk_company_daily_helper_candidates','app_private.tuktuk_company_delivery_assets','app_private.tuktuk_company_delivery_intents','app_private.tuktuk_company_delivery_receipts','app_private.tuktuk_company_direct_events_v3','app_private.tuktuk_company_direct_execution_policy_v3','app_private.tuktuk_company_direct_net_due_v3','app_private.tuktuk_company_dispatch_approvals','app_private.tuktuk_company_dispatch_selections_v2','app_private.tuktuk_company_execution_links','app_private.tuktuk_company_geocode_batches','app_private.tuktuk_company_geocode_parcels','app_private.tuktuk_company_native_offers','app_private.tuktuk_company_net_payable_candidates','app_private.tuktuk_company_order_quotes','app_private.tuktuk_company_order_requests','app_private.tuktuk_company_personal_selection_candidates','app_private.tuktuk_company_private_dispatch_policy_v2','app_private.tuktuk_company_private_offer_events_v2','app_private.tuktuk_company_private_offers_v2','app_private.tuktuk_company_quote_acceptances','app_private.tuktuk_company_quote_revision_acceptances_v2','app_private.tuktuk_company_quote_revision_lines_v2','app_private.tuktuk_company_quote_revisions_v2','app_private.tuktuk_company_quote_route_lines','app_private.tuktuk_company_route_occupancies_v3','app_private.tuktuk_company_route_plan_requests','app_private.tuktuk_company_route_proof_routes','app_private.tuktuk_company_route_proof_stops','app_private.tuktuk_company_route_proofs','app_private.tuktuk_company_verified_acceptances','app_private.tuktuk_company_verified_quote_bindings','public.tuktuk_company_orders','public.tuktuk_company_parcels','public.tuktuk_company_route_plan_parcels','public.tuktuk_company_route_plans','public.tuktuk_company_route_stops','public.tuktuk_company_routes']::regclass[] loop
+ foreach t in array array['app_private.tuktuk_company_daily_helper_candidates','app_private.tuktuk_company_delivery_assets','app_private.tuktuk_company_delivery_intents','app_private.tuktuk_company_delivery_receipts','app_private.tuktuk_company_direct_events_v3','app_private.tuktuk_company_direct_execution_policy_v3','app_private.tuktuk_company_direct_net_due_v3','app_private.tuktuk_company_dispatch_approvals','app_private.tuktuk_company_dispatch_selections_v2','app_private.tuktuk_company_execution_links','app_private.tuktuk_company_geocode_batches','app_private.tuktuk_company_geocode_parcels','app_private.tuktuk_company_helper_confirmations_v3','app_private.tuktuk_company_native_offers','app_private.tuktuk_company_net_payable_candidates','app_private.tuktuk_company_order_quotes','app_private.tuktuk_company_order_requests','app_private.tuktuk_company_personal_selection_candidates','app_private.tuktuk_company_private_dispatch_policy_v2','app_private.tuktuk_company_private_offer_events_v2','app_private.tuktuk_company_private_offers_v2','app_private.tuktuk_company_quote_acceptances','app_private.tuktuk_company_quote_revision_acceptances_v2','app_private.tuktuk_company_quote_revision_lines_v2','app_private.tuktuk_company_quote_revisions_v2','app_private.tuktuk_company_quote_route_lines','app_private.tuktuk_company_route_occupancies_v3','app_private.tuktuk_company_route_plan_requests','app_private.tuktuk_company_route_proof_routes','app_private.tuktuk_company_route_proof_stops','app_private.tuktuk_company_route_proofs','app_private.tuktuk_company_verified_acceptances','app_private.tuktuk_company_verified_quote_bindings','public.tuktuk_company_orders','public.tuktuk_company_parcels','public.tuktuk_company_route_plan_parcels','public.tuktuk_company_route_plans','public.tuktuk_company_route_stops','public.tuktuk_company_routes']::regclass[] loop
  execute format('alter table %s enable row level security',t);execute format('revoke all on %s from public,anon,authenticated,service_role',t);
  end loop;
- for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname||'.'||p.proname=any(array['app_private.tuktuk_company_accept_quote','app_private.tuktuk_company_accept_revision_v2','app_private.tuktuk_company_accept_verified_quote','app_private.tuktuk_company_acquire_active_occupancy_v3','app_private.tuktuk_company_admin_inbox_operator','app_private.tuktuk_company_admin_inbox_propose','app_private.tuktuk_company_admin_inbox_roster','app_private.tuktuk_company_admin_inbox_select','app_private.tuktuk_company_admin_real_inbox','app_private.tuktuk_company_admin_real_inbox_routes','app_private.tuktuk_company_admin_review_exact_route','app_private.tuktuk_company_admin_verified_roster','app_private.tuktuk_company_assigned_itinerary','app_private.tuktuk_company_bind_direct_assignment_v3','app_private.tuktuk_company_bind_native_assignment','app_private.tuktuk_company_bind_native_offer','app_private.tuktuk_company_cancel_private_offer_v2','app_private.tuktuk_company_compute_route_order','app_private.tuktuk_company_confirm_delivery','app_private.tuktuk_company_create_order','app_private.tuktuk_company_daily_helper_expected','app_private.tuktuk_company_delivery_asset_path','app_private.tuktuk_company_direct_driver_visible_v3','app_private.tuktuk_company_direct_itinerary_v3','app_private.tuktuk_company_direct_itinerary_with_status_v3','app_private.tuktuk_company_direct_offer_list_v3','app_private.tuktuk_company_direct_offer_response_v3','app_private.tuktuk_company_dispatch_approve','app_private.tuktuk_company_driver_eligible','app_private.tuktuk_company_driver_offer_ticket','app_private.tuktuk_company_finish_direct_execution_v3','app_private.tuktuk_company_immutable_order_row','app_private.tuktuk_company_issue_private_offer_v2','app_private.tuktuk_company_list_delivery_receipts','app_private.tuktuk_company_lock_shared_occupancy_v3','app_private.tuktuk_company_my_private_offers_v2','app_private.tuktuk_company_native_active_assignment_interlock_v3','app_private.tuktuk_company_native_job_spec','app_private.tuktuk_company_offer_context_v2','app_private.tuktuk_company_order_lock','app_private.tuktuk_company_order_quote_history','app_private.tuktuk_company_order_quote_json','app_private.tuktuk_company_order_rate','app_private.tuktuk_company_paid_active_v2','app_private.tuktuk_company_personal_selection_preview','app_private.tuktuk_company_private_dispatch_issue_v2','app_private.tuktuk_company_private_dispatch_list_v2','app_private.tuktuk_company_private_dispatch_ready_v2','app_private.tuktuk_company_private_dispatch_respond_v2','app_private.tuktuk_company_private_offer_response_v2','app_private.tuktuk_company_propose_revision_v2','app_private.tuktuk_company_quote_order','app_private.tuktuk_company_quote_verified_order','app_private.tuktuk_company_record_net_due_candidate','app_private.tuktuk_company_record_personal_selection','app_private.tuktuk_company_reject_revision_after_selection_v2','app_private.tuktuk_company_reject_superseded_v1_selection','app_private.tuktuk_company_require_all_deliveries','app_private.tuktuk_company_require_execution','app_private.tuktuk_company_revision_digest_v2','app_private.tuktuk_company_revision_view_v2','app_private.tuktuk_company_route_actor_lock','app_private.tuktuk_company_route_input','app_private.tuktuk_company_route_proof_view','app_private.tuktuk_company_select_accepted_revision_v2','app_private.tuktuk_company_selected_ticket_v2','app_private.tuktuk_company_start_direct_execution_v3','app_private.tuktuk_company_submit_route_plan','app_private.tuktuk_company_valid_geocode','app_private.tuktuk_company_verified_proof','app_private.tuktuk_company_verified_quote_history','app_private.tuktuk_company_verified_quote_result','app_private.tuktuk_company_verified_snapshot','public.admin_issue_tuktuk_company_private_offer_v2','public.admin_tuktuk_company_propose_revision','public.admin_tuktuk_company_review_roster','public.admin_tuktuk_company_review_route','public.admin_tuktuk_company_select_revision','public.admin_tuktuk_company_verified_request_routes','public.admin_tuktuk_company_verified_requests','public.admin_tuktuk_company_verified_roster','public.driver_finish_tuktuk_company_execution_v3','public.driver_get_tuktuk_company_itinerary_v3','public.driver_list_tuktuk_company_private_offers_v2','public.driver_respond_tuktuk_company_private_offer_v2','public.driver_start_tuktuk_company_execution_v3','public.driver_tuktuk_company_private_offers_ready_v2','public.service_tuktuk_company_prepare_delivery','public.service_tuktuk_company_receipt_asset','public.service_tuktuk_company_record_geocodes','public.service_tuktuk_company_record_route_proof','public.service_tuktuk_company_require_accepted_route_quote','public.service_tuktuk_company_require_route_proof','public.service_tuktuk_company_route_bundle','public.service_tuktuk_company_verify_delivery_asset','public.tuktuk_company_accept_quote','public.tuktuk_company_accept_verified_quote','public.tuktuk_company_confirm_delivery','public.tuktuk_company_create_order','public.tuktuk_company_list_delivery_receipts','public.tuktuk_company_order_quote_history','public.tuktuk_company_quote_order','public.tuktuk_company_quote_verified_order','public.tuktuk_company_route_input','public.tuktuk_company_route_proof_view','public.tuktuk_company_submit_route_plan','public.tuktuk_company_verified_quote_history']::text[]) loop
+ for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname||'.'||p.proname=any(array['app_private.tuktuk_company_accept_quote','app_private.tuktuk_company_accept_revision_v2','app_private.tuktuk_company_accept_verified_quote','app_private.tuktuk_company_acquire_active_occupancy_v3','app_private.tuktuk_company_admin_inbox_operator','app_private.tuktuk_company_admin_inbox_propose','app_private.tuktuk_company_admin_inbox_roster','app_private.tuktuk_company_admin_inbox_select','app_private.tuktuk_company_admin_real_inbox','app_private.tuktuk_company_admin_real_inbox_routes','app_private.tuktuk_company_admin_review_exact_route','app_private.tuktuk_company_admin_verified_roster','app_private.tuktuk_company_assigned_itinerary','app_private.tuktuk_company_bind_direct_assignment_v3','app_private.tuktuk_company_bind_native_assignment','app_private.tuktuk_company_bind_native_offer','app_private.tuktuk_company_cancel_private_offer_v2','app_private.tuktuk_company_compute_route_order','app_private.tuktuk_company_confirm_delivery','app_private.tuktuk_company_create_order','app_private.tuktuk_company_daily_helper_expected','app_private.tuktuk_company_delivery_asset_path','app_private.tuktuk_company_direct_driver_visible_v3','app_private.tuktuk_company_direct_itinerary_v3','app_private.tuktuk_company_direct_itinerary_with_status_v3','app_private.tuktuk_company_direct_offer_list_v3','app_private.tuktuk_company_direct_offer_list_with_helper_v3','app_private.tuktuk_company_direct_offer_response_v3','app_private.tuktuk_company_dispatch_approve','app_private.tuktuk_company_driver_eligible','app_private.tuktuk_company_driver_offer_ticket','app_private.tuktuk_company_driver_response_with_helper_v3','app_private.tuktuk_company_finish_direct_execution_v3','app_private.tuktuk_company_immutable_order_row','app_private.tuktuk_company_issue_private_offer_v2','app_private.tuktuk_company_list_delivery_receipts','app_private.tuktuk_company_lock_shared_occupancy_v3','app_private.tuktuk_company_my_private_offers_v2','app_private.tuktuk_company_native_active_assignment_interlock_v3','app_private.tuktuk_company_native_job_spec','app_private.tuktuk_company_offer_context_v2','app_private.tuktuk_company_offer_helper_required_v3','app_private.tuktuk_company_order_lock','app_private.tuktuk_company_order_quote_history','app_private.tuktuk_company_order_quote_json','app_private.tuktuk_company_order_rate','app_private.tuktuk_company_paid_active_v2','app_private.tuktuk_company_personal_selection_preview','app_private.tuktuk_company_private_dispatch_issue_v2','app_private.tuktuk_company_private_dispatch_list_v2','app_private.tuktuk_company_private_dispatch_ready_v2','app_private.tuktuk_company_private_dispatch_respond_v2','app_private.tuktuk_company_private_offer_response_v2','app_private.tuktuk_company_propose_revision_v2','app_private.tuktuk_company_quote_order','app_private.tuktuk_company_quote_verified_order','app_private.tuktuk_company_record_net_due_candidate','app_private.tuktuk_company_record_personal_selection','app_private.tuktuk_company_reject_revision_after_selection_v2','app_private.tuktuk_company_reject_superseded_v1_selection','app_private.tuktuk_company_require_all_deliveries','app_private.tuktuk_company_require_execution','app_private.tuktuk_company_revision_digest_v2','app_private.tuktuk_company_revision_view_v2','app_private.tuktuk_company_route_actor_lock','app_private.tuktuk_company_route_input','app_private.tuktuk_company_route_proof_view','app_private.tuktuk_company_select_accepted_revision_v2','app_private.tuktuk_company_selected_ticket_v2','app_private.tuktuk_company_start_direct_execution_v3','app_private.tuktuk_company_start_direct_with_helper_v3','app_private.tuktuk_company_submit_route_plan','app_private.tuktuk_company_valid_geocode','app_private.tuktuk_company_verified_proof','app_private.tuktuk_company_verified_quote_history','app_private.tuktuk_company_verified_quote_result','app_private.tuktuk_company_verified_snapshot','public.admin_issue_tuktuk_company_private_offer_v2','public.admin_tuktuk_company_propose_revision','public.admin_tuktuk_company_review_roster','public.admin_tuktuk_company_review_route','public.admin_tuktuk_company_select_revision','public.admin_tuktuk_company_verified_request_routes','public.admin_tuktuk_company_verified_requests','public.admin_tuktuk_company_verified_roster','public.driver_finish_tuktuk_company_execution_v3','public.driver_get_tuktuk_company_itinerary_v3','public.driver_list_tuktuk_company_private_offers_v2','public.driver_respond_tuktuk_company_private_offer_v2','public.driver_respond_tuktuk_company_private_offer_v3','public.driver_start_tuktuk_company_execution_v3','public.driver_start_tuktuk_company_execution_v4','public.driver_tuktuk_company_private_offers_ready_v2','public.service_tuktuk_company_prepare_delivery','public.service_tuktuk_company_receipt_asset','public.service_tuktuk_company_record_geocodes','public.service_tuktuk_company_record_route_proof','public.service_tuktuk_company_require_accepted_route_quote','public.service_tuktuk_company_require_route_proof','public.service_tuktuk_company_route_bundle','public.service_tuktuk_company_verify_delivery_asset','public.tuktuk_company_accept_quote','public.tuktuk_company_accept_verified_quote','public.tuktuk_company_confirm_delivery','public.tuktuk_company_create_order','public.tuktuk_company_list_delivery_receipts','public.tuktuk_company_order_quote_history','public.tuktuk_company_quote_order','public.tuktuk_company_quote_verified_order','public.tuktuk_company_route_input','public.tuktuk_company_route_proof_view','public.tuktuk_company_submit_route_plan','public.tuktuk_company_verified_quote_history']::text[]) loop
  execute format('revoke all on function %s from public,anon,authenticated,service_role',f.sig);
  end loop;
 end $$;
