@@ -19,3 +19,28 @@ test("exact open road assets and reproducible validated road estimates",()=>{
  const plan=estimateRoadPlan(graph,a,[b]);expect(plan.distanceM).toBe(result.distanceM);
  expect(()=>graph.solve(a,{lat:23.3,lon:-82.7})).toThrow();
 });
+
+import {estimateFleetRoads} from "../src/features/admin/company-distribution-planner";
+import {fleetAddresses,fleetPickup} from "./company_open_road_fleet_addresses";
+test("seven-municipality fictional field exercise: real graph, exact order coverage and verified legs",async()=>{
+ const points=[fleetPickup,...fleetAddresses].map(a=>{const loc=index.locate(a);expect(loc).not.toBeNull();return loc!.point});
+ expect(new Set(points.map(p=>p.lat+":"+p.lon)).size).toBe(16);
+ const t=performance.now();
+ const result=await estimateFleetRoads(graph,points,2,10);
+ expect(result.plan.routes.length).toBe(2);
+ expect(result.plan.routes.flatMap(r=>r.stops).sort((a,b)=>a-b)).toEqual(Array.from({length:15},(_,i)=>i+1));
+ for(const r of result.plan.routes){
+  expect(r.stops.length).toBeLessThanOrEqual(10);
+  let from=0;
+  for(const [i,to] of r.stops.entries()){
+   const leg=graph.solve(points[from],points[to]);
+   expect(r.legs[i]).toEqual({meters:leg.distanceM,seconds:leg.seconds});
+   expect(graph.validate(points[from],points[to],leg.edges)).toEqual(leg);
+   from=to;
+  }
+  expect(r.meters).toBe(r.legs.reduce((s,l)=>s+l.meters,0));
+  expect(r.seconds).toBe(r.legs.reduce((s,l)=>s+l.seconds,0));
+ }
+ console.log("15 real-graph fictional stops, two vehicles",Math.round(performance.now()-t),"ms",result.plan.meters,"m",result.plan.seconds,"s");
+ await expect(estimateFleetRoads(graph,points,2,10,{deadlineMs:-1})).rejects.toThrow("FLEET_DEADLINE");
+},60000);
