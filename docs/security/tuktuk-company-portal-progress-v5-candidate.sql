@@ -18,7 +18,7 @@ begin
  when a.order_id is not null then 'quote_accepted'
  when q.id is not null and f.expires_at>clock_timestamp() then 'quote_ready'
  when m.intake_id is not null then 'plan_confirmed'
- when d.id is not null then 'route_draft_ready' else x->>'state' end) order by n),'[]'::jsonb)
+ when d.id is not null then 'route_draft_ready' else x->>'state' end) order by l.n),'[]'::jsonb)
  from jsonb_array_elements(app_private.tuktuk_company_portal_intake_list_v3(p_company,p_limit)) with ordinality l(x,n)
  left join lateral(select id,routes from app_private.tuktuk_company_intake_route_drafts_v4 where intake_id=(x->>'id')::uuid order by revision desc limit 1)d on true
  left join app_private.tuktuk_company_intake_v4_materializations m on m.intake_id=(x->>'id')::uuid and m.actor=app_private.tuktuk_company_actor()
@@ -83,7 +83,7 @@ begin
  when e.event is not null then e.event
  when o.id is null then null
  when o.expires_at<=clock_timestamp() then 'expired'
- else 'pending' end) order by n),'[]'::jsonb)
+ else 'pending' end) order by a.n),'[]'::jsonb)
  from jsonb_array_elements(base->'routes') with ordinality a(r,n)
  left join public.profiles p on p.id=(r->>'selected_driver_id')::uuid
  left join app_private.tuktuk_company_private_offers_v2 o on o.approval_id=(r->>'approval_id')::uuid and o.project_id=p_project
@@ -91,5 +91,28 @@ begin
  left join app_private.tuktuk_company_execution_links x on x.private_offer_id=o.id));
 end $$;
 revoke all on function public.admin_tuktuk_company_osm_reviews_v5(uuid,uuid,uuid),public.admin_tuktuk_company_dispatch_routes_v5(uuid,uuid) from public,anon,authenticated,service_role;
+
+
+create function public.tuktuk_company_portal_receipts_v5(p_company uuid,p_intake uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare m app_private.tuktuk_company_intake_v4_materializations%rowtype; a uuid:=app_private.tuktuk_company_actor(); ctx jsonb;
+begin
+ ctx:=app_private.tuktuk_company_access_pilot_context(p_company);
+ if a is null or ctx is null or not exists(select 1 from app_private.tuktuk_company_intake_policy_v3 where company_id=p_company and enabled) then raise exception 'INTAKE_FORBIDDEN' using errcode='42501';end if;
+ select m1.* into m from app_private.tuktuk_company_intake_v4_materializations m1 join app_private.tuktuk_company_intakes_v3 i on i.id=m1.intake_id and i.company_id=p_company and i.project_id=(ctx->>'project_id')::uuid where m1.intake_id=p_intake and m1.actor=a;
+ if not found then raise exception 'INTAKE_FORBIDDEN' using errcode='42501';end if;
+ return app_private.tuktuk_company_list_delivery_receipts(p_company,m.order_id);
+end $$;
+create function public.service_tuktuk_company_receipt_asset_v5(p_actor uuid,p_receipt uuid,p_kind text)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ if not exists(select 1 from app_private.tuktuk_company_delivery_receipts r
+ join app_private.tuktuk_company_execution_links x on x.id=r.execution_id
+ join app_private.tuktuk_company_intake_v4_materializations m on m.order_id=x.order_id and m.actor=p_actor
+ join app_private.tuktuk_company_access_pilots p on p.company_id=x.company_id and p.enabled
+ join app_private.tuktuk_company_intake_policy_v3 i on i.company_id=x.company_id and i.enabled where r.id=p_receipt) then raise exception 'DELIVERY_FORBIDDEN' using errcode='42501';end if;
+ return public.service_tuktuk_company_receipt_asset(p_actor,p_receipt,p_kind);
+end $$;
+revoke all on function public.tuktuk_company_portal_receipts_v5(uuid,uuid),public.service_tuktuk_company_receipt_asset_v5(uuid,uuid,text) from public,anon,authenticated,service_role;
 
 commit;

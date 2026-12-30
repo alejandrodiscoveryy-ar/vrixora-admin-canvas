@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
-import {parseIntake,intakePayload,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
+import {parseIntake,intakePayload,parseCompanyReceipts,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
 export interface PortalAPI {
   readonly realIntake?: IntakeAPI;
   readonly mode: "access-pilot" | "fixture";
@@ -23,10 +23,10 @@ const uuid = (id:string)=> { if(!invitationId(id)) throw new Error("INVALID_ID")
 // Dedicated company request-only API. No dispatch, quote, job or payment endpoints.
 async function stableRequest(parts:string[]){
  const bytes=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(parts))));
- const h=Array.from(bytes).map(x=>x.toString(16).padStart(2,"0")).join("");
+ const h=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
  return h.slice(0,8)+"-"+h.slice(8,12)+"-8"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
 }
-function createCompanyIntakeAPI(client:ReturnType<typeof createClient>,requireAccess:(company:Company)=>Promise<void>,operations:boolean):IntakeAPI {
+function createCompanyIntakeAPI(client:ReturnType<typeof createClient>,requireAccess:(company:Company)=>Promise<void>,operations:boolean,mediaConfig?:{url:string;key:string}):IntakeAPI {
  const list=async(company:Company)=>{await requireAccess(company);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25});if(error||!Array.isArray(data)||data.length>50)throw Error("INTAKE");return data.map(x=>parseIntake(x,company))};
  const action=async(company:Company,row:IntakeSummary,action:string,target:string)=>{
    await requireAccess(company);
@@ -37,8 +37,28 @@ function createCompanyIntakeAPI(client:ReturnType<typeof createClient>,requireAc
    if(action==="accept_quote"&&(data.quote_id!==target||data.accepted!==true))throw Error("INTAKE_QUOTE");
    if(action==="accept_revision"&&(data.revision_id!==target||data.accepted!==true))throw Error("INTAKE_QUOTE");
  };
+
+ const listReceipts=async(company:Company,row:IntakeSummary)=>{
+   await requireAccess(company);
+   const {data,error}=await client.rpc("tuktuk_company_portal_receipts_v5",{p_company:company.id,p_intake:uuid(row.id)});
+   if(error)throw Error("RECEIPTS");return parseCompanyReceipts(data);
+ };
  return {list,async submit(company,deliveries,key){await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");return parseIntake(data,company)},
  ...(operations?{
+ listReceipts,
+ async receiptMedia(company:Company,row:IntakeSummary,receipt:string,kind:"signature"|"photo"){
+   if(!mediaConfig||!["signature","photo"].includes(kind)||!(await listReceipts(company,row)).some(r=>r.receipt_id===receipt))throw Error("RECEIPT");
+   await requireAccess(company);const {data:{session}}=await client.auth.getSession();if(!session)throw Error("AUTH");
+   const response=await fetch(mediaConfig.url+"/functions/v1/company-delivery-media",{method:"POST",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(30000),
+    headers:{Authorization:"Bearer "+session.access_token,apikey:mediaConfig.key,"Content-Type":"application/json","X-Entrega-Operacion":"read"},
+    body:JSON.stringify({receipt,kind})});
+   const expected=kind==="signature"?"image/png":"image/jpeg";
+   if(!response.ok||response.headers.get("content-type")?.split(";")[0]!==expected)throw Error("RECEIPT");
+   const blob=await response.blob();if(blob.size<=0||blob.size>(kind==="signature"?1048576:5242880))throw Error("RECEIPT");
+   await requireAccess(company);
+   if(!(await listReceipts(company,row)).some(r=>r.receipt_id===receipt))throw Error("RECEIPT");
+   return blob;
+ },
  async prepareQuote(company:Company,intake:IntakeSummary){
    await requireAccess(company);
    const row=(await list(company)).find(x=>x.id===intake.id);
@@ -100,7 +120,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
  }
  return {
   mode:"access-pilot",
-  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true")}:{}),
+  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY})}:{}),
   ...(reviewEnabled?{async reviewList(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");return reviewSummary(data,company.id)}}:{}),
   currentActor,
   subscribe(fn){let timer:ReturnType<typeof setTimeout>|undefined;const {data}=client.auth.onAuthStateChange(()=>{clearTimeout(timer);timer=setTimeout(fn,0)});return()=>{clearTimeout(timer);data.subscription.unsubscribe()}},

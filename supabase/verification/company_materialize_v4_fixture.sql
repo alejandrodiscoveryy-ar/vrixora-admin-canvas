@@ -80,6 +80,7 @@ begin
  x:=app_private.tuktuk_company_portal_quote_action_v5(c,m.intake_id,'accept_quote',q,'00000000-0000-0000-0000-000000000982');
  if x->>'accepted'<>'true' then raise exception 'quote acceptance missing';end if;
  if not exists(select 1 from jsonb_array_elements(app_private.tuktuk_company_portal_progress_v5(c,25)) a where a->>'quote_id'=q::text and a->>'state'='quote_accepted') then raise exception 'acceptance not listed';end if;
+ if public.tuktuk_company_portal_receipts_v5(c,m.intake_id)<>'[]'::jsonb then raise exception 'unexpected receipt';end if;
  if has_function_privilege('authenticated','public.tuktuk_company_portal_quote_action_v5(uuid,uuid,text,uuid,uuid)','execute') then raise exception 'premature grant';end if;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);

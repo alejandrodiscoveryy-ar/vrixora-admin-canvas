@@ -37,7 +37,7 @@ Deno.serve(async req=>{
       return readExact(asset);
     },
     recordVerified:(actor,intent,kind,object,mime,size,sha)=>rpc<boolean>("service_tuktuk_company_verify_delivery_asset",{p_actor:actor,p_intent:intent,p_kind:kind,p_object:object,p_mime:mime,p_size:size,p_sha:sha}),
-    receiptAsset:(actor,receipt,kind:Kind)=>rpc<VerifiedAsset>("service_tuktuk_company_receipt_asset",{p_actor:actor,p_receipt:receipt,p_kind:kind}),
+    receiptAsset:(actor,receipt,kind:Kind)=>rpc<VerifiedAsset>("service_tuktuk_company_receipt_asset_v5",{p_actor:actor,p_receipt:receipt,p_kind:kind}),
     readExact,
   });
   const response=await handle(req);

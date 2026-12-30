@@ -56,7 +56,7 @@ test("synthetic route intentions and business contacts stay outside company proj
 
 test("real intake is independent, opt-in and restricted to its two tenant RPCs",()=>{
  const p=file("src/features/empresas-candidate/portal-api.ts"), [adapter,access]=p.split("export function createAccessPilotAPI");
- expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess)}:{}');
+ expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY})}:{}');
  const only=adapter.split("function createCompanyIntakeAPI")[1].split("// Production access-only pilot:")[0];expect(only).toContain("await requireAccess(company)");expect(only).toContain('client.rpc("tuktuk_company_portal_intake_list_v3"');expect(only).toContain('client.rpc("tuktuk_company_portal_intake_submit_v3"');expect((only.match(/client\.rpc\(/g)||[]).length).toBe(2);expect(only).not.toMatch(/\.from\(|accept\s*\(|service_role|job|wallet|mapbox/);
  const q=file("docs/security/tuktuk-company-portal-intake-candidate.sql");expect(q).toContain("tuktuk_company_access_pilot_context");expect(q).toContain("tuktuk_company_intake_policy_v3");expect(q).not.toMatch(/grant execute/i);
 });
