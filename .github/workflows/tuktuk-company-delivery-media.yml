@@ -1,0 +1,19 @@
+name: Empresas private delivery media (disabled)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/company-delivery-media/**'
+      - '.github/workflows/tuktuk-company-delivery-media.yml'
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/company-delivery-media/index.ts
+      - run: deno test --no-prompt supabase/functions/company-delivery-media/handler_test.ts
