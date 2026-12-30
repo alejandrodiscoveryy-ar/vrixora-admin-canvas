@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'docs/security/tuktuk-company-direct-disabled-schema.sql'
+      - 'supabase/migrations/20261230011202_tuktuk_company_direct_disabled_schema_v4.sql'
       - 'supabase/verification/company_direct_disabled_schema_fixture.sql'
       - '.github/workflows/tuktuk-company-direct-disabled-schema.yml'
 permissions:
@@ -26,4 +27,8 @@ jobs:
       - name: Exact deployed company history plus disabled schema, no activation
         env:
           PGPASSWORD: synthetic
-        run: psql -h 127.0.0.1 -U postgres -d company_disabled -v ON_ERROR_STOP=1 -f supabase/verification/company_direct_disabled_schema_fixture.sql
+        run: |
+          set -euo pipefail
+          cmp docs/security/tuktuk-company-direct-disabled-schema.sql supabase/migrations/20261230011202_tuktuk_company_direct_disabled_schema_v4.sql
+          echo '6996b03cfda22f930bcc19446634894b37307dc0d9d3668c7d573f76d77ee937  supabase/migrations/20261230011202_tuktuk_company_direct_disabled_schema_v4.sql' | sha256sum -c -
+          psql -h 127.0.0.1 -U postgres -d company_disabled -v ON_ERROR_STOP=1 -f supabase/verification/company_direct_disabled_schema_fixture.sql
