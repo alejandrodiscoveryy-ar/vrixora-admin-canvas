@@ -7,17 +7,19 @@ const a="00000000-0000-0000-0000-000000000301",b="00000000-0000-0000-0000-000000
 const params=new URLSearchParams(location.search),role=params.get("role")||"manager",admin=params.get("admin")==="1";
 const ctx={org_id:a,project_id:FLEET_PROJECT,name:"Ficticia A",role,service:"own_fleet"},other={...ctx,org_id:b,name:"Ficticia B"};
 let actor={id:u,email:"fixture@example.test"} as {id:string;email:string}|null,listener=()=>{};
-let rows:any[]=[],parcels:any[]=[],latest:any=null,orgs:any[]=[],preparedVehicles:any[]=[],preparedStaff=0;
+let rows:any[]=[],parcels:any[]=[],orderContents:any[]=[],latest:any=null,orgs:any[]=[],preparedVehicles:any[]=[],preparedStaff=0;
 const review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999";let evidenceState="location_pending";const loadId="00000000-0000-0000-0000-000000000A03";let recordedParcels:any=null,recordedVehicles:any=null;
 const calls:string[]=[];(window as any).calls=calls;
-const client={async rpc(name:string,args:Record<string,any>){calls.push(name);let data:unknown=null;const op=name.replace("tuktuk_fleet_","").replace("_v1","");
+const client={async rpc(name:string,args:Record<string,any>){calls.push(name);let data:unknown=null;const op=name.replace("tuktuk_fleet_","").replace(/_v[12]$/,"");
  switch(op){
  case "contexts":data=role==="none"?[]:role==="manager"?[ctx,other]:[ctx];break;
  case "context":data=args.p_org===a?ctx:args.p_org===b&&role==="manager"?other:null;break;
  case "list_batches":data=args.p_org===a?rows:[];break;
  case "batch_details":data=parcels;break;
+ case "order_contents_read":data=orderContents;break;
  case "roster":data=[{id:vehicle,vehicle_code:"A1",category:"triciclo",max_weight_g:null,cargo_length_mm:null,cargo_width_mm:null,cargo_height_mm:null}];break;
  case "latest_draft":data=latest;break;
+ case "submit_order_batch":orderContents=args.p_contents;
  case "submit_batch":parcels=args.p_deliveries;rows=[{id,created_at:"2026-12-30T00:00:00Z",deliveries:parcels.length,unknown_load:parcels.length,latest_draft_id:null}];data=id;break;
  case "save_draft":latest={id:rev,batch_id:id,revision:1,pickup:args.p_pickup,depart_local:args.p_depart_local,state:"draft_unverified",routes:args.p_routes.map((r:any,i:number)=>({...r,ordinal:i+1}))};rows[0].latest_draft_id=rev;data=rev;break;
  case "review_locations":evidenceState="network_pending";data=review;break;

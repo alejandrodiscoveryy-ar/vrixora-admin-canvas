@@ -2,6 +2,7 @@ import {createClient} from "@supabase/supabase-js";
 import {z} from "zod";
 import {TUKTUK_PRODUCTION_REF,invitationId,type Actor,type Delivery} from "./portal-model";
 import {intakePayload} from "./company-intake-model";
+import type {OrderContents} from "./own-fleet-order-import";
 
 export const FLEET_PROJECT="dfb41cea-a812-46f2-b511-7a60bd3d78af";
 export const FLEET_AUTH_KEY="vrixora-empresa-own-fleet-auth-v1";
@@ -17,6 +18,9 @@ const context=z.object({org_id:uuid,project_id:uuid,name,role,service:z.literal(
 const vehicle=z.object({id:uuid,vehicle_code:z.string().min(1).max(40),category,max_weight_g:measure,cargo_length_mm:measure,cargo_width_mm:measure,cargo_height_mm:measure});
 const batch=z.object({id:uuid,created_at:z.string().refine(x=>Number.isFinite(Date.parse(x))),deliveries:count.min(1).max(500),unknown_load:count.max(500),latest_draft_id:uuid.nullable()}).refine(x=>x.unknown_load<=x.deliveries);
 const parcel=z.object({parcel_key:z.string().min(1).max(80),recipient_name:z.string().min(1).max(120),address:z.string().min(1).max(300),phone:z.string().regex(/^\+?[0-9]{8,15}$/),alternate_phone:z.string().regex(/^\+?[0-9]{8,15}$/).nullable(),reference:z.string().min(1).max(300),weight_g:measure,length_mm:measure,width_mm:measure,height_mm:measure,window_from:z.string().nullable(),window_until:z.string().nullable()});
+const productLine=z.object({name:z.string().min(1).max(240),quantity:z.string().regex(/^\d{1,7}(?:\.\d{1,3})?$/).refine(x=>Number(x)>0).nullable(),unit:z.string().min(1).max(40).nullable()}).strict();
+const orderContent=z.object({parcel_key:z.string().min(1).max(80),order_ref:z.string().min(1).max(100).nullable(),package_count:z.number().int().min(1).max(500).nullable(),products:z.array(productLine).max(100)}).strict();
+export type FleetOrderContent=z.infer<typeof orderContent>;
 const route=z.object({category,vehicle_id:uuid.nullable(),parcel_keys:z.array(z.string().min(1).max(80)).min(1).max(500)});
 const draft=z.object({id:uuid,batch_id:uuid,revision:count.min(1),pickup:z.string().min(1).max(300),depart_local:z.string().nullable(),state:z.literal("draft_unverified"),routes:z.array(route.extend({ordinal:count.min(1)})).min(1).max(50)});
 const org=z.object({org_id:uuid,transport_company_id:uuid.nullable(),name,active:z.boolean(),own_fleet_enabled:z.boolean(),staff_active:count,vehicles_active:count});
@@ -42,8 +46,8 @@ export type FleetVehicle=z.infer<typeof vehicle>;
 export type FleetOrg=z.infer<typeof org>;
 export type FleetAdminDetail=z.infer<typeof adminDetail>;
 type RPC={rpc(name:string,args:Record<string,unknown>):PromiseLike<{data:unknown;error:unknown}>};
-const rpc=async<T>(client:RPC,method:string,args:Record<string,unknown>,schema:z.ZodType<T>):Promise<T>=>{
- const {data,error}=await client.rpc("tuktuk_fleet_"+method+"_v1",{p_project:FLEET_PROJECT,...args});if(error)throw Error("FLEET_RPC");return schema.parse(data);
+const rpc=async<T>(client:RPC,method:string,args:Record<string,unknown>,schema:z.ZodType<T>,version:"v1"|"v2"="v1"):Promise<T>=>{
+ const {data,error}=await client.rpc("tuktuk_fleet_"+method+"_"+version,{p_project:FLEET_PROJECT,...args});if(error)throw Error("FLEET_RPC");return schema.parse(data);
 };
 export function fleetEnabled(flag:string|undefined,url:string|undefined,ref:string|undefined,origin:string):boolean {
  return flag==="true"&&url==="https://"+TUKTUK_PRODUCTION_REF+".supabase.co"&&ref===TUKTUK_PRODUCTION_REF&&origin==="https://admin.vrixora.com";
@@ -67,7 +71,7 @@ export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|nul
   const fresh=await rpc(client,"context",{p_org:uuid.parse(c.org_id)},context.nullable());
   if(!fresh||fresh.org_id!==c.org_id||fresh.project_id!==c.project_id||fresh.role!==c.role||(await currentActor())?.id!==expected)throw Error("FLEET_SCOPE");
  }
- const call=async<T>(c:FleetContext,method:string,args:Record<string,unknown>,schema:z.ZodType<T>)=>{const actor=await currentActor();if(!actor)throw Error("AUTH");await authorize(c,actor.id);const r=await rpc(client,method,{p_org:c.org_id,...args},schema);await authorize(c,actor.id);return r};
+ const call=async<T>(c:FleetContext,method:string,args:Record<string,unknown>,schema:z.ZodType<T>,version:"v1"|"v2"="v1")=>{const actor=await currentActor();if(!actor)throw Error("AUTH");await authorize(c,actor.id);const r=await rpc(client,method,{p_org:c.org_id,...args},schema,version);await authorize(c,actor.id);return r};
  async function evidence(c:FleetContext,id:string){const r=await call(c,"evidence_status",{p_draft:uuid.parse(id)},evidenceStatus);if(r.draft_id!==id)throw Error("FLEET_SCOPE");return r}
  return {
   contexts,
@@ -89,6 +93,17 @@ export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|nul
   details:(c:FleetContext,id:string)=>call(c,"batch_details",{p_batch:uuid.parse(id)},z.array(parcel).min(1).max(500)),
   latest:async(c:FleetContext,id:string)=>{const r=await call(c,"latest_draft",{p_batch:uuid.parse(id)},draft.nullable());if(r&&r.batch_id!==id)throw Error("FLEET_SCOPE");return r},
   submit:(c:FleetContext,items:Delivery[],key:string)=>call(c,"submit_batch",{p_key:uuid.parse(key),p_deliveries:intakePayload(items)},uuid),
+  orderContents:(c:FleetContext,id:string)=>call(c,"order_contents_read",{p_batch:uuid.parse(id)},z.array(orderContent).max(500),"v2"),
+  async submitOrders(c:FleetContext,items:Delivery[],contents:Record<string,OrderContents>,key:string){
+   if(!items.length||items.length>500||new Set(items.map(x=>x.key)).size!==items.length||Object.keys(contents).length!==items.length||items.some(x=>!Object.hasOwn(contents,x.key)))throw Error("ORDER_SCOPE");
+   const expected=z.array(orderContent).min(1).max(500).parse(items.map(item=>{const x=contents[item.key];return {parcel_key:item.key,order_ref:x.orderRef,package_count:x.packageCount,products:x.products}}));
+   const orderRefs=expected.flatMap(x=>x.order_ref===null?[]:[x.order_ref]);if(new Set(orderRefs).size!==orderRefs.length)throw Error("ORDER_DUPLICATE");
+   const id=await call(c,"submit_order_batch",{p_key:uuid.parse(key),p_deliveries:intakePayload(items),p_contents:expected},uuid,"v2");
+   const actual=await call(c,"order_contents_read",{p_batch:id},z.array(orderContent).max(500),"v2");
+   const canonical=(rows:FleetOrderContent[])=>JSON.stringify([...rows].sort((a,b)=>a.parcel_key.localeCompare(b.parcel_key)));
+   if(canonical(expected)!==canonical(actual))throw Error("ORDER_VERIFY");
+   return id;
+  },
   save:async(c:FleetContext,batchId:string,parent:string|null,key:string,pickup:string,depart:string|null,routes:FleetRoute[])=>{
    const rs=z.array(route).min(1).max(50).parse(routes);const keys=rs.flatMap(r=>r.parcel_keys);if(new Set(keys).size!==keys.length)throw Error("DUPLICATE");
    const vehicles=rs.flatMap(r=>r.vehicle_id?[r.vehicle_id]:[]);if(new Set(vehicles).size!==vehicles.length)throw Error("DUPLICATE");

@@ -74,6 +74,9 @@ async function strings(zip:BoundedXlsxZip):Promise<string[]>{
 }
 function colIndex(ref:string,row:number){const m=/^([A-Z]{1,3})([1-9][0-9]{0,6})$/.exec(ref);if(!m||Number(m[2])!==row)fail();let n=0;for(const c of m[1])n=n*26+c.charCodeAt(0)-64;return n-1}
 const phoneHeader=(raw:string)=>/^(telefono( principal| de contacto| 1| alternativo| 2| secundario)?|celular|movil|otro telefono)$/.test(raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g," ").trim());
+// A numeric order reference with custom display formatting or beyond Excel's
+// exact integer precision may have lost leading zeros. Never guess the ID.
+const orderReferenceHeader=(raw:string)=>/^(pedido|id pedido|id de pedido|numero de pedido|numero pedido|referencia pedido|orden|id orden|id de orden)$/.test(raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g," ").trim());
 const timeHeader=(raw:string)=>/^(desde|hasta|entrega desde|entrega hasta|hora desde|hora hasta|hora inicial|hora final)$/.test(raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/[^a-z0-9]+/g," ").trim());
 function cellValue(cell:Element,shared:string[],allStyles:Style[],header:string):string {
  if(one(cell,"f"))return "=FÓRMULA NO IMPORTADA";
@@ -86,6 +89,7 @@ function cellValue(cell:Element,shared:string[],allStyles:Style[],header:string)
  if(!raw)return "";if(raw.length>4096)fail("IMPORT_CELL");
  const styleIndex=indexOf(cell.getAttribute("s")??"0",allStyles.length-1),style=allStyles[styleIndex];if(!style)fail();
  if(phoneHeader(header)){if(!/^\d{8,15}$/.test(raw)||![0,1,49].includes(style.numFmtId))return "=TELÉFONO NUMÉRICO NO CONFIRMADO";return raw;}
+ if(orderReferenceHeader(header)){if(!/^\d{1,15}$/.test(raw)||![0,1,49].includes(style.numFmtId))return "=REFERENCIA NUMÉRICA NO CONFIRMADA";return raw;}
  if(timeHeader(header)&&style.time){
   if(!/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(raw))return "=HORARIO NO IMPORTADO";
   const n=Number(raw),minutes=Math.round(n*1440);

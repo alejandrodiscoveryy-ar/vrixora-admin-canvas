@@ -70,3 +70,20 @@ test("capacity review requires explicit attestation, scoped source digest and ex
  await expect(api.reviewLoad(c,rev,batch,source.source_digest,{one:{...m,weight_g:1.2}},{[a]:m},true)).rejects.toThrow();
  expect(calls).toBe(0);expect(await api.reviewLoad(c,rev,batch,source.source_digest,{one:m},{[a]:m},true)).toBe(review);expect(calls).toBe(1);
 });
+test("own fleet order contents go through one atomic v2 call with exact scoped readback",async()=>{
+ const delivery={key:"one",recipientName:"Ficticia",address:"Calle A",reference:"Portal",phone:"50000000",alternatePhone:"",kg:null,length:null,width:null,height:null,from:"",until:""};
+ const contents={one:{orderRef:"F1",packageCount:null,products:[{name:"A",quantity:"2",unit:"unidad"},{name:"B",quantity:null,unit:null}],sourceRows:[2,3]}};
+ let actual:unknown=null,corrupt=false,writes=0;
+ const api=createFleetDataAPI({rpc(name,args){
+  if(name.includes("context"))return Promise.resolve({data:c,error:null});
+  if(name==="tuktuk_fleet_submit_order_batch_v2"){
+   writes++;expect(args.p_org).toBe(a);expect(args.p_deliveries).toHaveLength(1);actual=args.p_contents;return Promise.resolve({data:batch,error:null});
+  }
+  if(name==="tuktuk_fleet_order_contents_read_v2")return Promise.resolve({data:corrupt?[]:actual,error:null});
+  throw Error("unexpected "+name)
+ }},async()=>actor);
+ expect(await api.submitOrders(c,[delivery],contents,batch)).toBe(batch);
+ expect(await api.orderContents(c,batch)).toEqual([{parcel_key:"one",order_ref:"F1",package_count:null,products:contents.one.products}]);
+ await expect(api.submitOrders(c,[delivery],{},batch)).rejects.toThrow();expect(writes).toBe(1);
+ corrupt=true;await expect(api.submitOrders(c,[delivery],contents,batch)).rejects.toThrow("ORDER_VERIFY");
+});
