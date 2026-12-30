@@ -162,7 +162,7 @@ test("swap activity is optional and measured separately from occupancy",()=>{
 
 test("Impulsa cron health tolerates scheduler jitter without suppressing failures",()=>{
   const prior=read("supabase/migrations/20261207004743_system_health_cron_retention_aware_alert.sql");
-  const next=read("supabase/migrations/20261230120500_system_health_impulsa_cron_grace.sql");
+  const next=read("supabase/migrations/20261230121659_system_health_impulsa_cron_grace.sql");
   const body = sql => sql.slice(sql.indexOf("CREATE OR REPLACE FUNCTION"));
   assert.equal(body(next),body(prior).replace("('marketplace-impulsa-reconcile-v1',5)","('marketplace-impulsa-reconcile-v1',7)"));
   const threshold=Number(next.match(/\('marketplace-impulsa-reconcile-v1',(\d+)\)/)[1])*60_000;
