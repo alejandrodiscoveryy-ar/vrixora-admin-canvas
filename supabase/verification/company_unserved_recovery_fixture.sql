@@ -1,6 +1,9 @@
 \set ON_ERROR_STOP on
 \ir ../../docs/security/tuktuk-company-unserved-recovery-v7-candidate.sql
 begin;
+-- This final fixture runs in a new psql session after concurrent checks.
+select set_config('vquote.ca',(select id::text from public.tuktuk_company_accounts where name='Print Market verified fixture'),true);
+select set_config('vquote.order',(select o.id::text from public.tuktuk_company_orders o join public.tuktuk_company_parcels p on p.order_id=o.id where o.company_id=current_setting('vquote.ca')::uuid and p.parcel_key='Q1'),true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 do $$begin
  if has_function_privilege('authenticated','public.admin_tuktuk_company_cancel_unserved_order_v7(uuid,uuid,text,uuid)','execute')
