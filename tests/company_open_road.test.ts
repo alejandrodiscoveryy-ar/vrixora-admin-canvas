@@ -1,0 +1,21 @@
+import {test,expect} from "bun:test";
+import {readFileSync} from "node:fs";
+import {gunzipSync} from "node:zlib";
+import {createHash} from "node:crypto";
+import {HavanaOpenIndex} from "../src/features/admin/havana-open-geocoder";
+import {HavanaRoadGraph,estimateRoadPlan,roadDistance} from "../src/features/admin/havana-road-graph";
+const base=new URL("../public/assets/empresas/",import.meta.url);
+const blob=Buffer.concat([0,1,2].map(i=>readFileSync(new URL("havana-road-v1.part"+i+".bin",base))));
+const raw=gunzipSync(blob),graph=new HavanaRoadGraph(raw);
+const index=new HavanaOpenIndex(JSON.parse(gunzipSync(readFileSync(new URL("havana-open-v1.json.gz",base))).toString("utf8")));
+test("exact open road assets and reproducible validated road estimates",()=>{
+ expect(createHash("sha256").update(blob).digest("hex")).toBe("44d6a9eca010ea655c257243ed04360050f688bb51f384abadff8a578c8eab4d");
+ expect(createHash("sha256").update(raw).digest("hex")).toBe("a3dced28844f3243a336be625a3a2f34895d23f8bde9141de51dab82eaff3af1");
+ const a=index.locate("Calle I e/ 15 y 17, Vedado")!.point,b=index.locate("Infanta entre San Lázaro y Jovellar, Centro Habana")!.point;
+ const result=graph.solve(a,b);expect(result.distanceM).toBeGreaterThan(roadDistance(a,b)*.9);
+ expect(result.distanceM).toBeLessThan(3000);expect(result.startSnapM).toBeLessThan(100);
+ expect(graph.validate(a,b,result.edges)).toEqual(result);
+ expect(()=>graph.validate(a,b,[...result.edges].reverse())).toThrow();
+ const plan=estimateRoadPlan(graph,a,[b]);expect(plan.distanceM).toBe(result.distanceM);
+ expect(()=>graph.solve(a,{lat:23.3,lon:-82.7})).toThrow();
+});
