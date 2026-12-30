@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'src/features/admin/havana-open-geocoder.ts'
+      - 'src/features/admin/company-distribution-planner.ts'
       - 'src/features/admin/CompanyRouteDraftPanel.tsx'
       - 'public/assets/empresas/**'
       - 'tests/company_open_proximity*'
@@ -23,7 +24,7 @@ jobs:
       - name: Offline browser geometry proposal
         run: |
           mkdir -p "$RUNNER_TEMP/proximity/assets/empresas" "$RUNNER_TEMP/proximity-pw"
-          cp public/assets/empresas/havana-open-v1.json.gz "$RUNNER_TEMP/proximity/assets/empresas/"
+          cp public/assets/empresas/havana-open-v1.json.gz public/assets/empresas/havana-road-v1.part*.bin "$RUNNER_TEMP/proximity/assets/empresas/"
           bun build tests/company_open_proximity_fixture.tsx --target browser --outfile "$RUNNER_TEMP/proximity/app.js"
           printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/proximity/index.html"
           npm install --prefix "$RUNNER_TEMP/proximity-pw" playwright@1.51.1
