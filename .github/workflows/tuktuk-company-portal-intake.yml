@@ -44,6 +44,7 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --frozen-lockfile
+      - run: bun test tests/company_portal_intake_import.test.ts
       - name: Browser fixture isolated from production
         run: |
           mkdir -p "$RUNNER_TEMP/intake" "$RUNNER_TEMP/intake-pw"

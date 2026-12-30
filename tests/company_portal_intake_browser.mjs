@@ -19,4 +19,43 @@ assert.equal(await p.getByRole("button",{name:"Aceptar cotización"}).count(),0)
 await p.getByRole("button",{name:"Nueva solicitud"}).click();
 await p.getByLabel("Nombre de quien recibe").waitFor();
 assert.deepEqual(errors,[]);
-await p.close();console.log(width+"px submission, terminal cancellation, and safe new request");}}finally{await b.close()}
+await p.goto("http://127.0.0.1:8920/?import=1");
+const importer=p.getByLabel("Importación de pedidos");
+await importer.getByText("Importar pedidos desde hoja de cálculo",{exact:true}).click();
+const header="Nombre;Teléfono principal;Dirección;Municipio;Reparto;Referencia;Peso (kg);Producto";
+const csv=header+"\r\nEntrega ficticia A;+53 50000000;Calle A;Cerro;Palatino;Esquina;1,5;Producto ficticio\r\nEntrega ficticia A;50000000;Calle A;Cerro;Palatino;Esquina;;Producto ficticio\r\nEntrega ficticia B;;Calle B;Plaza;;Referencia;;Producto ficticio";
+await importer.getByLabel("Archivo CSV o TSV").setInputFiles({name:"entregas-ficticias.csv",mimeType:"text/csv",buffer:Buffer.from(csv,"utf8")});
+const review=importer.getByLabel("Revisión de filas");
+await review.waitFor();
+await review.getByText("3 filas",{exact:true}).waitFor();
+await review.getByText("1 por corregir",{exact:true}).waitFor();
+await review.getByText("1 posibles duplicados",{exact:true}).waitFor();
+await review.getByText("1 seleccionadas",{exact:true}).waitFor();
+assert.equal(await review.getByRole("button",{name:"Incluir fila 3",exact:true}).getAttribute("aria-pressed"),"false");
+await review.getByRole("button",{name:"Incluir fila 3",exact:true}).click();
+await review.getByText("2 seleccionadas",{exact:true}).waitFor();
+await review.getByRole("button",{name:"Incluir fila 3",exact:true}).click();
+await review.getByText("1 seleccionadas",{exact:true}).waitFor();
+assert.equal(await review.getByRole("button",{name:"Incluir fila 4",exact:true}).isEnabled(),false);
+assert.equal(await review.getByRole("button",{name:"Agregar 1 fila(s) al borrador",exact:true}).isEnabled(),false);
+assert.equal(await p.getByRole("button",{name:"Enviar solicitud",exact:true}).isEnabled(),false);
+await review.getByRole("button",{name:"Editar fila 4",exact:true}).click();
+await review.getByLabel("Edición fila 4").getByLabel("Teléfono principal",{exact:true}).fill("50000001");
+await review.getByRole("button",{name:"Validar fila",exact:true}).click();
+await review.getByText("0 por corregir",{exact:true}).waitFor();
+await review.getByText("2 seleccionadas",{exact:true}).waitFor();
+await review.getByLabel("Entiendo que estas columnas no se importarán.").check();
+await review.getByRole("button",{name:"Agregar 2 fila(s) al borrador",exact:true}).click();
+await importer.getByText("2 paquete(s) incorporados al borrador. Todavía no se envió la solicitud.",{exact:true}).waitFor();
+assert.equal(await p.getByRole("button",{name:"Enviar solicitud",exact:true}).isEnabled(),true);
+// Re-importing the original file marks both already-added recipient rows and the
+// duplicate as possible matches; no silent double insertion.
+await importer.getByLabel("Pegar filas con cabecera").fill(header+"\nEntrega ficticia A;50000000;Calle A;Cerro;Palatino;Esquina;;Producto");
+await importer.getByRole("button",{name:"Revisar filas",exact:true}).click();
+await review.getByText("1 posibles duplicados",{exact:true}).waitFor();
+assert.equal(await review.getByRole("button",{name:"Agregar 0 fila(s) al borrador",exact:true}).isEnabled(),false);
+await review.getByRole("button",{name:"Descartar revisión",exact:true}).click();
+await p.getByRole("button",{name:"Enviar solicitud",exact:true}).click();
+await p.getByText("2 paquete(s) · Pendiente de revisión de TukTuk",{exact:true}).waitFor();
+assert.deepEqual(errors,[]);
+await p.close();console.log(width+"px submission, cancellation, local CSV review/edit, duplicate exclusion, explicit submit");}}finally{await b.close()}
