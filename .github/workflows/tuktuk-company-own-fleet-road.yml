@@ -1,0 +1,38 @@
+name: Empresas own fleet road and capacity preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/empresas-candidate/own-fleet-road-plan.ts'
+      - 'src/features/empresas-candidate/OwnFleetRoutePreview.tsx'
+      - 'src/features/empresas-candidate/OwnFleetPortal.tsx'
+      - 'src/features/admin/CompanyFleetPlanningExample.tsx'
+      - 'src/features/admin/company-distribution-planner.ts'
+      - 'src/features/admin/havana-open-geocoder.ts'
+      - 'src/features/admin/havana-road-graph.ts'
+      - 'public/assets/empresas/**'
+      - 'tests/company_own_fleet_road*'
+      - '.github/workflows/tuktuk-company-own-fleet-road.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_own_fleet_road.test.ts
+      - name: Own fleet reviewed road proposal offline browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/fleetroad/assets/empresas" "$RUNNER_TEMP/fleetroad-pw"
+          cp public/assets/empresas/havana-open-v1.json.gz public/assets/empresas/havana-road-v1.part*.bin "$RUNNER_TEMP/fleetroad/assets/empresas/"
+          bun build tests/company_own_fleet_road_fixture.tsx --target browser --outfile "$RUNNER_TEMP/fleetroad/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/fleetroad/index.html"
+          npm install --prefix "$RUNNER_TEMP/fleetroad-pw" playwright@1.51.1
+          "$RUNNER_TEMP/fleetroad-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8930 --bind 127.0.0.1 --directory "$RUNNER_TEMP/fleetroad" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8930/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/fleetroad-pw/package.json" node tests/company_own_fleet_road_browser.mjs
