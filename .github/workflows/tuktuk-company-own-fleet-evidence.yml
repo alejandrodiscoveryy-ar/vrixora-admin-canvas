@@ -1,0 +1,63 @@
+name: Empresas own fleet network evidence (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-route-evidence-candidate.sql'
+      - 'supabase/verification/company_own_fleet_route_evidence_fixture.sql'
+      - 'supabase/verification/company_own_fleet_adapters_fixture.sql'
+      - 'supabase/functions/company-own-fleet-network/**'
+      - 'supabase/functions/company-osm-proof/**'
+      - 'src/features/empresas-candidate/own-fleet-api.ts'
+      - 'src/features/empresas-candidate/OwnFleetPortal.tsx'
+      - 'src/features/empresas-candidate/OwnFleetRoutePreview.tsx'
+      - 'tests/company_own_fleet_evidence_browser.mjs'
+      - '.github/workflows/tuktuk-company-own-fleet-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_network_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Own fleet immutable location and service-only network evidence
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d own_fleet_network_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_route_evidence_fixture.sql
+  edge-typecheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.10
+      - run: deno check supabase/functions/company-own-fleet-network/index.ts
+  client:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_own_fleet_adapters.test.ts supabase/functions/company-own-fleet-network/planner_test.ts
+      - name: Browser, explicit evidence candidate only
+        run: |
+          mkdir -p "$RUNNER_TEMP/evidence/assets/empresas" "$RUNNER_TEMP/evidence-pw"
+          cp public/assets/empresas/havana-open-v1.json.gz public/assets/empresas/havana-road-v1.part*.bin "$RUNNER_TEMP/evidence/assets/empresas/"
+          bun build tests/company_own_fleet_adapters_fixture.tsx --target browser --outfile "$RUNNER_TEMP/evidence/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/evidence/index.html"
+          npm install --prefix "$RUNNER_TEMP/evidence-pw" playwright@1.51.1
+          "$RUNNER_TEMP/evidence-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8931 --bind 127.0.0.1 --directory "$RUNNER_TEMP/evidence" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8931/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/evidence-pw/package.json" node tests/company_own_fleet_evidence_browser.mjs

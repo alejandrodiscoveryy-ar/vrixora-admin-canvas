@@ -8,6 +8,7 @@ const params=new URLSearchParams(location.search),role=params.get("role")||"mana
 const ctx={org_id:a,project_id:FLEET_PROJECT,name:"Ficticia A",role,service:"own_fleet"},other={...ctx,org_id:b,name:"Ficticia B"};
 let actor={id:u,email:"fixture@example.test"} as {id:string;email:string}|null,listener=()=>{};
 let rows:any[]=[],parcels:any[]=[],latest:any=null,orgs:any[]=[],preparedVehicles:any[]=[],preparedStaff=0;
+const review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999";let evidenceState="location_pending";
 const calls:string[]=[];(window as any).calls=calls;
 const client={async rpc(name:string,args:Record<string,any>){calls.push(name);let data:unknown=null;const op=name.replace("tuktuk_fleet_","").replace("_v1","");
  switch(op){
@@ -19,6 +20,8 @@ const client={async rpc(name:string,args:Record<string,any>){calls.push(name);le
  case "latest_draft":data=latest;break;
  case "submit_batch":parcels=args.p_deliveries;rows=[{id,created_at:"2026-12-30T00:00:00Z",deliveries:parcels.length,unknown_load:parcels.length,latest_draft_id:null}];data=id;break;
  case "save_draft":latest={id:rev,batch_id:id,revision:1,pickup:args.p_pickup,depart_local:args.p_depart_local,state:"draft_unverified",routes:args.p_routes.map((r:any,i:number)=>({...r,ordinal:i+1}))};rows[0].latest_draft_id=rev;data=rev;break;
+ case "review_locations":evidenceState="network_pending";data=review;break;
+ case "evidence_status":data={draft_id:rev,review_id:evidenceState==="location_pending"?null:review,proof_id:evidenceState==="network_checked_only"?proof:null,state:evidenceState};break;
  case "admin_orgs":data=orgs;break;
  case "transport_choices":data=orgs.length?[]:[{id:b,name:"Transporte ficticio"}];break;
  case "prepare_org":orgs=[{org_id:a,transport_company_id:args.p_transport_company,name:args.p_own_name||"Transporte ficticio",active:true,own_fleet_enabled:false,staff_active:0,vehicles_active:0}];data=a;break;
@@ -28,5 +31,5 @@ const client={async rpc(name:string,args:Record<string,any>){calls.push(name);le
  default:throw Error("UNEXPECTED "+name)
  }return {data,error:null}}};
 const currentActor=async()=>actor;
-const api:FleetPortalAPI={...createFleetDataAPI(client,currentActor),currentActor,subscribe(fn){listener=fn;return ()=>{}},async signIn(){},async signOut(){actor=null;listener()}};
+const api:FleetPortalAPI={...createFleetDataAPI(client,currentActor,async()=>{calls.push("edge_network");evidenceState="network_checked_only";return {proof_id:proof,state:evidenceState}}),currentActor,subscribe(fn){listener=fn;return ()=>{}},async signIn(){},async signOut(){actor=null;listener()}};
 createRoot(document.getElementById("root")!).render(admin?<CompanyOwnFleetAdminPanel api={createFleetAdminAPI(client,async()=>{})}/>:<OwnFleetPortal api={api} logoUrl="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"/>);
