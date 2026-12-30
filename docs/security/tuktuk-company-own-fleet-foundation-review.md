@@ -1,0 +1,27 @@
+# Empresas: identidad logística y flota propia (candidato, sin activar)
+
+## Decisión
+
+Se preservan dos servicios independientes. El transporte contratado a TukTuk continúa con su cuenta empresarial, historial de contratos y reglas de asignación personal a conductores verificados con saldo real disponible. El software para flota propia no necesita contratar transporte TukTuk ni crear una tarifa, billetera, comisión, ayudante o conductor verificado de TukTuk.
+
+La tabla de cuentas de transporte exige `current_version > 0`; la versión no admite NULL y los contratos exigen tarifa positiva. Una revisión de las funciones existentes muestra que aceptación, revisión, cotización, preparación y edición de contratos dependen de esa versión. Crear una cuenta logística mediante el RPC de contrato con una tarifa ficticia, o alterar la columna por una corrección aislada, mezclaría productos y podría romper los históricos.
+
+En esta fase el registro nuevo es una organización logística de identidad estable, vinculable de forma expresa uno-a-uno a una cuenta de transporte existente. Si no contrata transporte, tiene nombre propio y **no** crea ninguna cuenta/contrato de transporte. Si ya contrata ambos, el nombre de la cuenta vinculada se reutiliza sin duplicarlo. Si en el futuro una entidad solo logística contrata transporte, se necesita una operación de enlace explícita, auditable, sin cambiar su identidad org_id; no se hace en este candidato. Un futuro directorio/Ficha 360 unifica por el enlace exacto, nunca por coincidencia aproximada de nombres. Los datos de contacto para una nueva organización solo logística se definirán en la fase de ficha comercial, no se inventan ni se usan los de otra empresa.
+
+La habilitación de software, personal y flota es independiente de la situación de transporte. Desactivar el contrato/cuenta de transporte no convierte una habilitación de software autorizada en inválida ni la activa. Si se requiere suspender a la empresa de ambos servicios, se desactivan explícitamente ambas vías. La pertenencia a transporte no da pertenencia al software ni a la inversa.
+
+## Controles del candidato
+
+- Tablas exclusivamente en app_private. RLS habilitada por defecto, sin políticas permisivas, sin grants a public, anon, authenticated o service_role; ningún RPC público ni seed real.
+- Preparación administrativa exige identidad Auth válida (confirmada y no anónima/vetada), propietario exacto del proyecto TukTuk, members.manage y marketplace.manage. La empresa no adquiere un rol de proyecto. No se crean usuarios, invitaciones, altas de conductor, wallet, permisos ni comunicaciones.
+- Organización y habilitación propia se crean juntas en estado cerrado con solicitud idempotente; un enlace no puede apuntar a otro proyecto ni crearse dos veces. La reejecución con los mismos datos conserva identidad; si el mismo identificador pretende cambiar datos, se rechaza.
+- Personal propio preparado para identidad Auth existente y rol explícito manager, dispatcher o driver. Sin facultad de autoconcederse permisos. La preparación no activa, y las identidades con rol de proyecto no pueden adquirir esta vía. Repetición exacta no duplica, cambio de rol no se concede silenciosamente.
+- Vehículo propio identificado por código de la empresa, categoría y capacidad opcional declarada en unidades diferenciadas. Campos desconocidos NULL, no se inventan valores. Claves compuestas garantizan ámbito de empresa/proyecto, índice único por código normalizado por empresa; conflicto no sobrescribe capacidad. No hay disponibilidad, asignación ni custodia operativa todavía.
+- Lectura de contexto futura requiere organización activa, habilitación propia y personal activo, identidad Auth válida y ausencia de rol de proyecto en cada consulta. Solo manager/dispatcher ve su propio inventario activo acotado; el driver no puede listar la flota. Aún no tiene lectura/asignación de recorrido. El resumen del propietario no incluye datos económicos, contactos ni PII de personal.
+- Acceso, despacho, ejecución, cobros y GPS reales no se habilitan. No instalar otro proyecto Supabase ni contratar servicios.
+
+## Evidencia y puertas de integración
+
+La prueba aislada reconstruye las migraciones aplicadas de acceso/contacto y las formas existentes de Auth/proyecto. Se comprueba RLS y ACL de los roles, no hay seeds, no se altera historial de transporte, propietario único, idempotencia, FK compuesto, categorías/cargas y permisos. Cambios manuales exclusivamente en la base descartable simulan la eventual habilitación para verificar aislamiento entre dos empresas, roles, revocación inmediata, separación de transporte y falta de acceso por defecto. El candidato no contiene operación para habilitar esas filas.
+
+No convertir este archivo a migración de producción por un merge de documentación/código. Tras pasar PostgreSQL 17, faltan los permisos/flujo autorizado para aprovisionar y activar, integración de Admin/Ficha 360 y portal específico, alta/consentimiento del usuario de empresa, flota propia y operación de rutas versionadas, seguimiento durante servicio, custodia, evidencias, offline y comprobaciones de concurrencia de conductor/vehículo cuando una identidad también opere como conductor de TukTuk. Tarifa del software y condiciones comerciales las decide el propietario sin inventarlas. Antes de cualquier acción real, revisar grants, RLS, pruebas de penetración y aislamiento, y la autorización de activar la empresa concreta.
