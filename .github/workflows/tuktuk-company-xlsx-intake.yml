@@ -1,0 +1,34 @@
+name: Empresas native XLSX local import
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/empresas-candidate/company-xlsx-intake.ts'
+      - 'src/features/empresas-candidate/CompanySpreadsheetImport.tsx'
+      - 'src/features/empresas-candidate/company-delivery-import.ts'
+      - 'tests/company_xlsx*'
+      - 'tests/company_portal_intake_import.test.ts'
+      - '.github/workflows/tuktuk-company-xlsx-intake.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_portal_intake_import.test.ts
+      - name: Bounded XLSX ZIP and local worksheet review on browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/xlsx" "$RUNNER_TEMP/xlsx-pw" "$RUNNER_TEMP/xlsx-files"
+          python3 tests/company_xlsx_fixture.py "$RUNNER_TEMP/xlsx-files"
+          bun build tests/company_xlsx_browser_fixture.tsx --target browser --outfile "$RUNNER_TEMP/xlsx/app.js"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/xlsx/index.html"
+          npm install --prefix "$RUNNER_TEMP/xlsx-pw" playwright@1.51.1
+          "$RUNNER_TEMP/xlsx-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8932 --bind 127.0.0.1 --directory "$RUNNER_TEMP/xlsx" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8932/ >/dev/null && break; sleep 1; done
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/xlsx-pw/package.json" EMPRESAS_XLSX_FILES="$RUNNER_TEMP/xlsx-files" node tests/company_xlsx_browser.mjs

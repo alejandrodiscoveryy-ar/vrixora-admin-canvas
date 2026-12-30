@@ -1,5 +1,5 @@
 import {test,expect} from "bun:test";
-import {reviewSpreadsheet,updateImportRow,SPREADSHEET_HEADER,MAX_IMPORT_BYTES,MAX_IMPORT_ROWS} from "../src/features/empresas-candidate/company-delivery-import";
+import {reviewWorkbookRows,reviewSpreadsheet,updateImportRow,SPREADSHEET_HEADER,MAX_IMPORT_BYTES,MAX_IMPORT_ROWS} from "../src/features/empresas-candidate/company-delivery-import";
 import {intakePayload} from "../src/features/empresas-candidate/company-intake-model";
 const header="Nombre;Teléfono principal;Dirección;Referencia";
 const row="Entrega ficticia;50000000;Calle I entre 15 y 17;Esquina";
@@ -73,4 +73,10 @@ test("database-aligned time window and measurement precision reject zero duratio
  expect(()=>intakePayload([{...d,key:"equal",until:"09:00"}])).toThrow();
  expect(()=>intakePayload([{...d,key:"sub-mm",length:0.01}])).toThrow();
  expect(()=>intakePayload([{...d,key:"sub-g",kg:0.0001}])).toThrow();
+});
+
+test("native worksheet sparse rows preserve physical numbering and pad trailing blank cells",()=>{
+ const data=reviewWorkbookRows([{line:2,cells:["Nombre","Teléfono principal","Dirección","Referencia","Peso (kg)","Desde","Hasta"]},{line:4,cells:["Persona ficticia","50000000","Calle A","Portal"]},{line:8,cells:["Persona ficticia","50000000","Calle A","Portal","1,5","09:00","10:00"]}]);
+ expect(data.rows.map(r=>r.line)).toEqual([4,8]);expect(data.rows[0].delivery?.kg).toBeNull();expect(data.rows[1].possibleDuplicate).toBe(true);expect(data.rows[1].delivery?.kg).toBe(1.5);
+ expect(()=>reviewWorkbookRows([{line:2,cells:["Nombre","Teléfono","Dirección","Referencia"]},{line:2,cells:["A","50000000","A","B"]}])).toThrow("IMPORT_FORMAT");
 });
