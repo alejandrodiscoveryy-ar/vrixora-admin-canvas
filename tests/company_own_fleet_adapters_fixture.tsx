@@ -8,7 +8,7 @@ const params=new URLSearchParams(location.search),role=params.get("role")||"mana
 const ctx={org_id:a,project_id:FLEET_PROJECT,name:"Ficticia A",role,service:"own_fleet"},other={...ctx,org_id:b,name:"Ficticia B"};
 let actor={id:u,email:"fixture@example.test"} as {id:string;email:string}|null,listener=()=>{};
 let rows:any[]=[],parcels:any[]=[],latest:any=null,orgs:any[]=[],preparedVehicles:any[]=[],preparedStaff=0;
-const review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999";let evidenceState="location_pending";
+const review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999";let evidenceState="location_pending";const loadId="00000000-0000-0000-0000-000000000A03";let recordedParcels:any=null,recordedVehicles:any=null;
 const calls:string[]=[];(window as any).calls=calls;
 const client={async rpc(name:string,args:Record<string,any>){calls.push(name);let data:unknown=null;const op=name.replace("tuktuk_fleet_","").replace("_v1","");
  switch(op){
@@ -22,6 +22,8 @@ const client={async rpc(name:string,args:Record<string,any>){calls.push(name);le
  case "save_draft":latest={id:rev,batch_id:id,revision:1,pickup:args.p_pickup,depart_local:args.p_depart_local,state:"draft_unverified",routes:args.p_routes.map((r:any,i:number)=>({...r,ordinal:i+1}))};rows[0].latest_draft_id=rev;data=rev;break;
  case "review_locations":evidenceState="network_pending";data=review;break;
  case "evidence_status":data={draft_id:rev,review_id:evidenceState==="location_pending"?null:review,proof_id:evidenceState==="network_checked_only"?proof:null,state:evidenceState};break;
+ case "load_input":data={draft_id:rev,proof_id:evidenceState==="network_checked_only"?proof:null,source_digest:"b".repeat(64),load_review_id:recordedParcels?loadId:null,recorded_parcels:recordedParcels,recorded_vehicles:recordedVehicles,state:evidenceState!=="network_checked_only"?"network_pending":recordedParcels?"load_reviewed_only":"measurements_pending",routes:latest.routes.map((r:any,i:number)=>({ordinal:i+1,category:r.category,vehicle_id:r.vehicle_id,vehicle_active:!!r.vehicle_id,vehicle:r.vehicle_id?{weight_g:null,length_mm:null,width_mm:null,height_mm:null}:null,parcels:r.parcel_keys.map((k:string)=>{const p=parcels.find(x=>x.parcel_key===k);return {parcel_key:k,weight_g:p.weight_g,length_mm:p.length_mm,width_mm:p.width_mm,height_mm:p.height_mm}})}))};break;
+ case "review_load":if(!args.p_attested||!args.p_parcels||!args.p_vehicles)throw Error("LOAD");recordedParcels=args.p_parcels;recordedVehicles=args.p_vehicles;data=loadId;break;
  case "admin_orgs":data=orgs;break;
  case "transport_choices":data=orgs.length?[]:[{id:b,name:"Transporte ficticio"}];break;
  case "prepare_org":orgs=[{org_id:a,transport_company_id:args.p_transport_company,name:args.p_own_name||"Transporte ficticio",active:true,own_fleet_enabled:false,staff_active:0,vehicles_active:0}];data=a;break;

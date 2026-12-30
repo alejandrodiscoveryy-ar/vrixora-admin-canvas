@@ -24,6 +24,12 @@ const adminDetail=z.object({org_id:uuid,staff_prepared:count,vehicles:z.array(ve
 const reviewedPoint=z.object({lat:z.number().min(22.87).max(23.23),lon:z.number().min(-82.60).max(-82.10),source:z.enum(["mapped_address","mapped_block","operator_point"])}).strict();
 const locationReview=z.object({pickup:reviewedPoint,parcels:z.record(reviewedPoint),service_minutes:z.number().int().min(0).max(120)}).strict().refine(r=>Object.keys(r.parcels).length>=1&&Object.keys(r.parcels).length<=15);
 const evidenceStatus=z.object({draft_id:uuid,review_id:uuid.nullable(),proof_id:uuid.nullable(),state:z.enum(["location_pending","network_pending","network_checked_only"])}).refine(r=>r.state==="location_pending"?r.review_id===null&&r.proof_id===null:r.state==="network_pending"?r.review_id!==null&&r.proof_id===null:r.review_id!==null&&r.proof_id!==null);
+const nullableMeasures=z.object({weight_g:z.number().int().min(1).max(100000000).nullable(),length_mm:z.number().int().min(1).max(30000).nullable(),width_mm:z.number().int().min(1).max(30000).nullable(),height_mm:z.number().int().min(1).max(30000).nullable()});
+const fullMeasures=z.object({weight_g:z.number().int().min(1).max(100000000),length_mm:z.number().int().min(1).max(30000),width_mm:z.number().int().min(1).max(30000),height_mm:z.number().int().min(1).max(30000)}).strict();
+const loadInput=z.object({draft_id:uuid,proof_id:uuid.nullable(),source_digest:z.string().regex(/^[a-f0-9]{64}$/),load_review_id:uuid.nullable(),recorded_parcels:z.record(fullMeasures).nullable(),recorded_vehicles:z.record(fullMeasures).nullable(),state:z.enum(["network_pending","vehicle_pending","measurements_pending","load_reviewed_only"]),routes:z.array(z.object({ordinal:z.number().int().min(1).max(50),category,vehicle_id:uuid.nullable(),vehicle_active:z.boolean(),vehicle:nullableMeasures.nullable(),parcels:z.array(nullableMeasures.extend({parcel_key:z.string().min(1).max(80)})).min(1).max(500)})).min(1).max(50)}).refine(r=>r.state==="load_reviewed_only"?!!(r.proof_id&&r.load_review_id&&r.recorded_parcels&&r.recorded_vehicles):r.load_review_id===null&&r.recorded_parcels===null&&r.recorded_vehicles===null);
+export type FleetLoadInput=z.infer<typeof loadInput>;
+export type FleetFullMeasures=z.infer<typeof fullMeasures>;
+export type FleetNullableMeasures=z.infer<typeof nullableMeasures>;
 export type FleetLocationReview=z.infer<typeof locationReview>;
 export type FleetEvidenceStatus=z.infer<typeof evidenceStatus>;
 export type FleetContext=z.infer<typeof context>;
@@ -66,6 +72,11 @@ export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|nul
  return {
   contexts,
   evidence,
+  loadInput:async(c:FleetContext,id:string)=>{const r=await call(c,"load_input",{p_draft:uuid.parse(id)},loadInput);if(r.draft_id!==id)throw Error("FLEET_SCOPE");return r},
+  reviewLoad:async(c:FleetContext,id:string,key:string,digest:string,parcels:Record<string,FleetFullMeasures>,vehicles:Record<string,FleetFullMeasures>,attested:boolean)=>{
+   if(!attested||Object.keys(parcels).length<1||Object.keys(parcels).length>15||Object.keys(vehicles).length<1||Object.keys(vehicles).length>15)throw Error("FLEET_LOAD");
+   return call(c,"review_load",{p_draft:uuid.parse(id),p_key:uuid.parse(key),p_source_digest:z.string().regex(/^[a-f0-9]{64}$/).parse(digest),p_parcels:z.record(fullMeasures).parse(parcels),p_vehicles:z.record(fullMeasures).parse(vehicles),p_attested:true},uuid);
+  },
   reviewLocations:async(c:FleetContext,draftId:string,key:string,points:FleetLocationReview)=>call(c,"review_locations",{p_draft:uuid.parse(draftId),p_key:uuid.parse(key),p_points:locationReview.parse(points)},uuid),
   ...(invokeNetwork?{async verifyNetwork(c:FleetContext,draftId:string,reviewId:string){
     const actor=await currentActor();if(!actor)throw Error("AUTH");await authorize(c,actor.id);
