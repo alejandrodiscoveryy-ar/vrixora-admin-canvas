@@ -23,8 +23,10 @@ create table public.tuktuk_company_parcels (
  id uuid primary key default gen_random_uuid(),
  company_id uuid not null, project_id uuid not null, order_id uuid not null,
  parcel_key text not null check(length(parcel_key) between 1 and 80 and parcel_key=btrim(parcel_key)),
+ recipient_name text not null check(length(btrim(recipient_name)) between 1 and 120),
  address text not null check(length(btrim(address)) between 1 and 300),
  phone text not null check(phone ~ '^[+]?[0-9]{8,15}$'),
+ alternate_phone text check(alternate_phone is null or alternate_phone ~ '^[+]?[0-9]{8,15}$'),
  reference text not null check(length(btrim(reference)) between 1 and 300),
  unique(order_id,parcel_key), unique(company_id,project_id,order_id,id),
  foreign key(company_id,project_id,order_id) references public.tuktuk_company_orders(company_id,project_id,id)
@@ -165,7 +167,7 @@ create function app_private.tuktuk_company_create_order(p_company uuid,p_request
 returns uuid language plpgsql security definer set search_path='' as $$
 declare c public.tuktuk_company_accounts%rowtype;
  o uuid; digest bytea; previous_digest bytea; d jsonb; r jsonb; k jsonb;
- parcel uuid; rid uuid; route_no integer:=0; stop_no integer; phone_norm text; key_text text;
+ parcel uuid; rid uuid; route_no integer:=0; stop_no integer; phone_norm text; alternate_norm text; key_text text;
 begin
  c:=app_private.tuktuk_company_order_lock(p_company);
  if p_request_key is null or jsonb_typeof(p_deliveries) is distinct from 'array' or jsonb_typeof(p_routes) is distinct from 'array'
@@ -188,8 +190,12 @@ begin
  insert into app_private.tuktuk_company_order_requests values(o,digest);
  for d in select value from jsonb_array_elements(p_deliveries) loop
    if jsonb_typeof(d) is distinct from 'object' then raise exception 'INVALID_PARCEL_CONTACT' using errcode='22023'; end if;
-   if d-array['parcel_key','address','phone','reference']::text[] <> '{}'::jsonb
+   if d-array['parcel_key','recipient_name','address','phone','alternate_phone','reference']::text[] <> '{}'::jsonb
      or jsonb_typeof(d->'parcel_key') is distinct from 'string'
+     or jsonb_typeof(d->'recipient_name') is distinct from 'string'
+     or length(btrim(d->>'recipient_name')) not between 1 and 120
+     or (d ? 'alternate_phone' and jsonb_typeof(d->'alternate_phone') not in ('string','null'))
+     or length(coalesce(d->>'alternate_phone',''))>40
      or jsonb_typeof(d->'address') is distinct from 'string'
      or jsonb_typeof(d->'phone') is distinct from 'string'
      or jsonb_typeof(d->'reference') is distinct from 'string'
@@ -200,8 +206,10 @@ begin
      or length(d->>'phone')>40 then raise exception 'INVALID_PARCEL_CONTACT' using errcode='22023'; end if;
    phone_norm:=regexp_replace(btrim(d->>'phone'),'[[:space:]().-]','','g');
    if phone_norm !~ '^[+]?[0-9]{8,15}$' then raise exception 'INVALID_PARCEL_PHONE' using errcode='22023'; end if;
-   insert into public.tuktuk_company_parcels(company_id,project_id,order_id,parcel_key,address,phone,reference)
-    values(c.id,c.project_id,o,d->>'parcel_key',btrim(d->>'address'),phone_norm,btrim(d->>'reference'));
+   alternate_norm:=nullif(regexp_replace(btrim(coalesce(d->>'alternate_phone','')),'[[:space:]().-]','','g'),'');
+   if alternate_norm is not null and alternate_norm !~ '^[+]?[0-9]{8,15}$' then raise exception 'INVALID_PARCEL_PHONE' using errcode='22023'; end if;
+   insert into public.tuktuk_company_parcels(company_id,project_id,order_id,parcel_key,recipient_name,address,phone,alternate_phone,reference)
+    values(c.id,c.project_id,o,d->>'parcel_key',btrim(d->>'recipient_name'),btrim(d->>'address'),phone_norm,alternate_norm,btrim(d->>'reference'));
  end loop;
  for r in select value from jsonb_array_elements(p_routes) loop
    if jsonb_typeof(r) is distinct from 'object' then raise exception 'INVALID_ROUTE' using errcode='22023'; end if;

@@ -28,15 +28,17 @@ end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000218',false);
 select public.tuktuk_company_claim(:'print_invite');
 select set_config('orders.deliveries','[
- {"parcel_key":"P1","address":"Calle 1","phone":"+53 5555-0001","reference":"Puerta azul"},
- {"parcel_key":"P2","address":"Calle 2","phone":"55550002","reference":"Entrada dos"},
- {"parcel_key":"P3","address":"Calle 3","phone":"55550003","reference":"Entrada tres"},
- {"parcel_key":"P4","address":"Calle 4","phone":"55550004","reference":"Entrada cuatro"},
- {"parcel_key":"P5","address":"Calle 5","phone":"55550005","reference":"Entrada cinco"}]',false),
+ {"parcel_key":"P1","recipient_name":"Receptor ficticio P1","address":"Calle 1","phone":"+53 5555-0001","alternate_phone":"+53 5555-1001","reference":"Puerta azul"},
+ {"parcel_key":"P2","recipient_name":"Receptor ficticio P2","address":"Calle 2","phone":"55550002","reference":"Entrada dos"},
+ {"parcel_key":"P3","recipient_name":"Receptor ficticio P3","address":"Calle 3","phone":"55550003","reference":"Entrada tres"},
+ {"parcel_key":"P4","recipient_name":"Receptor ficticio P4","address":"Calle 4","phone":"55550004","reference":"Entrada cuatro"},
+ {"parcel_key":"P5","recipient_name":"Receptor ficticio P5","address":"Calle 5","phone":"55550005","reference":"Entrada cinco"}]',false),
 set_config('orders.routes','[{"vehicle_type":"triciclo","parcel_keys":["P1","P2","P3"]},{"vehicle_type":"moto","parcel_keys":["P4","P5"]}]',false);
 
 do $$declare c uuid:=current_setting('orders.print')::uuid; ds jsonb:=current_setting('orders.deliveries')::jsonb; rs jsonb:=current_setting('orders.routes')::jsonb;
 begin
+ begin perform public.tuktuk_company_create_order(c,gen_random_uuid(),ds#-'{0,recipient_name}',rs);raise exception 'missing name accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.tuktuk_company_create_order(c,gen_random_uuid(),jsonb_set(ds,'{0,alternate_phone}','"invalid"'),rs);raise exception 'invalid alternate accepted';exception when invalid_parameter_value then null;end;
  begin perform public.tuktuk_company_create_order(c,gen_random_uuid(),ds#-'{0,address}',rs);raise exception 'missing address accepted';exception when invalid_parameter_value then null;end;
  begin perform public.tuktuk_company_create_order(c,gen_random_uuid(),ds#-'{0,phone}',rs);raise exception 'missing phone accepted';exception when invalid_parameter_value then null;end;
  begin perform public.tuktuk_company_create_order(c,gen_random_uuid(),jsonb_set(ds,'{0,phone}','"none"'),rs);raise exception 'invalid phone accepted';exception when invalid_parameter_value then null;end;

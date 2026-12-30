@@ -22,11 +22,11 @@ select public.tuktuk_company_claim(:'ic');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',false);
 select public.tuktuk_company_claim(:'ia');
 select public.tuktuk_company_create_order(:'ca',gen_random_uuid(),'[
- {"parcel_key":"Q1","address":"Calle fixture uno","phone":"55550001","reference":"Puerta 1"},
- {"parcel_key":"Q2","address":"Calle fixture dos","phone":"55550002","reference":"Puerta 2"}]',
+ {"parcel_key":"Q1","recipient_name":"Receptor ficticio Q1","address":"Calle fixture uno","phone":"55550001","reference":"Puerta 1"},
+ {"parcel_key":"Q2","recipient_name":"Receptor ficticio Q2","address":"Calle fixture dos","phone":"55550002","reference":"Puerta 2"}]',
  '[{"vehicle_type":"triciclo","parcel_keys":["Q1"]},{"vehicle_type":"moto","parcel_keys":["Q2"]}]') as oa \gset
 select public.tuktuk_company_create_order(:'ca',gen_random_uuid(),
- '[{"parcel_key":"OTHER","address":"Otra dirección fixture","phone":"55550003","reference":"Puerta 3"}]',
+ '[{"parcel_key":"OTHER","recipient_name":"Receptor ficticio OTHER","address":"Otra dirección fixture","phone":"55550003","reference":"Puerta 3"}]',
  '[{"vehicle_type":"moto","parcel_keys":["OTHER"]}]') as other_order \gset
 select id as p1 from public.tuktuk_company_parcels where order_id=:'oa' and parcel_key='Q1' \gset
 select id as p2 from public.tuktuk_company_parcels where order_id=:'oa' and parcel_key='Q2' \gset

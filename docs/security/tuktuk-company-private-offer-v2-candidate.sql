@@ -25,7 +25,7 @@ create trigger company_private_offer_event_immutable before update or delete on 
 create function app_private.tuktuk_company_paid_active_v2(p_project uuid,p_driver uuid)
 returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from public.driver_profiles d where d.project_id=p_project and d.user_id=p_driver and d.status='active' and d.suspended_at is null)
- and coalesce((select sum(w.real_delta) from public.wallet_transactions w where w.project_id=p_project and w.user_id=p_driver and w.currency='CUP'),0)>0
+ and exists(select 1 from app_private.marketplace_wallet_source_balances(p_project,p_driver) b where b.real_available_balance>0)
  and exists(select 1 from public.topups t where t.project_id=p_project and t.user_id=p_driver and t.status='confirmed' and t.currency='CUP'
   and not exists(select 1 from public.marketplace_topup_reversals x where x.project_id=p_project and x.topup_id=t.id))
 $$;

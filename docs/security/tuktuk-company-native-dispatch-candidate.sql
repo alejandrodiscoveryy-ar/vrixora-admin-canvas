@@ -184,7 +184,7 @@ begin
  and exists(select 1 from app_private.tuktuk_company_quote_route_lines l where l.quote_id=x.quote_id and l.route_id=x.route_id and j.final_price=l.driver_net_cup_cents::numeric/100 and j.currency='CUP')
  and j.status in ('accepted','en_route','pickup','in_progress') and y.cancelled_at is null and y.completed_at is null and j.commission_rate_snapshot=0 and y.commission_amount_snapshot=0;
  if not found then raise exception 'COMPANY_ITINERARY_FORBIDDEN' using errcode='42501';end if;
- select jsonb_agg(jsonb_build_object('parcel_id',s.parcel_id,'ordinal',s.ordinal,'address',p.address,'phone',p.phone,'reference',p.reference,'lat',g.lat,'lon',g.lon,'scheduled_at',s.service_start) order by s.ordinal) into b
+ select jsonb_agg(jsonb_build_object('parcel_id',s.parcel_id,'ordinal',s.ordinal,'recipient_name',p.recipient_name,'address',p.address,'phone',p.phone,'alternate_phone',p.alternate_phone,'reference',p.reference,'lat',g.lat,'lon',g.lon,'scheduled_at',s.service_start) order by s.ordinal) into b
  from app_private.tuktuk_company_route_proof_stops s join public.tuktuk_company_parcels p on p.id=s.parcel_id and p.order_id=e.order_id and p.company_id=e.company_id
  join app_private.tuktuk_company_geocode_parcels g on g.batch_id=s.batch_id and g.parcel_id=s.parcel_id
  where s.proof_id=e.proof_id and s.route_id=e.route_id;
