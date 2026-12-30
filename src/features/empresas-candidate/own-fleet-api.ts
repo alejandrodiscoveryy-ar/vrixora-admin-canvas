@@ -21,6 +21,11 @@ const route=z.object({category,vehicle_id:uuid.nullable(),parcel_keys:z.array(z.
 const draft=z.object({id:uuid,batch_id:uuid,revision:count.min(1),pickup:z.string().min(1).max(300),depart_local:z.string().nullable(),state:z.literal("draft_unverified"),routes:z.array(route.extend({ordinal:count.min(1)})).min(1).max(50)});
 const org=z.object({org_id:uuid,transport_company_id:uuid.nullable(),name,active:z.boolean(),own_fleet_enabled:z.boolean(),staff_active:count,vehicles_active:count});
 const adminDetail=z.object({org_id:uuid,staff_prepared:count,vehicles:z.array(vehicle.extend({status:z.enum(["prepared","active","retired"])})).max(200)});
+const reviewedPoint=z.object({lat:z.number().min(22.87).max(23.23),lon:z.number().min(-82.60).max(-82.10),source:z.enum(["mapped_address","mapped_block","operator_point"])}).strict();
+const locationReview=z.object({pickup:reviewedPoint,parcels:z.record(reviewedPoint),service_minutes:z.number().int().min(0).max(120)}).strict().refine(r=>Object.keys(r.parcels).length>=1&&Object.keys(r.parcels).length<=15);
+const evidenceStatus=z.object({draft_id:uuid,review_id:uuid.nullable(),proof_id:uuid.nullable(),state:z.enum(["location_pending","network_pending","network_checked_only"])}).refine(r=>r.state==="location_pending"?r.review_id===null&&r.proof_id===null:r.state==="network_pending"?r.review_id!==null&&r.proof_id===null:r.review_id!==null&&r.proof_id!==null);
+export type FleetLocationReview=z.infer<typeof locationReview>;
+export type FleetEvidenceStatus=z.infer<typeof evidenceStatus>;
 export type FleetContext=z.infer<typeof context>;
 export type FleetCategory=z.infer<typeof category>;
 export type FleetRoute=z.infer<typeof route>;
@@ -49,7 +54,7 @@ export function createFleetAdminAPI(client:RPC,authorize:()=>Promise<void>){
  };
 }
 export type FleetAdminAPI=ReturnType<typeof createFleetAdminAPI>;
-export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|null>){
+export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|null>,invokeNetwork?:(org:string,review:string)=>Promise<unknown>){
  async function contexts(){const actor=await currentActor();if(!actor)throw Error("AUTH");const data=await rpc(client,"contexts",{},z.array(context).max(100));if((await currentActor())?.id!==actor.id||data.some(c=>c.project_id!==FLEET_PROJECT)||new Set(data.map(c=>c.org_id)).size!==data.length)throw Error("FLEET_SCOPE");return data}
  async function authorize(c:FleetContext,expected:string){
   const a=await currentActor();if(a?.id!==expected||c.project_id!==FLEET_PROJECT||c.service!=="own_fleet"||!["manager","dispatcher"].includes(c.role))throw Error("FLEET_SCOPE");
@@ -57,8 +62,17 @@ export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|nul
   if(!fresh||fresh.org_id!==c.org_id||fresh.project_id!==c.project_id||fresh.role!==c.role||(await currentActor())?.id!==expected)throw Error("FLEET_SCOPE");
  }
  const call=async<T>(c:FleetContext,method:string,args:Record<string,unknown>,schema:z.ZodType<T>)=>{const actor=await currentActor();if(!actor)throw Error("AUTH");await authorize(c,actor.id);const r=await rpc(client,method,{p_org:c.org_id,...args},schema);await authorize(c,actor.id);return r};
+ async function evidence(c:FleetContext,id:string){const r=await call(c,"evidence_status",{p_draft:uuid.parse(id)},evidenceStatus);if(r.draft_id!==id)throw Error("FLEET_SCOPE");return r}
  return {
   contexts,
+  evidence,
+  reviewLocations:async(c:FleetContext,draftId:string,key:string,points:FleetLocationReview)=>call(c,"review_locations",{p_draft:uuid.parse(draftId),p_key:uuid.parse(key),p_points:locationReview.parse(points)},uuid),
+  ...(invokeNetwork?{async verifyNetwork(c:FleetContext,draftId:string,reviewId:string){
+    const actor=await currentActor();if(!actor)throw Error("AUTH");await authorize(c,actor.id);
+    const before=await evidence(c,draftId);if(before.review_id!==reviewId)throw Error("FLEET_SCOPE");if(before.state==="network_checked_only")return before;
+    const result=z.object({proof_id:uuid,state:z.literal("network_checked_only")}).parse(await invokeNetwork(c.org_id,uuid.parse(reviewId)));
+    await authorize(c,actor.id);const after=await evidence(c,draftId);if(after.review_id!==reviewId||after.proof_id!==result.proof_id||after.state!=="network_checked_only")throw Error("FLEET_SCOPE");await authorize(c,actor.id);return after
+  }}:{}),
   roster:(c:FleetContext)=>call(c,"roster",{p_limit:200},z.array(vehicle).max(200)),
   batches:(c:FleetContext)=>call(c,"list_batches",{p_limit:50},z.array(batch).max(50)),
   details:(c:FleetContext,id:string)=>call(c,"batch_details",{p_batch:uuid.parse(id)},z.array(parcel).min(1).max(500)),
@@ -77,7 +91,7 @@ export function createFleetPortalAPI(){
  if(typeof window==="undefined"||!fleetEnabled(env.VITE_EMPRESAS_OWN_FLEET_PORTAL_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_OWN_FLEET_PROJECT_REF,window.location.origin)||!env.VITE_SUPABASE_PUBLISHABLE_KEY)return null;
  const client=createClient(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:FLEET_AUTH_KEY,flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  async function currentActor():Promise<Actor|null>{const {data:cached}=await client.auth.getSession();if(!cached.session)return null;const {data,error}=await client.auth.getUser();if(error)throw Error("AUTH");const u=data.user;if(!u?.email||!u.email_confirmed_at||u.is_anonymous||!invitationId(u.id))return null;return {id:u.id,email:u.email}}
- return {...createFleetDataAPI(client,currentActor),currentActor,subscribe(fn:()=>void){let timer:ReturnType<typeof setTimeout>|undefined;let identity:string|null|undefined;const {data}=client.auth.onAuthStateChange((event,session)=>{const next=session?.user.id??null;if(identity===next&&event!=="USER_UPDATED")return;identity=next;clearTimeout(timer);timer=setTimeout(fn,0)});return ()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
+ return {...createFleetDataAPI(client,currentActor,async(org,review)=>{const {data,error}=await client.functions.invoke("company-own-fleet-network",{body:{project:FLEET_PROJECT,org,review}});if(error)throw Error("FLEET_NETWORK");return data}),currentActor,subscribe(fn:()=>void){let timer:ReturnType<typeof setTimeout>|undefined;let identity:string|null|undefined;const {data}=client.auth.onAuthStateChange((event,session)=>{const next=session?.user.id??null;if(identity===next&&event!=="USER_UPDATED")return;identity=next;clearTimeout(timer);timer=setTimeout(fn,0)});return ()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
   async signIn(){const {error}=await client.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+"/empresas/flota",queryParams:{prompt:"select_account"}}});if(error)throw Error("AUTH")},
   async signOut(){const {error}=await client.auth.signOut({scope:"local"});if(error)throw Error("AUTH")}
  };

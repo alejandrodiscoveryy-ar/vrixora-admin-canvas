@@ -49,3 +49,16 @@ describe("separate fleet candidate API",()=>{
   allowed=false;await expect(api.prepareVehicle(a,"A1","triciclo",null,null,null,null)).rejects.toThrow();expect(calls).toBe(2);
  });
 });
+test("location evidence uses scoped review/draft and server-only response, not capacity approval",async()=>{
+ const rev="00000000-0000-0000-0000-000000000701",review="00000000-0000-0000-0000-000000000901",proof="00000000-0000-0000-0000-000000000999";let state="location_pending",called=0;
+ const api=createFleetDataAPI({rpc(name,args){const op=name.replace("tuktuk_fleet_","").replace("_v1","");if(op==="context")return Promise.resolve({data:c,error:null});
+  expect(args.p_org).toBe(a);if(op==="review_locations"){expect(args.p_draft).toBe(rev);state="network_pending";return Promise.resolve({data:review,error:null})}
+  if(op==="evidence_status")return Promise.resolve({data:{draft_id:rev,review_id:state==="location_pending"?null:review,proof_id:state==="network_checked_only"?proof:null,state,commission:15},error:null});
+  throw Error("unexpected")
+ }},async()=>actor,async(org,r)=>{expect(org).toBe(a);expect(r).toBe(review);called++;state="network_checked_only";return {proof_id:proof,state}});
+ const p={lat:23.12,lon:-82.4,source:"operator_point" as const};await expect(api.reviewLocations(c,rev,batch,{pickup:p,parcels:{one:p},service_minutes:5})).resolves.toBe(review);
+ await expect(api.verifyNetwork!(c,rev,b)).rejects.toThrow();expect(called).toBe(0);
+ expect(await api.verifyNetwork!(c,rev,review)).toEqual({draft_id:rev,review_id:review,proof_id:proof,state:"network_checked_only"});expect(called).toBe(1);
+ await api.verifyNetwork!(c,rev,review);expect(called).toBe(1);
+ await expect(api.reviewLocations(c,rev,batch,{pickup:{...p,lat:90},parcels:{one:p},service_minutes:5})).rejects.toThrow();
+});
