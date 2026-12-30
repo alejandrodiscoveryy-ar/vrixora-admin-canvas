@@ -7,6 +7,7 @@ import CompanyAccessProvisioning from "./CompanyAccessProvisioning";
 import CompanyContactAdmin from "./CompanyContactAdmin";
 import CompanyIntakeInbox from "./CompanyIntakeInbox";
 import CompanyFleetPlanningOwner from "./CompanyFleetPlanningOwner";
+import CompanyOwnFleetAdmin from "./CompanyOwnFleetAdmin";
 import demoDocument from "./empresas-pilot/demo.html?raw";
 
 function havanaDay(d: Date) { return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Havana",year:"numeric",month:"2-digit",day:"2-digit"}).format(d); }
@@ -67,6 +68,7 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
       <CompanyIntakeInbox projectId={projectId}/>
       <CompanyAccessProvisioning projectId={projectId}/>
       <CompanyReviewInbox projectId={projectId}/>
+      <CompanyOwnFleetAdmin projectId={projectId}/>
       <CompanyFleetPlanningOwner projectId={projectId}/>
       {!rate ? <div className="p-4 text-sm">{rateError ? <>No se puede consultar la tasa USD/CUP vigente de elTOQUE. <Button type="button" variant="ghost" onClick={reset}>Reintentar</Button></> : "Consultando la tasa vigente de elTOQUE…"}</div> : <iframe
         ref={frame}

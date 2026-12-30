@@ -1,0 +1,51 @@
+import {describe,test,expect} from "bun:test";
+import {createFleetDataAPI,createFleetAdminAPI,fleetEnabled,FLEET_PROJECT,FLEET_AUTH_KEY} from "../src/features/empresas-candidate/own-fleet-api";
+import {COMPANY_ACCESS_AUTH_STORAGE_KEY,TUKTUK_PRODUCTION_REF} from "../src/features/empresas-candidate/portal-model";
+const a="00000000-0000-0000-0000-000000000301",b="00000000-0000-0000-0000-000000000302",u="00000000-0000-0000-0000-000000000202",batch="00000000-0000-0000-0000-000000000601";
+const c={org_id:a,project_id:FLEET_PROJECT,name:"Ficticia A",role:"manager" as const,service:"own_fleet" as const};
+const actor={id:u,email:"test@example.test"};
+describe("separate fleet candidate API",()=>{
+ test("closed by default and exact origin, ref, URL; separate auth key",()=>{
+  const url="https://"+TUKTUK_PRODUCTION_REF+".supabase.co",origin="https://admin.vrixora.com";
+  expect(fleetEnabled(undefined,url,TUKTUK_PRODUCTION_REF,origin)).toBe(false);
+  expect(fleetEnabled("false",url,TUKTUK_PRODUCTION_REF,origin)).toBe(false);
+  expect(fleetEnabled("true",url,"other",origin)).toBe(false);
+  expect(fleetEnabled("true",url,TUKTUK_PRODUCTION_REF,origin+".evil")).toBe(false);
+  expect(fleetEnabled("true",url+"/path",TUKTUK_PRODUCTION_REF,origin)).toBe(false);
+  expect(fleetEnabled("true",url,TUKTUK_PRODUCTION_REF,origin)).toBe(true);
+  expect(String(FLEET_AUTH_KEY)).not.toBe(String(COMPANY_ACCESS_AUTH_STORAGE_KEY));
+ });
+ test("server-discovered scope, response whitelist, revoke and wrong tenant fail closed",async()=>{
+  let live=true;const calls:string[]=[];
+  const api=createFleetDataAPI({rpc(name,args){calls.push(name);expect(args.p_project).toBe(FLEET_PROJECT);return Promise.resolve({error:null,data:name.includes("contexts")?[{...c,commission:15}]:name.includes("context")?live&&args.p_org===a?c:null:name.includes("list_batches")?[{id:batch,created_at:"2026-12-30T00:00:00Z",deliveries:2,unknown_load:1,latest_draft_id:null,commission:15}]:null})}},async()=>actor);
+  expect(await api.contexts()).toEqual([c]);
+  expect(await api.batches(c)).toEqual([{id:batch,created_at:"2026-12-30T00:00:00Z",deliveries:2,unknown_load:1,latest_draft_id:null}]);
+  const prior=calls.filter(x=>x.includes("list_batches")).length;
+  await expect(api.batches({...c,org_id:b})).rejects.toThrow();
+  await expect(api.batches({...c,role:"driver"})).rejects.toThrow();
+  live=false;await expect(api.batches(c)).rejects.toThrow();
+  expect(calls.filter(x=>x.includes("list_batches")).length).toBe(prior);
+ });
+ test("post-read auth recheck prevents stale different session data",async()=>{
+  let current=actor;const api=createFleetDataAPI({rpc(name){if(name.includes("list_batches")){current={...actor,id:b};return Promise.resolve({data:[],error:null})}return Promise.resolve({data:c,error:null})}},async()=>current);
+  await expect(api.batches(c)).rejects.toThrow();
+ });
+ test("write payload strict; same key on caller retry; no transport RPC",async()=>{
+  const calls:{name:string,args:Record<string,unknown>}[]=[];
+  const api=createFleetDataAPI({rpc(name,args){calls.push({name,args});return Promise.resolve({data:name.includes("context")?c:batch,error:null})}},async()=>actor);
+  const delivery={key:"one",recipientName:"Ficticia",address:"Calle A",reference:"Portal",phone:"50000000",alternatePhone:"",kg:null,length:null,width:null,height:null,from:"",until:""};
+  await api.submit(c,[delivery],batch);await api.submit(c,[delivery],batch);
+  const writes=calls.filter(x=>x.name.includes("submit_batch"));expect(writes).toHaveLength(2);expect(writes[0]).toEqual(writes[1]);expect(writes[0].args.p_deliveries).toEqual([{parcel_key:"one",recipient_name:"Ficticia",phone:"50000000",alternate_phone:null,address:"Calle A",reference:"Portal",weight_g:null,length_mm:null,width_mm:null,height_mm:null,window_from:null,window_until:null}]);
+  await expect(api.save(c,batch,null,batch,"origen",null,[{category:"triciclo",vehicle_id:null,parcel_keys:["one","one"]}])).rejects.toThrow();
+  await expect(api.save(c,batch,null,batch,"origen",null,[{category:"triciclo",vehicle_id:a,parcel_keys:["one"]},{category:"triciclo",vehicle_id:a,parcel_keys:["two"]}])).rejects.toThrow();
+  expect(calls.every(x=>x.name.startsWith("tuktuk_fleet_"))).toBe(true);
+ });
+ test("admin checks before and after, readback whitelist and explicit preparation",async()=>{
+  let allowed=true,checks=0;let calls=0;
+  const api=createFleetAdminAPI({rpc(name,args){calls++;expect(args.p_project).toBe(FLEET_PROJECT);return Promise.resolve({data:name.includes("admin_orgs")?[{org_id:a,transport_company_id:null,name:"Ficticia",active:true,own_fleet_enabled:false,staff_active:0,vehicles_active:0,commission:15}]:a,error:null})}},async()=>{checks++;if(!allowed)throw Error("AUTH")});
+  expect(await api.orgs()).toEqual([{org_id:a,transport_company_id:null,name:"Ficticia",active:true,own_fleet_enabled:false,staff_active:0,vehicles_active:0}]);
+  expect(checks).toBe(2);
+  await api.prepareOrg(null,"Ficticia",batch);expect(calls).toBe(2);
+  allowed=false;await expect(api.prepareVehicle(a,"A1","triciclo",null,null,null,null)).rejects.toThrow();expect(calls).toBe(2);
+ });
+});

@@ -9,9 +9,12 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
+import { Route as EmpresasRouteImport } from './routes/empresas'
+import { Route as AliadosRouteImport } from './routes/aliados'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as EmpresasFlotaRouteImport } from './routes/empresas_.flota'
 import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminProyectosIndexRouteImport } from './routes/admin.proyectos.index'
 import { Route as AdminProyectosIdRouteImport } from './routes/admin.proyectos.$id'
@@ -19,9 +22,14 @@ import { Route as AdminProyectosIdIndexRouteImport } from './routes/admin.proyec
 import { Route as AdminProyectosIdSectionRouteImport } from './routes/admin.proyectos.$id.$section'
 import { Route as AdminProyectosIdClientesClientIdRouteImport } from './routes/admin.proyectos.$id.clientes.$clientId'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const EmpresasRoute = EmpresasRouteImport.update({
+  id: '/empresas',
+  path: '/empresas',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AliadosRoute = AliadosRouteImport.update({
+  id: '/aliados',
+  path: '/aliados',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -29,10 +37,20 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AdminRoute,
+} as any)
+const EmpresasFlotaRoute = EmpresasFlotaRouteImport.update({
+  id: '/empresas_/flota',
+  path: '/empresas/flota',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AdminLoginRoute = AdminLoginRouteImport.update({
   id: '/login',
@@ -69,7 +87,10 @@ const AdminProyectosIdClientesClientIdRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/aliados': typeof AliadosRoute
+  '/empresas': typeof EmpresasRoute
   '/admin/login': typeof AdminLoginRoute
+  '/empresas/flota': typeof EmpresasFlotaRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/proyectos/$id': typeof AdminProyectosIdRouteWithChildren
   '/admin/proyectos/': typeof AdminProyectosIndexRoute
@@ -79,7 +100,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/aliados': typeof AliadosRoute
+  '/empresas': typeof EmpresasRoute
   '/admin/login': typeof AdminLoginRoute
+  '/empresas/flota': typeof EmpresasFlotaRoute
   '/admin': typeof AdminIndexRoute
   '/admin/proyectos': typeof AdminProyectosIndexRoute
   '/admin/proyectos/$id/$section': typeof AdminProyectosIdSectionRoute
@@ -90,7 +114,10 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/aliados': typeof AliadosRoute
+  '/empresas': typeof EmpresasRoute
   '/admin/login': typeof AdminLoginRoute
+  '/empresas_/flota': typeof EmpresasFlotaRoute
   '/admin/': typeof AdminIndexRoute
   '/admin/proyectos/$id': typeof AdminProyectosIdRouteWithChildren
   '/admin/proyectos/': typeof AdminProyectosIndexRoute
@@ -103,7 +130,10 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/aliados'
+    | '/empresas'
     | '/admin/login'
+    | '/empresas/flota'
     | '/admin/'
     | '/admin/proyectos/$id'
     | '/admin/proyectos/'
@@ -113,7 +143,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/aliados'
+    | '/empresas'
     | '/admin/login'
+    | '/empresas/flota'
     | '/admin'
     | '/admin/proyectos'
     | '/admin/proyectos/$id/$section'
@@ -123,7 +156,10 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/aliados'
+    | '/empresas'
     | '/admin/login'
+    | '/empresas_/flota'
     | '/admin/'
     | '/admin/proyectos/$id'
     | '/admin/proyectos/'
@@ -135,15 +171,25 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  AliadosRoute: typeof AliadosRoute
+  EmpresasRoute: typeof EmpresasRoute
+  EmpresasFlotaRoute: typeof EmpresasFlotaRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/empresas': {
+      id: '/empresas'
+      path: '/empresas'
+      fullPath: '/empresas'
+      preLoaderRoute: typeof EmpresasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aliados': {
+      id: '/aliados'
+      path: '/aliados'
+      fullPath: '/aliados'
+      preLoaderRoute: typeof AliadosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -153,12 +199,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/': {
       id: '/admin/'
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/empresas_/flota': {
+      id: '/empresas_/flota'
+      path: '/empresas/flota'
+      fullPath: '/empresas/flota'
+      preLoaderRoute: typeof EmpresasFlotaRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/admin/login': {
       id: '/admin/login'
@@ -239,17 +299,10 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  AliadosRoute: AliadosRoute,
+  EmpresasRoute: EmpresasRoute,
+  EmpresasFlotaRoute: EmpresasFlotaRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}
