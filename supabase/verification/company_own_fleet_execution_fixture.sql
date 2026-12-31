@@ -29,7 +29,7 @@ do $$declare p uuid:=current_setting('fixture.p')::uuid;a uuid:=current_setting(
 begin
  select jsonb_agg(jsonb_build_object('parcel_key','J'||i,'recipient_name','Persona ficticia '||i,'address','Esquina pública '||i,'reference','Ficticia','phone','50000000') order by i) into payload from generate_series(1,15)i;
  if current_setting('fixture.driver_reads',true)='yes' then
- select jsonb_agg(case when i=13 then v||'{"alternate_phone":"50000001"}'::jsonb else v end order by i) into payload from jsonb_array_elements(payload) with ordinality q(v,i);
+ select jsonb_agg(case when q.i=13 then q.v||'{"alternate_phone":"50000001"}'::jsonb else q.v end order by q.i) into payload from jsonb_array_elements(payload) with ordinality q(v,i);
  select jsonb_agg(jsonb_build_object('parcel_key','J'||i,'order_ref','REF-'||i,'package_count',case when i=13 then null else 1 end,'products',case when i=13 then '[{"name":"Producto A","quantity":"2","unit":"unidad"},{"name":"Producto B","quantity":"1","unit":"unidad"}]'::jsonb else '[]'::jsonb end) order by i) into contents from generate_series(1,15)i;
  bid:=app_private.tuktuk_own_fleet_submit_order_batch_v2(p,a,gen_random_uuid(),payload,contents);
  else bid:=app_private.tuktuk_own_fleet_submit_batch_v1(p,a,gen_random_uuid(),payload);end if;
