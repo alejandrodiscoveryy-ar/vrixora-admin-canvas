@@ -1,5 +1,6 @@
 import {test,expect} from "bun:test";
-import { accessPilotEnabled, syntheticVisualPlan, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF, reviewSummary } from "../src/features/empresas-candidate/portal-model";
+import { accessPilotEnabled, neutralAccessEnabled, parsePilotCompanies, portalAccessReady, syntheticVisualPlan, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF, reviewSummary } from "../src/features/empresas-candidate/portal-model";
+import {createPortalTenantScope} from "../src/features/empresas-candidate/portal-tenant-scope";
 import {readFileSync} from "node:fs";
 const file=(p:string)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("own memberships only, including a dual-role actor",()=>{
@@ -58,8 +59,8 @@ test("real intake is independent, opt-in and restricted to its two baseline tena
  const p=file("src/features/empresas-candidate/portal-api.ts"), [adapter,access]=p.split("export function createAccessPilotAPI");
  expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY})}:{}');
  const only=adapter.split("function createCompanyIntakeAPI")[1].split("// Production access-only pilot:")[0];
- expect(only).toContain('const list=async(company:Company)=>{await requireAccess(company);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25})');
- expect(only).toContain('async submit(company,deliveries,key){await requireAccess(company);');
+ expect(only).toContain('const list=async(company:Company,expectedActor?:string):Promise<IntakeSummary[]>=>{const actor=await requireAccess(company,expectedActor);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25})');
+ expect(only).toContain('async submit(company,deliveries,key){const actor=await requireAccess(company);');
  expect(only).toContain('client.rpc("tuktuk_company_portal_intake_submit_v3"');
  expect(only).toContain('...(operations?{');
  expect(only).toContain('client.rpc("tuktuk_company_portal_quote_action_v5"');
@@ -67,10 +68,47 @@ test("real intake is independent, opt-in and restricted to its two baseline tena
  expect(only).toContain('client.rpc("tuktuk_company_materialize_latest_draft_v4"');
  expect((only.match(/client\.rpc\(/g)||[]).length).toBe(5);
  expect(only).not.toMatch(/\.from\(|accept\s*\(|service_role|marketplace_jobs|wallet|mapbox|admin_tuktuk/);
- expect(only).toContain('await requireAccess(company)');
+ expect(only).toContain('await requireAccess(company)');expect(only).toContain('await requireAccess(company,actor)');
  expect(only).toContain('parseIntake(x,company)');
  expect(only).toContain('p_company:company.id');
  expect(only).toContain('if(!row||row.state!==intake.state)throw Error("INTAKE_CHANGED")');
- expect(only).toContain('if(!(await listReceipts(company,row)).some(r=>r.receipt_id===receipt))throw Error("RECEIPT")');
+ expect(only).toContain('if(!(await listReceipts(company,row,actor)).some(r=>r.receipt_id===receipt))throw Error("RECEIPT")');
  const q=file("docs/security/tuktuk-company-portal-intake-candidate.sql");expect(q).toContain("tuktuk_company_access_pilot_context");expect(q).toContain("tuktuk_company_intake_policy_v3");expect(q).not.toMatch(/grant execute/i);
+});
+
+
+test("neutral gate is independently gated and ignores company config while retaining exact host/ref",()=>{
+ const origin="https://admin.vrixora.com",url="https://"+TUKTUK_PRODUCTION_REF+".supabase.co",id="11111111-1111-4111-8111-111111111111";
+ expect(neutralAccessEnabled("true","true",url,TUKTUK_PRODUCTION_REF,origin)).toBe(true);
+ for(const [g,n,u,r,o] of [["true",undefined,url,TUKTUK_PRODUCTION_REF,origin],[undefined,"true",url,TUKTUK_PRODUCTION_REF,origin],["true","true",url,"wrong",origin],["true","true",url+"/path",TUKTUK_PRODUCTION_REF,origin],["true","true",url,TUKTUK_PRODUCTION_REF,"https://evil.test"]])expect(neutralAccessEnabled(g,n,u,r,o!)).toBe(false);
+ const env={VITE_EMPRESAS_ACCESS_PILOT_ENABLED:"true",VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED:"true",VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF:TUKTUK_PRODUCTION_REF,VITE_SUPABASE_URL:url};
+ expect(portalAccessReady(env,origin,id)).toBe(true);
+ expect(portalAccessReady({...env,VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED:"false"},origin,id)).toBe(false);
+ expect(portalAccessReady({...env,VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED:"false",VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID:id},origin,id)).toBe(true);
+ expect(portalAccessReady(env,origin,"fake")).toBe(false);
+});
+test("neutral discovery rejects extras, invalid IDs, duplicates, and oversized lists",()=>{
+ const c={id:"11111111-1111-4111-8111-111111111111",project_id:"33333333-3333-4333-8333-333333333333",name:"Empresa A"};
+ expect(parsePilotCompanies([c])).toEqual([c]);
+ for(const raw of [c,null,[c,c],[{...c,owner:"secret"}],[{...c,id:"invalid"}],Array(101).fill(c)])expect(()=>parsePilotCompanies(raw)).toThrow();
+});
+test("tenant scope checks actor, exact company and project; revoked and stale responses fail closed",async()=>{
+ const a={id:"actor-a",email:"a@example.test"},b={id:"actor-b",email:"b@example.test"};
+ const c={id:"11111111-1111-4111-8111-111111111111",project_id:"33333333-3333-4333-8333-333333333333",name:"Empresa A"},d={...c,id:"22222222-2222-4222-8222-222222222222",name:"Empresa B"};
+ let actor=a,available=[c,d],resolveContext:((x:unknown)=>void)|null=null,resolveDiscovery:((x:unknown)=>void)|null=null;
+ let holdContext=false,holdDiscovery=false;
+ const scope=createPortalTenantScope({fixedCompany:null,currentActor:async()=>actor,loadDiscovery:async()=>holdDiscovery?new Promise(r=>resolveDiscovery=r):available,loadContext:async id=>holdContext?new Promise(r=>resolveContext=r):available.find(x=>x.id===id)||null});
+ expect(scope.inScope(c,a.id)).toBe(false);
+ expect(await scope.companies(a)).toEqual([c,d]);
+ expect(await scope.requireAccess(d)).toBe(a.id);
+ await expect(scope.requireAccess({...d,project_id:c.id})).rejects.toThrow();
+ available=[c];await expect(scope.requireAccess(d)).rejects.toThrow();
+ expect(await scope.companies(a)).toEqual([c]);expect(scope.inScope(d,a.id)).toBe(false);
+ holdContext=true;const old=scope.requireAccess(c);await Promise.resolve();await Promise.resolve();
+ actor=b;scope.invalidate();resolveContext!(c);await expect(old).rejects.toThrow();
+ expect(scope.inScope(c,a.id)).toBe(false);
+ holdContext=false;holdDiscovery=true;const oldDiscovery=scope.companies(b);await Promise.resolve();await Promise.resolve();
+ actor=a;scope.invalidate();resolveDiscovery!([d]);await expect(oldDiscovery).rejects.toThrow();
+ expect(scope.inScope(d,a.id)).toBe(false);
+ holdDiscovery=false;expect(await scope.companies(a)).toEqual([c]);await expect(scope.requireAccess(c,b.id)).rejects.toThrow();
 });

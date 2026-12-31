@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { CompanyContactPanel } from "../src/features/admin/CompanyContactPanel";
 import { CompanyPortal } from "../src/features/empresas-candidate/CompanyPortal";
+import { createPortalTenantScope } from "../src/features/empresas-candidate/portal-tenant-scope";
 import type { PortalAPI } from "../src/features/empresas-candidate/portal-api";
 import { syntheticVisualPlan } from "../src/features/empresas-candidate/portal-model";
 import type { Actor, Company, OrderDetail, OrderSummary, Quote, ReviewSummary } from "../src/features/empresas-candidate/portal-model";
@@ -21,6 +22,15 @@ const detail:Record<string,OrderDetail>={};const api:PortalAPI={
  async accept(c,q){if(!a||detail[q.orderId]?.order.company_id!==c.id)throw Error("FORBIDDEN");const v={...q,acceptedAt:"2026-12-29T12:01:00Z"};detail[q.orderId].quotes=[v];return v}
 };
 const accessPilot:PortalAPI={...api,mode:"access-pilot",async companies(actor){return authorized&&a?.id===actor.id?[one]:[]},async orders(c){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return []},async detail(){throw Error("PILOT_NO_REAL_ORDERS")},async propose(c,deliveries,vehicle){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return syntheticVisualPlan(deliveries,vehicle)},submit:undefined,accept:undefined};
+const neutralRows=[one,two];let neutralRevoked=false;
+const neutralScope=createPortalTenantScope({fixedCompany:null,currentActor:async()=>a,
+ loadDiscovery:async()=>authorized&&a?(neutralRevoked?[one]:neutralRows):[],
+ loadContext:async(id)=>authorized&&a?(neutralRevoked?[one]:neutralRows).find(c=>c.id===id)||null:null});
+const neutralPilot:PortalAPI={...accessPilot,companies:neutralScope.companies,
+ subscribe(fn){const f=()=>{neutralScope.invalidate();fn()};listeners.add(f);return()=>listeners.delete(f)},
+ async claim(i){await api.claim(i);neutralScope.invalidate()},
+ async orders(c){await neutralScope.requireAccess(c);return []},
+ async propose(c,ds,v){await neutralScope.requireAccess(c);return syntheticVisualPlan(ds,v)}};
 const reviewRows:ReviewSummary[]=[];
 const reviewPilot:PortalAPI={...accessPilot,async reviewList(c){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");return [...reviewRows]},async reviewSubmit(c,ds,p,_key){if(!a||!authorized||c.id!==one.id)throw Error("FORBIDDEN");const r:ReviewSummary={id:crypto.randomUUID(),company_id:c.id,delivery_count:ds.length,vehicle:p.routes[0].vehicle,route_counts:p.routes.map(r=>r.keys.length),state:"pending",reason:null,created_at:new Date().toISOString(),decided_at:null};reviewRows.push(r);return r}};
 const mode=new URL(location.href).searchParams.get("mode");let savedContact:unknown=null;
@@ -29,4 +39,4 @@ const contactRPC=async(name:string,args:Record<string,unknown>)=>{
  if(name==="admin_tuktuk_company_print_market_contact_save"){savedContact={company_id:one.id,version:1,email:args.p_email,whatsapp:args.p_whatsapp};return savedContact}
  throw Error("Unexpected RPC");
 };
-createRoot(root).render(mode==="contact"?<CompanyContactPanel projectId={one.project_id} rpc={contactRPC}/>:<CompanyPortal api={mode==="review"?reviewPilot:mode==="access"?accessPilot:api}/>);
+createRoot(root).render(mode==="neutral"?<><button onClick={()=>{neutralRevoked=true;listeners.forEach(f=>f())}}>Revocar selección ficticia</button><CompanyPortal api={neutralPilot}/></>:mode==="contact"?<CompanyContactPanel projectId={one.project_id} rpc={contactRPC}/>:<CompanyPortal api={mode==="review"?reviewPilot:mode==="access"?accessPilot:api}/>);
