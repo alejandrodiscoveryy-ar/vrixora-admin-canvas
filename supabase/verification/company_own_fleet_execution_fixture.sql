@@ -5,11 +5,11 @@
 \if :{?own_fleet_driver_reads}
 \ir ../../docs/security/tuktuk-company-own-fleet-order-contents-v2-candidate.sql
 \ir ../../docs/security/tuktuk-company-own-fleet-driver-read-candidate.sql
-do $declare f record;r text;begin
- for f in select p.oid from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','app_private') and p.proname in ('tuktuk_own_fleet_freeze_started_batch_v1','tuktuk_own_fleet_execution_revision_guard_v1','tuktuk_own_fleet_driver_list_days_v1','tuktuk_own_fleet_driver_open_day_v1','tuktuk_own_fleet_driver_itinerary_v1','tuktuk_own_fleet_driver_stop_card_v1','tuktuk_fleet_driver_list_days_v1','tuktuk_fleet_driver_itinerary_v1','tuktuk_fleet_driver_stop_card_v1') loop
+do $$declare f record;r text;begin
+ for f in select p.oid from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','app_private') and p.proname in ('tuktuk_own_fleet_driver_ready_v1','tuktuk_fleet_driver_ready_v1','tuktuk_own_fleet_freeze_started_batch_v1','tuktuk_own_fleet_execution_revision_guard_v1','tuktuk_own_fleet_driver_list_days_v1','tuktuk_own_fleet_driver_open_day_v1','tuktuk_own_fleet_driver_itinerary_v1','tuktuk_own_fleet_driver_stop_card_v1','tuktuk_fleet_driver_list_days_v1','tuktuk_fleet_driver_itinerary_v1','tuktuk_fleet_driver_stop_card_v1') loop
  foreach r in array array['anon','authenticated','service_role'] loop if has_function_privilege(r,f.oid,'EXECUTE') then raise exception 'driver read candidate ACL';end if;end loop;end loop;
-end $;
-grant execute on function app_private.tuktuk_own_fleet_submit_order_batch_v2(uuid,uuid,uuid,jsonb,jsonb),public.tuktuk_fleet_driver_list_days_v1(integer),app_private.tuktuk_own_fleet_driver_list_days_v1(integer),public.tuktuk_fleet_driver_itinerary_v1(uuid),app_private.tuktuk_own_fleet_driver_itinerary_v1(uuid),public.tuktuk_fleet_driver_stop_card_v1(uuid,integer),app_private.tuktuk_own_fleet_driver_stop_card_v1(uuid,integer) to authenticated;
+end $$;
+grant execute on function public.tuktuk_fleet_driver_ready_v1(),app_private.tuktuk_own_fleet_driver_ready_v1(),app_private.tuktuk_own_fleet_submit_order_batch_v2(uuid,uuid,uuid,jsonb,jsonb),public.tuktuk_fleet_driver_list_days_v1(integer),app_private.tuktuk_own_fleet_driver_list_days_v1(integer),public.tuktuk_fleet_driver_itinerary_v1(uuid),app_private.tuktuk_own_fleet_driver_itinerary_v1(uuid),public.tuktuk_fleet_driver_stop_card_v1(uuid,integer),app_private.tuktuk_own_fleet_driver_stop_card_v1(uuid,integer) to authenticated;
 select set_config('fixture.driver_reads','yes',false);
 \endif
 do $$declare r text;f record;begin
@@ -71,14 +71,15 @@ reset role;
 \if :{?own_fleet_driver_reads}
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000206',false);
-do $declare x jsonb;begin
+do $$declare x jsonb;begin
+ if public.tuktuk_fleet_driver_ready_v1() is distinct from true then raise exception 'assigned own driver not ready';end if;
  x:=public.tuktuk_fleet_driver_list_days_v1(20);
  if not exists(select 1 from jsonb_array_elements(x) j where j->>'preselection_id'=current_setting('fixture.exec_preselection') and j->>'state'='assigned' and j->>'stop_count'='15' and j->>'block_count'='4' and j->>'can_request_start'='true') or x::text like '%recipient_name%' or x::text like '%Persona ficticia%' or x::text like '%50000000%' then raise exception 'assigned day projection';end if;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000204',false);
-do $begin
+do $$begin
  if exists(select 1 from jsonb_array_elements(public.tuktuk_fleet_driver_list_days_v1(20)) j where j->>'preselection_id'=current_setting('fixture.exec_preselection')) then raise exception 'unassigned day disclosed';end if;
-end $;
+end $$;
 reset role;
 \endif
 -- Separate rollback-only scenario: one recipient absent, one subsequent
