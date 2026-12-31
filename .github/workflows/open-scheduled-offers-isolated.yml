@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261226150000_marketplace_open_scheduled_offers.sql'
+      - 'supabase/migrations/20261231200400_marketplace_open_scheduled_android_control.sql'
+      - 'supabase/verification/marketplace_open_scheduled_android_fixture.sql'
+      - 'src/features/admin/MarketplaceAndroidOpenReservationsControl.tsx'
       - 'supabase/verification/marketplace_open_scheduled_offers_fixture.sql'
       - 'src/features/admin/MarketplaceOpenScheduledOffersPanel.tsx'
       - 'src/features/admin/MarketplaceCustomerCareWorkspace.tsx'
@@ -45,6 +48,8 @@ jobs:
         run: node --test tests/admin_open_scheduled_offer.test.mjs tests/admin_marketplace_scheduled_assignment.test.mjs
       - name: Execute SQL in disposable PostgreSQL
         run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d open_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_open_scheduled_offers_fixture.sql
+      - name: Verify Android controlled availability and canonical claim
+        run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d open_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_open_scheduled_android_fixture.sql
       - name: Two concurrent drivers claim the same scheduled offer
         env:
           OPEN_PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -98,7 +103,7 @@ jobs:
         run: |
           set -euo pipefail
           bun run build:production-safe
-          for rpc in admin_marketplace_scheduled_assignments_ready admin_marketplace_open_scheduled_ready admin_prepare_marketplace_open_scheduled_offer admin_publish_marketplace_open_scheduled_offer care_open_scheduled_route_verify_v1; do
+          for rpc in admin_get_open_scheduled_android_policy admin_set_open_scheduled_android_policy admin_marketplace_scheduled_assignments_ready admin_marketplace_open_scheduled_ready admin_prepare_marketplace_open_scheduled_offer admin_publish_marketplace_open_scheduled_offer care_open_scheduled_route_verify_v1; do
             grep -Rq --include='*.js' "$rpc" .output/public || { echo "Missing expected production RPC: $rpc"; exit 1; }
           done
           echo 'Private scheduled and open scheduled build paths present; no deployment'
