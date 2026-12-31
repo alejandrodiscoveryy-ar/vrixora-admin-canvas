@@ -38,14 +38,27 @@ jobs:
           PGDATABASE: own_tracking
           PGPASSWORD: fixture
         run: bash supabase/verification/company_own_fleet_tracking_concurrent.sh
-      - name: Full own-fleet chain with exact current-day tracking and revocation
+  exact_chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [company_own_fleet_tracking_exact_chain, company_own_fleet_receipt_read_fixture]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_full_chain
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact own-fleet chain in independent PostgreSQL cluster
         env:
           PGHOST: 127.0.0.1
           PGUSER: postgres
+          PGDATABASE: own_full_chain
           PGPASSWORD: fixture
-        run: |
-          set -euo pipefail
-          psql -d postgres -v ON_ERROR_STOP=1 -c 'create database own_tracking_chain'
-          psql -d own_tracking_chain -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_tracking_exact_chain.sql
-          psql -d postgres -v ON_ERROR_STOP=1 -c 'create database own_receipt_chain'
-          psql -d own_receipt_chain -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_receipt_read_fixture.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/${{ matrix.fixture }}.sql
