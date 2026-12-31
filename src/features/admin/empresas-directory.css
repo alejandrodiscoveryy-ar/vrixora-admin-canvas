@@ -55,3 +55,18 @@
  .empresas-directory .agreement-toolbar button,.empresas-directory .company-360-head button{min-height:44px}
 }
 @media(max-width:400px){.empresas-directory .agreement-row{gap:5px;padding:7px}.empresas-directory .agreement-title h2{font-size:20px}.empresas-directory .company-360-head .portal-open{margin-left:0}}
+
+/* Journal outcome is physical completion only; payment fields retain normal text. */
+.empresas-directory .company-journal[data-journal-state="closed"]{border-left:3px solid #16734b}
+.empresas-directory .company-journal[data-journal-state="open"]{border-left:3px solid #a65b13}
+.empresas-directory .company-journal[data-journal-state="closed"] .company-journal-state{color:#16734b;font-weight:650}
+.empresas-directory .company-journal[data-journal-state="open"] .company-journal-state{color:#a65b13;font-weight:650}
+.dark .empresas-directory .company-journal[data-journal-state="closed"],[data-theme=dark] .empresas-directory .company-journal[data-journal-state="closed"]{border-left-color:#65d6a1}
+.dark .empresas-directory .company-journal[data-journal-state="open"],[data-theme=dark] .empresas-directory .company-journal[data-journal-state="open"]{border-left-color:#f2a45f}
+.dark .empresas-directory .company-journal[data-journal-state="closed"] .company-journal-state,[data-theme=dark] .empresas-directory .company-journal[data-journal-state="closed"] .company-journal-state{color:#65d6a1}
+.dark .empresas-directory .company-journal[data-journal-state="open"] .company-journal-state,[data-theme=dark] .empresas-directory .company-journal[data-journal-state="open"] .company-journal-state{color:#f2a45f}
+/* Reserved for an explicitly persisted cancellation, never inferred from delivery counts. */
+.empresas-directory .company-journal[data-journal-state="cancelled"]{border-left:3px solid #a93232}
+.empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state{color:#a93232;font-weight:650}
+.dark .empresas-directory .company-journal[data-journal-state="cancelled"],[data-theme=dark] .empresas-directory .company-journal[data-journal-state="cancelled"]{border-left-color:#faad9e}
+.dark .empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state,[data-theme=dark] .empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state{color:#faad9e}
