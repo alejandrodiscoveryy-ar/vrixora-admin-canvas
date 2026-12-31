@@ -5,6 +5,7 @@ export type Actor = { id:string; emailConfirmed:boolean; anonymous:boolean };
 export type Prepare = { intent_id:string; expires_at:string; bucket:string; signature_path:string; photo_path:string };
 export type Asset = { bucket:string; path:string };
 export type VerifiedAsset = Asset & { object_id:string; sha256:string; byte_size:number; mime_type:string };
+export type ReceiptSummary={receipt_id:string;receiver_name:string;verified_at:string;signature:boolean;photo:boolean};
 export type Stored = { objectId:string; bytes:Uint8Array };
 export type NormalizedImage = { bytes:Uint8Array; mime:"image/png"|"image/jpeg"; width:number;height:number; inkPixels:number; metadataStripped:boolean };
 export interface DeliveryPorts {
@@ -18,6 +19,7 @@ export interface DeliveryPorts {
   recordVerified(actor:string,intent:string,kind:Kind,objectId:string,mime:string,size:number,sha:string):Promise<boolean>;
   inspect(actor:string,execution:string,stop:number,key:string,intent:string):Promise<Record<Kind,VerifiedAsset>>;
   finalize(actor:string,execution:string,stop:number,key:string,intent:string,name:string,signatureSha:string,photoSha:string):Promise<{receipt_id:string,event_id:string}>;
+  readCurrent(actor:string,execution:string,stop:number,kind:Kind|"summary"):Promise<VerifiedAsset|ReceiptSummary>;
   readExact(asset:Asset):Promise<Stored>;
 }
 const MAX = {signature:1048576, photo:5242880};
@@ -106,6 +108,25 @@ export function ownFleetDeliveryMediaCandidate(ports:DeliveryPorts) {
        const result=await ports.finalize(actor.id,v.execution,v.stop,v.request,v.intent,v.name.trim(),assets.signature.sha256,assets.photo.sha256);
        if(!uuid(result.receipt_id)||!uuid(result.event_id))throw new Denied();
        return ok(result);
+     }
+     if(op==="read") {
+       if(req.headers.get("Content-Type")?.split(";")[0]!=="application/json")throw new BadRequest();
+       const v=jsonObject(await bounded(req,4096));
+       if(!only(v,["execution","stop","kind"])||!uuid(v.execution)||!stopValue(v.stop)||(v.kind!=="summary"&&!kindValue(v.kind)))throw new BadRequest();
+       const raw=await ports.readCurrent(actor.id,v.execution,v.stop,v.kind);
+       if(v.kind==="summary"){
+         const s=raw as ReceiptSummary;
+         if(!uuid(s.receipt_id)||typeof s.receiver_name!=="string"||s.receiver_name.trim().length<1||s.receiver_name.length>120||!Number.isFinite(Date.parse(s.verified_at))||s.signature!==true||s.photo!==true)throw new Denied();
+         return ok({receipt_id:s.receipt_id,receiver_name:s.receiver_name,verified_at:s.verified_at,signature:true,photo:true});
+       }
+       const a=raw as VerifiedAsset,k=v.kind;
+       const key=typeof a.path==="string"?a.path.split("/")[3]:null;
+       if(!uuid(key)||a.bucket!=="marketplace-media"||!goodPath(a.path,k,v.execution,v.stop,key)||!uuid(a.object_id)||a.mime_type!==MIME[k]||!Number.isSafeInteger(a.byte_size)||a.byte_size<=0||a.byte_size>MAX[k]||!/^[0-9a-f]{64}$/.test(a.sha256))throw new Denied();
+       const stored=await ports.readExact(a);
+       if(stored.objectId!==a.object_id||stored.bytes.length!==a.byte_size||!magic(k,stored.bytes)||await sha256(stored.bytes)!==a.sha256)throw new Denied();
+       const current=await ports.readCurrent(actor.id,v.execution,v.stop,k) as VerifiedAsset;
+       if(current.bucket!==a.bucket||current.path!==a.path||current.object_id!==a.object_id||current.sha256!==a.sha256||current.byte_size!==a.byte_size||current.mime_type!==a.mime_type)throw new Denied();
+       return new Response(new Uint8Array(stored.bytes),{headers:{"Content-Type":MIME[k],"Cache-Control":"private, no-store, max-age=0","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'","Referrer-Policy":"no-referrer"}});
      }
      throw new BadRequest();
    } catch(e) {
