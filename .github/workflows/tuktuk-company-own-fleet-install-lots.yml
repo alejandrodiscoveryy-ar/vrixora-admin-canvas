@@ -1,0 +1,40 @@
+name: Own-fleet canonical install lots (disabled, isolated PG17)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/own-fleet-install/**'
+      - 'docs/security/tuktuk-company-own-fleet-*-candidate.sql'
+      - 'supabase/verification/company_own_fleet_install_lots_fixture.sql'
+      - '.github/workflows/tuktuk-company-own-fleet-install-lots.yml'
+permissions:
+  contents: read
+jobs:
+  equality:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 docs/security/own-fleet-install/build.py --check
+  isolated_postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [company_own_fleet_install_lots_fixture, company_own_fleet_tracking_exact_chain, company_own_fleet_receipt_read_fixture, company_own_fleet_adapters_fixture]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_install
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: own_install
+          PGPASSWORD: fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/${{ matrix.file }}.sql

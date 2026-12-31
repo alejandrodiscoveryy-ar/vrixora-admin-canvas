@@ -1,0 +1,167 @@
+[
+  {
+    "lot": "01-foundation-intake-adapters.sql",
+    "sha256": "a08f69e703ed7ede5ee1e09c1942547fd89e06eb11a6eab3fbf62f9f9e0c135f",
+    "sources": [
+      {
+        "file": "tuktuk-company-own-fleet-foundation-candidate.sql",
+        "sha256": "6c9658e53c2cd6ea3907ebe92aa776c0788704a9cb7bb0d97341374be46e9fca",
+        "body_sha256": "8a4ee96817b1f58e0166b662cff781e2309cfbba59507bf1058804a005c1358e",
+        "tables": 4,
+        "triggers": 0,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-intake-draft-candidate.sql",
+        "sha256": "d024563e13ce00c3f0d256916d09c49e761fdfc93ecc0413972608f28e2ac3ad",
+        "body_sha256": "de752d446c0c31448e6045f51b28389c37f1468e2203a55a021b25e8ccd05abb",
+        "tables": 5,
+        "triggers": 5,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-adapters-candidate.sql",
+        "sha256": "1840771ec15f91efb04aced58e572b5a6f4fecf30529b44f41809a3a23e9f069",
+        "body_sha256": "32e1d91a6f9c9271e05d9c51e53b8cd8fe9e4e82f606d831a6e0c1c7c4e5edf9",
+        "tables": 0,
+        "triggers": 0,
+        "policies": 0
+      }
+    ],
+    "tables": 9,
+    "triggers": 5,
+    "policies": 0
+  },
+  {
+    "lot": "02-review-preselection.sql",
+    "sha256": "688df4a385a55b395625d2dfe2a2ba8bc260bfd65e23910725e2ea40ed0f0bd8",
+    "sources": [
+      {
+        "file": "tuktuk-company-own-fleet-journey-segments-v1-candidate.sql",
+        "sha256": "aab72b5d8015f7707a8d4e832a5f0b713c1ac13a2e3f2f158814204fe71829dc",
+        "body_sha256": "17401ce5b046052d83f670140baec2b85d66e2aff6cfb62d3c6f123fb4e4e651",
+        "tables": 1,
+        "triggers": 1,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-route-evidence-candidate.sql",
+        "sha256": "a3bf0996e196b45861e2477a3b150e30b97e7c5afc4ea115d668f0146231e03e",
+        "body_sha256": "d5090eba37e5dde2c198d737fa945341b24258d89330a43381aa408dfbcea8ec",
+        "tables": 2,
+        "triggers": 2,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-capacity-review-candidate.sql",
+        "sha256": "c4a2c04e944562e92793c1fc87595d9972f7c521a714a5d74043d967ad52476a",
+        "body_sha256": "720a7ce9bbcaf6575d823d12913d7f272b3d3b0afbfd16d58d2eebbe8395f42f",
+        "tables": 1,
+        "triggers": 1,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-segment-network-v2-candidate.sql",
+        "sha256": "a7b769972c4fbe18d90dfa0b265c5691f25a466d9110b3c723ba601bb76d27d0",
+        "body_sha256": "9ded2e47ff0921a966050630684721c03fa92f08ba94e577efc3d9a5880eb0c9",
+        "tables": 1,
+        "triggers": 1,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-preselection-candidate.sql",
+        "sha256": "080694cc2e33bd2f6064198133fbfaf6d2261a8cd82d4c1344198eaffdb10174",
+        "body_sha256": "d2b0cf3bc89fdf243437868a95f2201174f0c9b5e8d894a1f7dd7202b09c7503",
+        "tables": 2,
+        "triggers": 2,
+        "policies": 0
+      }
+    ],
+    "tables": 7,
+    "triggers": 7,
+    "policies": 0
+  },
+  {
+    "lot": "03-occupancy-execution-driver.sql",
+    "sha256": "684f39236d1ca1a6d5a561160a6460ebeda4c0e3d493df4b045b000293ec3e4f",
+    "sources": [
+      {
+        "file": "tuktuk-company-own-fleet-shared-occupancy-candidate.sql",
+        "sha256": "7300648e4fb098573ea56f12cfddbca3e1d2fe5634d8bd21304468851576323d",
+        "body_sha256": "42cfaafe7a7f06cde678764d67f0f7f3f1221bb1a935b67e998b99a5c9b8a726",
+        "tables": 2,
+        "triggers": 4,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-day-execution-candidate.sql",
+        "sha256": "7dee45019613ae97a64b7d469003e04053f9770bcf8aa68615102c01eab13ebc",
+        "body_sha256": "14ee90c5b085f768e0ee39e56890eeed4effb35e8242dcf84cb442e52cd282fc",
+        "tables": 4,
+        "triggers": 4,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-order-contents-v2-candidate.sql",
+        "sha256": "1117fedfd58a1ed65c44a63e47157464ccc5ede40de18fb73be3f171cf6913ab",
+        "body_sha256": "5a39454575eadba85d2ed26d9c1de2ea11c0077d99b05ce4c72348012212fcd7",
+        "tables": 2,
+        "triggers": 2,
+        "policies": 0
+      },
+      {
+        "file": "tuktuk-company-own-fleet-driver-read-candidate.sql",
+        "sha256": "248697f5d28052514fedb6d1271305ac9f198d7e17ad0b5e1ee4671dc53b0738",
+        "body_sha256": "338e29638df2fd3d56ed232456a2d28f6fdeea24e664e4b92bf7cf4500ac521b",
+        "tables": 0,
+        "triggers": 2,
+        "policies": 0
+      }
+    ],
+    "tables": 8,
+    "triggers": 12,
+    "policies": 0
+  },
+  {
+    "lot": "04-private-receipts.sql",
+    "sha256": "016887032614400ae7b08bad4d367b5256c2cde7a97e2f459d6098a5677c2db3",
+    "sources": [
+      {
+        "file": "tuktuk-company-own-fleet-receipt-media-candidate.sql",
+        "sha256": "49423080de720a21930aef771c549bb82b80030ed720fec0859109137ae70c08",
+        "body_sha256": "94ad35b4f2123d61ec4c01442832da60f24ef1f5fb9442390118306b81fd76c4",
+        "tables": 2,
+        "triggers": 2,
+        "policies": 1
+      },
+      {
+        "file": "tuktuk-company-own-fleet-receipt-read-candidate.sql",
+        "sha256": "5c7801d35290a05f9495fe88d881468e5c57bee3e43824ce0216b2c662e64624",
+        "body_sha256": "40dd76b31223211263499bee058a609813419437d26445bd012fb2d2d0b179d5",
+        "tables": 0,
+        "triggers": 0,
+        "policies": 0
+      }
+    ],
+    "tables": 2,
+    "triggers": 2,
+    "policies": 1
+  },
+  {
+    "lot": "05-tracking.sql",
+    "sha256": "62c0815afc612b7856b9623127987dab6d8e075df859f0c31ce7d01a965986f0",
+    "sources": [
+      {
+        "file": "tuktuk-company-own-fleet-tracking-v2-candidate.sql",
+        "sha256": "7e796cf64ccffd4413ba18f4bef35b80f3a36c95f877c7638e2fc7aa3d265177",
+        "body_sha256": "657a918cec4f4f4dee93c800a88c60d154ba0fa2461203b9b004e84cc9114b11",
+        "tables": 1,
+        "triggers": 5,
+        "policies": 0
+      }
+    ],
+    "tables": 1,
+    "triggers": 5,
+    "policies": 0
+  }
+]
