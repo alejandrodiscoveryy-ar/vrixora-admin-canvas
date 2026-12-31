@@ -950,7 +950,7 @@ function TopBar({
       {empresas ? (
         <div className="flex min-w-0 shrink-0 items-center gap-2" aria-label="TukTuk Empresas">
           <img src={empresasWordmark} alt="TukTuk Empresas" className="h-auto w-[100px] sm:w-[116px] rounded-sm bg-[#101012] px-1 py-0.5 dark:bg-transparent" />
-          <span className="hidden rounded border border-amber-500/40 px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline">Demo</span>
+
         </div>
       ) : (
       <Link to="/admin/proyectos" className="flex min-w-0 items-center gap-2 lg:hidden">
