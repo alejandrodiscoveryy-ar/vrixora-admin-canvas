@@ -2,6 +2,16 @@
 -- Exact earlier candidate chain. No production DDL or data.
 \ir company_own_fleet_occupancy_fixture.sql
 \ir ../../docs/security/tuktuk-company-own-fleet-day-execution-candidate.sql
+\if :{?own_fleet_driver_reads}
+\ir ../../docs/security/tuktuk-company-own-fleet-order-contents-v2-candidate.sql
+\ir ../../docs/security/tuktuk-company-own-fleet-driver-read-candidate.sql
+do $$declare f record;r text;begin
+ for f in select p.oid from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','app_private') and p.proname in ('tuktuk_own_fleet_driver_ready_v1','tuktuk_fleet_driver_ready_v1','tuktuk_own_fleet_freeze_started_batch_v1','tuktuk_own_fleet_execution_revision_guard_v1','tuktuk_own_fleet_driver_list_days_v1','tuktuk_own_fleet_driver_open_day_v1','tuktuk_own_fleet_driver_itinerary_v1','tuktuk_own_fleet_driver_stop_card_v1','tuktuk_fleet_driver_list_days_v1','tuktuk_fleet_driver_itinerary_v1','tuktuk_fleet_driver_stop_card_v1') loop
+ foreach r in array array['anon','authenticated','service_role'] loop if has_function_privilege(r,f.oid,'EXECUTE') then raise exception 'driver read candidate ACL';end if;end loop;end loop;
+end $$;
+grant execute on function public.tuktuk_fleet_driver_ready_v1(),app_private.tuktuk_own_fleet_driver_ready_v1(),app_private.tuktuk_own_fleet_submit_order_batch_v2(uuid,uuid,uuid,jsonb,jsonb),public.tuktuk_fleet_driver_list_days_v1(integer),app_private.tuktuk_own_fleet_driver_list_days_v1(integer),public.tuktuk_fleet_driver_itinerary_v1(uuid),app_private.tuktuk_own_fleet_driver_itinerary_v1(uuid),public.tuktuk_fleet_driver_stop_card_v1(uuid,integer),app_private.tuktuk_own_fleet_driver_stop_card_v1(uuid,integer) to authenticated;
+select set_config('fixture.driver_reads','yes',false);
+\endif
 do $$declare r text;f record;begin
  for f in select c.oid,c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='app_private' and c.relname in ('tuktuk_own_fleet_execution_days_v1','tuktuk_own_fleet_verified_receipts_v1','tuktuk_own_fleet_stop_outcomes_v1','tuktuk_own_fleet_day_closures_v1') loop
  if not f.relrowsecurity then raise exception 'execution RLS';end if;
@@ -15,10 +25,14 @@ grant execute on function public.tuktuk_fleet_start_day_v1(uuid,integer,uuid,boo
 grant execute on function public.service_tuktuk_fleet_evidence_input_v1(uuid,uuid,uuid,uuid),app_private.tuktuk_own_fleet_evidence_input_v1(uuid,uuid,uuid,uuid),public.service_tuktuk_fleet_record_network_v1(uuid,uuid,uuid,uuid,text,text,text,jsonb),app_private.tuktuk_own_fleet_record_network_v1(uuid,uuid,uuid,uuid,text,text,text,jsonb) to service_role;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000202',false);
-do $$declare p uuid:=current_setting('fixture.p')::uuid;a uuid:=current_setting('fixture.a')::uuid;v uuid:='00000000-0000-0000-0000-000000000503';bid uuid;d uuid;r uuid;payload jsonb;route jsonb;points jsonb;pt jsonb:='{"lat":23.1,"lon":-82.4,"source":"operator_point"}';
+do $$declare p uuid:=current_setting('fixture.p')::uuid;a uuid:=current_setting('fixture.a')::uuid;v uuid:='00000000-0000-0000-0000-000000000503';bid uuid;d uuid;r uuid;payload jsonb;contents jsonb;route jsonb;points jsonb;pt jsonb:='{"lat":23.1,"lon":-82.4,"source":"operator_point"}';
 begin
  select jsonb_agg(jsonb_build_object('parcel_key','J'||i,'recipient_name','Persona ficticia '||i,'address','Esquina pública '||i,'reference','Ficticia','phone','50000000') order by i) into payload from generate_series(1,15)i;
- bid:=app_private.tuktuk_own_fleet_submit_batch_v1(p,a,gen_random_uuid(),payload);
+ if current_setting('fixture.driver_reads',true)='yes' then
+ select jsonb_agg(case when q.i=13 then q.v||'{"alternate_phone":"50000001"}'::jsonb else q.v end order by q.i) into payload from jsonb_array_elements(payload) with ordinality q(v,i);
+ select jsonb_agg(jsonb_build_object('parcel_key','J'||i,'order_ref','REF-'||i,'package_count',case when i=13 then null else 1 end,'products',case when i=13 then '[{"name":"Producto A","quantity":"2","unit":"unidad"},{"name":"Producto B","quantity":"1","unit":"unidad"}]'::jsonb else '[]'::jsonb end) order by i) into contents from generate_series(1,15)i;
+ bid:=app_private.tuktuk_own_fleet_submit_order_batch_v2(p,a,gen_random_uuid(),payload,contents);
+ else bid:=app_private.tuktuk_own_fleet_submit_batch_v1(p,a,gen_random_uuid(),payload);end if;
  select jsonb_build_array(jsonb_build_object('category','triciclo','vehicle_id',v,'parcel_keys',jsonb_agg('J'||i order by i))) into route from generate_series(1,15)i;
  d:=app_private.tuktuk_own_fleet_save_draft_v1(p,a,bid,null,gen_random_uuid(),'Origen ficticio',timezone('America/Havana',clock_timestamp())::date+time '08:00',route);
  perform public.tuktuk_fleet_prepare_journey_segments_v1(p,a,d,gen_random_uuid(),'[{"route_ordinal":1,"segment_counts":[4,4,4,3]}]');
@@ -54,6 +68,20 @@ do $$begin
  begin perform public.tuktuk_fleet_start_day_v1(current_setting('fixture.exec_preselection')::uuid,1,gen_random_uuid(),true);raise exception 'unassigned driver started';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
+\if :{?own_fleet_driver_reads}
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000206',false);
+do $$declare x jsonb;begin
+ if public.tuktuk_fleet_driver_ready_v1() is distinct from true then raise exception 'assigned own driver not ready';end if;
+ x:=public.tuktuk_fleet_driver_list_days_v1(20);
+ if not exists(select 1 from jsonb_array_elements(x) j where j->>'preselection_id'=current_setting('fixture.exec_preselection') and j->>'state'='assigned' and j->>'stop_count'='15' and j->>'block_count'='4' and j->>'can_request_start'='true') or x::text like '%recipient_name%' or x::text like '%Persona ficticia%' or x::text like '%50000000%' then raise exception 'assigned day projection';end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000204',false);
+do $$begin
+ if exists(select 1 from jsonb_array_elements(public.tuktuk_fleet_driver_list_days_v1(20)) j where j->>'preselection_id'=current_setting('fixture.exec_preselection')) then raise exception 'unassigned day disclosed';end if;
+end $$;
+reset role;
+\endif
 -- Separate rollback-only scenario: one recipient absent, one subsequent
 -- confirmed synthetic receipt, no double-count, no effects in the final day.
 begin;
