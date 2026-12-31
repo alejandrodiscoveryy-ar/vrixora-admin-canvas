@@ -232,3 +232,10 @@ test('el barrido y la etiqueta activa solo se muestran en una carrera publicada'
   assert.doesNotMatch(radar, />Puntos por etapa, no ubicación GPS\.<\/span>/);
   assert.match(radar, /title=\{radarLabel \+ \(active \? " Puntos esquemáticos por rango, no ubicación GPS\."/);
 });
+
+test('la tarjeta es el único control y no ocupa una fila con la instrucción de navegación', () => {
+  const radar = s.slice(s.indexOf('function JobRadarShortcut('), s.indexOf('function JobNotificationReach('));
+  assert.match(radar, /<button[\s\S]*?onClick=\{onOpen\}/);
+  assert.match(radar, /aria-label=\{radarLabel\}/);
+  assert.doesNotMatch(radar, />\s*Ver recorrido por km\s*<\/span>/);
+});
