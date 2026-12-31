@@ -1,0 +1,28 @@
+name: Push worker category permissions (isolated)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261231114000_marketplace_push_worker_category_read.sql'
+      - 'supabase/verification/marketplace_push_worker_category_read_fixture.sql'
+      - '.github/workflows/marketplace-push-worker-category-read.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: push_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reproduce denied push worker join and verify precise permissions
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d push_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_push_worker_category_read_fixture.sql
