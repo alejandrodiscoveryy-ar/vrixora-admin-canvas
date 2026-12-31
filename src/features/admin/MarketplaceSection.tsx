@@ -3815,7 +3815,7 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
       type="button"
       onClick={onOpen}
       aria-label={radarLabel}
-      title={radarLabel + (active ? " Puntos esquemáticos por rango, no ubicación GPS." : "")}
+      title={radarLabel + (active ? " Puntos esquemáticos por rango, no ubicación GPS." : "") + " Ver recorrido por km."}
       className={"group relative grid min-h-[222px] w-full min-w-0 grid-cols-1 items-center gap-3 overflow-hidden rounded-[18px] border px-3 py-3 text-left outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-cyan-300 sm:grid-cols-[minmax(166px,220px)_minmax(0,1fr)] lg:grid-cols-[minmax(148px,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(180px,1fr)_minmax(0,1fr)] " + tone}
     >
       <span aria-hidden="true" className={"pointer-events-none absolute -right-10 -top-14 h-28 w-28 rounded-full blur-3xl " + (active ? "bg-cyan-300/[0.10]" : "bg-slate-300/[0.025]")} />
@@ -3874,9 +3874,6 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
             </span>
           </>
         ) : null}
-        <span className={"mt-1 text-[11px] font-semibold leading-tight " + (active ? "text-cyan-200" : "text-slate-400")}>
-          Ver recorrido por km
-        </span>
       </span>
     </button>
   );
