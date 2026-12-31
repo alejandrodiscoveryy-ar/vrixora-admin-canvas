@@ -84,5 +84,5 @@ do $$begin
  begin perform public.tuktuk_fleet_driver_day_read_v1(current_setting('fixture.reconnected_day')::uuid);raise exception 'null actor read';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
-echo 'PASS exactly-once concurrent day closure + fresh authenticated reconnect: 11/4, four consecutive blocks, reason, actor/time, no real measured GPS or dispatch.'
 SQL
+echo 'PASS exactly-once concurrent day closure + fresh authenticated reconnect: 11/4, four consecutive blocks, reason, actor/time, no real measured GPS or dispatch.'
