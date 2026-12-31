@@ -41,7 +41,7 @@ export function OwnFleetRoutePreview({parcels,vehicles,pickup,depart,onApply,onR
   const origin=point(places[0])!,inputs:DatedParcel[]=parcels.map(p=>({...p,point:point(places.find(c=>c.id==="parcel:"+p.parcel_key)!)!}));
   const g=++generation.current;lock.current=true;setBusy(true);clear();setStatus("Calculando carretera con datos locales…");
   try{const graph=await loadHavanaRoadGraph();if(g!==generation.current)return;
-   const out=await estimateOwnFleet(graph,origin,inputs,roster,departure,svc,max,{cancelled:()=>g!==generation.current,progress:(done,total)=>{if(g===generation.current)setStatus("Comprobaciones: "+done+" / "+total+" (límite de cálculo))}});
+   const out=await estimateOwnFleet(graph,origin,inputs,roster,departure,svc,max,{cancelled:()=>g!==generation.current,progress:(done,total)=>{if(g===generation.current)setStatus("Comprobaciones: "+done+" / "+total+" (límite de cálculo)")}});
    if(g===generation.current){setEstimate(out);setStatus("Propuesta orientativa, aún sin asignación ni validación de capacidad real.")}}
   catch{if(g===generation.current)setStatus("No se encontró una propuesta comprobable con estos datos y límites. Corrige ubicación, capacidad, vehículos o ventanas. No se alteró el borrador.")}
   finally{if(g===generation.current){lock.current=false;setBusy(false)}}
