@@ -19,9 +19,23 @@ try{
  if(process.env.EMPRESAS_SCREENSHOTS)await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/directory-"+width+"-"+theme+".png"});
  await page.getByRole("button",{name:"Abrir ficha 360 de Empresa B"}).click();
  await page.getByRole("button",{name:"Servicios",exact:true}).click();
- await page.getByText("Cerrada · 11/15 · 4 no realizadas").waitFor();
+ await page.getByText("15 asignadas · 11 realizadas · 4 no realizadas").waitFor();
  assert.equal(await page.locator(".agreement-row").count(),0);
  assert.match(await page.locator('[aria-label="Ficha 360 de Empresa B"]').innerText(),/10 previstas/);
+ const serviceText=await page.locator('[aria-label="Ficha 360 de Empresa B"]').innerText();
+ assert.match(serviceText,/27,50 USD|27\.50 USD/);
+ assert.match(serviceText,/5,50 USD|5\.50 USD/);
+ assert.match(serviceText,/22,00 USD|22\.00 USD/);
+ assert.match(serviceText,/11 × (2,50|2\.50) USD/);
+ assert.match(serviceText,/Sin importes generados/);
+ assert.match(serviceText,/Ayudante fijo neto/);
+ assert.match(serviceText,/Cerrada · 11\/15 · 4 no realizadas/);
+ const closed=page.locator('[data-journal-state="closed"]'),open=page.locator('[data-journal-state="open"]');
+ assert.equal(await closed.locator(".company-journal-state").evaluate(e=>getComputedStyle(e).color),theme==="dark"?"rgb(101, 214, 161)":"rgb(22, 115, 75)");
+ assert.equal(await open.locator(".company-journal-state").evaluate(e=>getComputedStyle(e).color),theme==="dark"?"rgb(242, 164, 95)":"rgb(166, 91, 19)");
+ assert.match(await closed.innerText(),/Conductor fixture A[\s\S]*2026-12-30[\s\S]*Cerrada/);
+ assert.match(await closed.innerText(),/Pagado: Sin registrar/);
+
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"detail overflow");
  if(process.env.EMPRESAS_SCREENSHOTS)await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/services-"+width+"-"+theme+".png"});
  await page.getByRole("button",{name:"Finanzas",exact:true}).click();
