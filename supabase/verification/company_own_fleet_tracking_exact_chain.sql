@@ -41,6 +41,23 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000202'
 do $$declare x jsonb;begin x:=app_private.tuktuk_own_fleet_tracking_projection_v2(current_setting('fixture.p')::uuid,'00000000-0000-0000-0000-000000000300',(now() at time zone 'America/Havana')::date,true);if jsonb_array_length(x)<>1 or x->0->'gps' is null or x::text like '%50000000%' then raise exception 'tenant real chain';end if;end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000205',false);
 do $$begin if app_private.tuktuk_own_fleet_tracking_projection_v2(current_setting('fixture.p')::uuid,'00000000-0000-0000-0000-000000000300',(now() at time zone 'America/Havana')::date,true)<>'[]'::jsonb then raise exception 'foreign tenant real chain';end if;end $$;
+\if :{?own_config_active_guard}
+reset role;
+create table auth.identities(user_id uuid references auth.users(id),provider text);
+\ir ../../docs/security/tuktuk-company-own-fleet-configuration-v1-candidate.sql
+grant execute on function public.tuktuk_fleet_config_change_v1(uuid,uuid,uuid,text,uuid,integer,text,text,text,uuid,boolean),app_private.tuktuk_own_fleet_config_change_v1(uuid,uuid,uuid,text,uuid,integer,text,text,text,uuid,boolean) to authenticated;
+select set_config('fixture.config_active_vehicle',(select vehicle_id::text from app_private.tuktuk_own_fleet_execution_days_v1 where id=current_setting('fixture.exec_day')::uuid),false);
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
+do $$declare p uuid:=current_setting('fixture.p')::uuid;o uuid:=current_setting('fixture.a')::uuid;c uuid:='00000000-0000-0000-0000-000000000300';begin
+ begin perform public.tuktuk_fleet_config_change_v1(p,c,o,'staff','00000000-0000-0000-0000-000000000206',0,'active','revoked','fixture custody',gen_random_uuid(),true);raise exception 'driver revoked during custody';exception when insufficient_privilege then if sqlerrm<>'OWN_FLEET_CONFIG_CLOSE_ACTIVE_DAY' then raise;end if;end;
+ begin perform public.tuktuk_fleet_config_change_v1(p,c,o,'vehicle',current_setting('fixture.config_active_vehicle')::uuid,0,'active','retired','fixture custody',gen_random_uuid(),true);raise exception 'vehicle retired during custody';exception when insufficient_privilege then if sqlerrm<>'OWN_FLEET_CONFIG_CLOSE_ACTIVE_DAY' then raise;end if;end;
+ begin perform public.tuktuk_fleet_config_change_v1(p,c,o,'entitlement',o,0,'enabled','disabled','fixture custody',gen_random_uuid(),true);raise exception 'entitlement disabled during custody';exception when insufficient_privilege then if sqlerrm<>'OWN_FLEET_CONFIG_CLOSE_ACTIVE_DAY' then raise;end if;end;
+end $$;
+reset role;
+do $$begin if exists(select 1 from app_private.tuktuk_own_fleet_configuration_events_v1) then raise exception 'blocked transition wrote audit';end if;end $$;
+set role authenticated;
+\endif
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000206',false);
 select public.tuktuk_fleet_close_day_v1(current_setting('fixture.exec_day')::uuid,gen_random_uuid(),'Fin de jornada ficticia',true);
 reset role;
