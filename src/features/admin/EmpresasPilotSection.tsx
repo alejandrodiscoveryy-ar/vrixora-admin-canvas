@@ -64,14 +64,18 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
     setRevision((n) => n + 1);
   }
   return (
-    <section className="min-w-0 px-1 sm:px-2" aria-label="Empresas · piloto de logística">
-      <CompanyContactAdmin projectId={projectId}/>
-      <CompanyManualRegister projectId={projectId}/>
+    <section className="min-w-0 px-1 sm:px-2" aria-label="TukTuk Empresas">
+      <CompanyManualRegister projectId={projectId} commercialDetails={<CompanyContactAdmin projectId={projectId}/>}/>
+      <details className="mt-3 rounded-xl border border-border bg-card text-card-foreground">
+        <summary className="cursor-pointer px-3 py-3 text-sm font-semibold">Gestión de solicitudes y distribución</summary>
+        <div className="border-t border-border p-3">
       <CompanyIntakeInbox projectId={projectId}/>
       <CompanyAccessProvisioning projectId={projectId}/>
       <CompanyReviewInbox projectId={projectId}/>
       <CompanyOwnFleetAdmin projectId={projectId}/>
       <CompanyFleetPlanningOwner projectId={projectId}/>
+      <details className="mt-2 rounded-lg border border-border">
+        <summary className="cursor-pointer p-3 text-sm text-muted-foreground">Vista de planificación y procedimientos</summary>
       {!rate ? <div className="p-4 text-sm">{rateError ? <>No se puede consultar la tasa USD/CUP vigente de elTOQUE. <Button type="button" variant="ghost" onClick={reset}>Reintentar</Button></> : "Consultando la tasa vigente de elTOQUE…"}</div> : <iframe
         ref={frame}
         key={revision}
@@ -92,6 +96,9 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
           <RotateCcw className="size-4" /> Reiniciar demostración
         </Button>
       </div>
+      </details>
+        </div>
+      </details>
     </section>
   );
 }
