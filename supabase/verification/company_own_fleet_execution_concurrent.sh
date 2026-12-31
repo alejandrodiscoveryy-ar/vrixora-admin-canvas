@@ -65,9 +65,15 @@ do $$declare x jsonb:=public.tuktuk_fleet_planner_day_read_v1(current_setting('f
  if x->>'delivered' is distinct from '11' or x->>'not_performed' is distinct from '4' then raise exception 'company-scoped closure missing';end if;
  begin perform public.tuktuk_fleet_driver_day_read_v1(current_setting('fixture.reconnected_day')::uuid);raise exception 'manager impersonated driver';exception when insufficient_privilege then null;end;
 end $$;
+-- 203 is dispatcher of A, not B. It should see the same scoped day.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000203',false);
 do $$begin
+ if public.tuktuk_fleet_planner_day_read_v1(current_setting('fixture.reconnected_project')::uuid,current_setting('fixture.reconnected_org')::uuid,current_setting('fixture.reconnected_day')::uuid)->>'delivered' is distinct from '11' then raise exception 'own dispatcher scope';end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000205',false);
+do $$begin
  begin perform public.tuktuk_fleet_planner_day_read_v1(current_setting('fixture.reconnected_project')::uuid,current_setting('fixture.reconnected_org')::uuid,current_setting('fixture.reconnected_day')::uuid);raise exception 'foreign company closure';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_fleet_planner_day_read_v1(current_setting('fixture.reconnected_project')::uuid,'00000000-0000-0000-0000-000000000302',current_setting('fixture.reconnected_day')::uuid);raise exception 'foreign day under own tenant context';exception when insufficient_privilege then null;end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000204',false);
 do $$begin
