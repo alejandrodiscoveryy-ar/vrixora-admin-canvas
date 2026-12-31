@@ -4,10 +4,18 @@
 do $$begin
  if has_table_privilege('authenticated','app_private.tuktuk_own_fleet_configuration_events_v1','select,insert,update,delete') or has_function_privilege('anon','public.tuktuk_fleet_config_read_v1(uuid,uuid)','execute') or has_function_privilege('authenticated','public.tuktuk_fleet_config_change_v1(uuid,uuid,uuid,text,uuid,integer,text,text,text,uuid,boolean)','execute') then raise exception 'configuration ACL';end if;
 end $$;
--- Fixture-only grants, exactly owner-guarded RPC pairs. No production release.
-grant execute on function public.tuktuk_fleet_config_read_v1(uuid,uuid),app_private.tuktuk_own_fleet_config_read_v1(uuid,uuid),public.tuktuk_fleet_config_change_v1(uuid,uuid,uuid,text,uuid,integer,text,text,text,uuid,boolean),app_private.tuktuk_own_fleet_config_change_v1(uuid,uuid,uuid,text,uuid,integer,text,text,text,uuid,boolean),public.tuktuk_fleet_prepare_org_v1(uuid,uuid,text,uuid),app_private.tuktuk_logistics_prepare_org_v1(uuid,uuid,text,uuid),public.tuktuk_fleet_prepare_staff_v1(uuid,uuid,text,text),app_private.tuktuk_own_fleet_prepare_staff_email_v1(uuid,uuid,text,text),public.tuktuk_fleet_prepare_vehicle_v1(uuid,uuid,text,text,bigint,integer,integer,integer),app_private.tuktuk_own_fleet_prepare_vehicle_v1(uuid,uuid,text,text,bigint,integer,integer,integer),public.tuktuk_fleet_prepare_physical_identity_v1(uuid,uuid,uuid,uuid,text,text,boolean),app_private.tuktuk_own_fleet_prepare_physical_identity_v1(uuid,uuid,uuid,uuid,text,text,boolean) to authenticated;
-insert into auth.users(id,email,email_confirmed_at) values(public.fixture_id(998),'manager-a@example.test',now()),(public.fixture_id(997),'driver-a@example.test',now()),(public.fixture_id(996),'other@example.test',now());
-insert into auth.identities values(public.fixture_id(998),'google'),(public.fixture_id(997),'google'),(public.fixture_id(996),'password');
+-- Exact candidate release is exercised only in this disposable fixture.
+\ir ../../docs/security/tuktuk-company-own-fleet-configuration-owner-release-candidate.sql
+do $$declare n int;begin
+ select count(*) into n from pg_proc f join pg_namespace ns on ns.oid=f.pronamespace where ns.nspname in ('public','app_private') and (f.proname like 'tuktuk_fleet_%' or f.proname like 'tuktuk_own_fleet_%' or f.proname like 'tuktuk_logistics_%' or f.proname like 'service_tuktuk_fleet_%') and has_function_privilege('authenticated',f.oid,'execute');
+ if n<>14 then raise exception 'owner release grants %',n;end if;
+ if exists(select 1 from pg_proc f join pg_namespace ns on ns.oid=f.pronamespace where ns.nspname in ('public','app_private') and (f.proname like 'tuktuk_fleet_%' or f.proname like 'tuktuk_own_fleet_%' or f.proname like 'tuktuk_logistics_%' or f.proname like 'service_tuktuk_fleet_%') and (has_function_privilege('anon',f.oid,'execute') or has_function_privilege('service_role',f.oid,'execute'))) then raise exception 'owner release role widen';end if;
+ if has_table_privilege('authenticated','app_private.tuktuk_own_fleet_configuration_events_v1','select,insert,update,delete') then raise exception 'owner release audit table grant';end if;
+end $$;
+insert into auth.users(id,email,email_confirmed_at) values(public.fixture_id(998),'manager-a@example.test',now()),(public.fixture_id(997),'driver-a@example.test',now()),(public.fixture_id(996),'other@example.test',now()),(public.fixture_id(995),'not-owner@example.test',now());
+insert into auth.identities values(public.fixture_id(998),'google'),(public.fixture_id(997),'google'),(public.fixture_id(996),'password'),(public.fixture_id(995),'google');
+insert into public.project_members values(public.fixture_id(100),public.fixture_id(995),'admin');
+create or replace function app_private.has_project_permission(uuid,text) returns boolean language sql stable as $$select exists(select 1 from public.project_members where project_id=$1 and user_id=auth.uid() and role in ('owner','admin'))$$;
 set role authenticated;
 select set_config('fixture.actor',public.fixture_id(999)::text,false);
 do $$declare p uuid:=public.fixture_id(100);c uuid:=public.fixture_id(200);c2 uuid:=public.fixture_id(201);o uuid;v uuid;k uuid:=gen_random_uuid();x jsonb;r jsonb;begin
@@ -36,6 +44,23 @@ do $$declare p uuid:=public.fixture_id(100);o uuid:=current_setting('fixture.con
  begin perform public.tuktuk_fleet_config_read_v1(p,c);raise exception 'manager owner data leak';exception when insufficient_privilege then null;end;
  begin perform public.tuktuk_fleet_config_change_v1(p,c,o,'entitlement',o,1,'enabled','disabled','manager bypass',gen_random_uuid(),true);raise exception 'manager mutation';exception when insufficient_privilege then null;end;
 end $$;
+select set_config('fixture.actor',public.fixture_id(995)::text,false);
+do $$declare p uuid:=public.fixture_id(100);o uuid:=current_setting('fixture.config_org')::uuid;c uuid:=public.fixture_id(200);v uuid:=current_setting('fixture.config_vehicle')::uuid;begin
+ begin perform public.tuktuk_fleet_config_read_v1(p,c);raise exception 'nonowner admin read';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_fleet_config_change_v1(p,c,o,'vehicle',v,1,'active','retired','nonowner bypass',gen_random_uuid(),true);raise exception 'nonowner admin mutation';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_fleet_prepare_org_v1(p,public.fixture_id(201),null,gen_random_uuid());raise exception 'nonowner prepare org';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_fleet_prepare_staff_v1(p,o,'other@example.test','driver');raise exception 'nonowner prepare staff';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_fleet_prepare_vehicle_v1(p,o,'FOREIGN','triciclo',null,null,null,null);raise exception 'nonowner prepare vehicle';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_fleet_physical_lookup_v1(p,o,v,'TEST1234');raise exception 'nonowner lookup';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_fleet_prepare_physical_identity_v1(p,o,v,gen_random_uuid(),'UNKNOWN',null,true);raise exception 'nonowner physical prepare';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+set role anon;
+do $$begin
+ begin perform public.tuktuk_fleet_config_read_v1(public.fixture_id(100),public.fixture_id(200));raise exception 'anonymous execution';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
+set role authenticated;
 select set_config('fixture.actor',public.fixture_id(999)::text,false);
 do $$declare p uuid:=public.fixture_id(100);o uuid:=current_setting('fixture.config_org')::uuid;c uuid:=public.fixture_id(200);v uuid:=current_setting('fixture.config_vehicle')::uuid;begin
  perform public.tuktuk_fleet_config_change_v1(p,c,o,'staff',public.fixture_id(997),1,'active','revoked','fixture revoked',gen_random_uuid(),true);

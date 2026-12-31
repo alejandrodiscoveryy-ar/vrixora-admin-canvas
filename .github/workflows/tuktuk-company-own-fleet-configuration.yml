@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'docs/security/tuktuk-company-own-fleet-configuration-v1-candidate.sql'
+      - 'docs/security/tuktuk-company-own-fleet-configuration-owner-release-candidate.sql'
       - 'supabase/verification/company_own_fleet_config*'
       - 'src/features/admin/CompanyOwnFleetConfiguration.tsx'
       - 'tests/company_own_fleet_configuration*'

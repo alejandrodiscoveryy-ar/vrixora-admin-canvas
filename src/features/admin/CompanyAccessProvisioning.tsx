@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { useProjectPermissions } from "@/hooks/useProjects";
 import { getSupabaseClient } from "@/lib/supabase";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
-import { accessPilotEnabled, invitationId, TUKTUK_PRODUCTION_REF } from "@/features/empresas-candidate/portal-model";
+import { portalAccessReady, invitationId, TUKTUK_PRODUCTION_REF } from "@/features/empresas-candidate/portal-model";
 
 type Status = {company_id:string; prepared:boolean; enabled:boolean; manager_email:string|null; member_active:boolean};
 export function companyProvisioningEnabled(env:Record<string,unknown>,origin:string) {
@@ -33,7 +33,7 @@ function ProvisioningPanel({projectId,actorId}:{projectId:string;actorId:string}
  const [open,setOpen]=useState(false),[checked,setChecked]=useState(false),[status,setStatus]=useState<Status|null>(null);
  const [email,setEmail]=useState(""),[link,setLink]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[confirm,setConfirm]=useState(false);
  const env=import.meta.env;
- const portalReady=!!status&&env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID===status.company_id&&accessPilotEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF,env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID,window.location.origin);
+ const portalReady=!!status&&portalAccessReady(env,window.location.origin,status.company_id);
  async function rpc(name:string,args:Record<string,unknown>){
   const client=getSupabaseClient(),{data,error}=await client.auth.getUser();
   if(error||data.user?.id!==actorId||!data.user.email_confirmed_at||data.user.is_anonymous)throw new Error("AUTH");

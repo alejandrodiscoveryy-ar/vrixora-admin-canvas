@@ -28,6 +28,7 @@ jobs:
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
       VITE_EMPRESAS_ACCESS_PILOT_ENABLED: "false"
+      VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED: "false"
       VITE_EMPRESAS_REVIEW_PILOT_ENABLED: "false"
       VITE_EMPRESAS_COMPANY_CONTACT_ENABLED: "false"
     services:
@@ -59,6 +60,15 @@ jobs:
           trap 'docker stop contact-pg >/dev/null || true' EXIT
           for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -p 5433 -U postgres && break; sleep 1; done
           psql -h 127.0.0.1 -p 5433 -U postgres -d contact_only -v ON_ERROR_STOP=1 -f supabase/verification/company_access_only_base_fixture.sql -f supabase/verification/company_contact_admin_fixture.sql
+      - name: Neutral per-actor discovery and claim on separate disposable PostgreSQL
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name neutral-pg -e POSTGRES_PASSWORD=synthetic -e POSTGRES_DB=neutral_access -p 5434:5432 postgres:17
+          trap 'docker stop neutral-pg >/dev/null || true' EXIT
+          for i in $(seq 1 30); do pg_isready -h 127.0.0.1 -p 5434 -U postgres && break; sleep 1; done
+          psql -h 127.0.0.1 -p 5434 -U postgres -d neutral_access -v ON_ERROR_STOP=1 -f supabase/verification/company_access_neutral_fixture.sql
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version: 1.4.2

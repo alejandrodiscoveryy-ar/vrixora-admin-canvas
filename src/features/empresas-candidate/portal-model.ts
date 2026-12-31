@@ -15,6 +15,28 @@ export function accessPilotEnabled(enabled:string|undefined,url:string|undefined
   if(enabled!=="true"||expectedRef!==TUKTUK_PRODUCTION_REF||!invitationId(companyId)||origin!=="https://admin.vrixora.com")return false;
   try { const p=new URL(url||"");return p.href==="https://"+TUKTUK_PRODUCTION_REF+".supabase.co/"; }catch{return false;}
 }
+// Neutral discovery is an independent opt-in. Never accepts a tenant from URL/browser config.
+export function neutralAccessEnabled(enabled:unknown,neutral:unknown,url:unknown,expectedRef:unknown,origin:string):boolean {
+  if(enabled!=="true"||neutral!=="true"||expectedRef!==TUKTUK_PRODUCTION_REF||origin!=="https://admin.vrixora.com"||typeof url!=="string")return false;
+  try{return new URL(url).href==="https://"+TUKTUK_PRODUCTION_REF+".supabase.co/"}catch{return false}
+}
+export function portalAccessReady(env:Record<string,unknown>,origin:string,companyId:string):boolean {
+  if(!invitationId(companyId))return false;
+  // If neutral is requested but misconfigured, never silently fall back to the fixed-company pilot.
+  if(env.VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED==="true")return neutralAccessEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED,env.VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF,origin);
+  return env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID===companyId&&accessPilotEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED as string,env.VITE_SUPABASE_URL as string,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF as string,companyId,origin);
+}
+export function parsePilotCompanies(data:unknown):Company[]{
+  if(!Array.isArray(data)||data.length>100)throw Error("PILOT_ACCESS_UNAVAILABLE");
+  const seen=new Set<string>();
+  return data.map(x=>{
+    if(!x||typeof x!=="object"||Array.isArray(x)||Object.keys(x).some(k=>!["id","project_id","name"].includes(k)))throw Error("PILOT_ACCESS_UNAVAILABLE");
+    const r=x as Record<string,unknown>,id=invitationId(r.id),project=invitationId(r.project_id);
+    if(!id||!project||seen.has(id)||typeof r.name!=="string"||!r.name.trim()||r.name.length>200)throw Error("PILOT_ACCESS_UNAVAILABLE");
+    seen.add(id);
+    return {id,project_id:project,name:r.name};
+  });
+}
 export function invitationId(value: unknown): string | null {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value.toLowerCase() : null;
 }
