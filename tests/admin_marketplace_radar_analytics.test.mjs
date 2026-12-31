@@ -18,7 +18,7 @@ test('distancias y etapas de cada conductor', () => {
   assert.match(s, /radarByDriver\.get\(item\.driverUserId\)/);
   assert.match(s, /impact\.radius_stage/);
   assert.match(s, /kilometers\(impact\.radius_limit_km\)/);
-  assert.match(s, /Avisos nuevos encolados/);
+  assert.match(s, /Avisos preparados/);
 });
 
 test('se conserva el detalle de alcance previo', () => {
