@@ -1,5 +1,7 @@
 import {describe,it,expect} from "bun:test";
-import {createOwnFleetConfigAPI} from "../src/features/admin/CompanyOwnFleetConfiguration";
+import {createOwnFleetConfigAPI,ownerConfigurationEnabled} from "../src/features/admin/CompanyOwnFleetConfiguration";
+import {FLEET_PROJECT} from "../src/features/empresas-candidate/own-fleet-api";
+import {TUKTUK_PRODUCTION_REF} from "../src/features/empresas-candidate/portal-model";
 const id=(n:number)=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const c=id(1),p=id(2),o=id(3),key=id(4),event=id(5);
 const initial={company_id:c,org_id:o,entitlement:{state:"disabled",revision:0},staff:[],vehicles:[],audit:[]};
@@ -22,4 +24,11 @@ describe("own fleet owner config API",()=>{
   const api=createOwnFleetConfigAPI({rpc:async(name)=>({data:name.endsWith("change_v1")?{event_id:event,state:"enabled",revision:1}:initial,error:null})},async()=>{},p,c);
   await expect(api.change(o,intent,"fixture confirmed",true)).rejects.toThrow("CONFIG_VERIFY");
  });
+});
+
+it("owner configuration release is confined to exact production project/ref/origin and kill switch",()=>{
+ const url="https://"+TUKTUK_PRODUCTION_REF+".supabase.co",origin="https://admin.vrixora.com";
+ expect(ownerConfigurationEnabled(undefined,url,undefined,origin,FLEET_PROJECT)).toBe(true);
+ expect(ownerConfigurationEnabled("true",url,TUKTUK_PRODUCTION_REF,origin,FLEET_PROJECT)).toBe(true);
+ for(const [flag,u,r,o,p] of [["false",url,undefined,origin,FLEET_PROJECT],["unexpected",url,undefined,origin,FLEET_PROJECT],["true","https://wrong.supabase.co",undefined,origin,FLEET_PROJECT],["true",url,"wrong",origin,FLEET_PROJECT],["true",url,undefined,"https://wrong.test",FLEET_PROJECT],["true",url,undefined,origin,id(88)]] as const) expect(ownerConfigurationEnabled(flag,u,r,o,p)).toBe(false);
 });

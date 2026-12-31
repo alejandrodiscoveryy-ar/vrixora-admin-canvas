@@ -4,6 +4,7 @@ import {useSupabaseAuth} from "@/lib/supabase-auth";
 import {useProjectPermissions} from "@/hooks/useProjects";
 import {getSupabaseClient} from "@/lib/supabase";
 import {createFleetAdminAPI,fleetEnabled,FLEET_PROJECT,FLEET_CATEGORIES,FLEET_ROLES,type FleetCategory} from "@/features/empresas-candidate/own-fleet-api";
+import {TUKTUK_PRODUCTION_REF} from "@/features/empresas-candidate/portal-model";
 import {OwnFleetPhysicalIdentity} from "@/features/empresas-candidate/OwnFleetPhysicalIdentity";
 const uuid=z.string().uuid();
 const revision=z.number().int().nonnegative();
@@ -33,10 +34,15 @@ export function createOwnFleetConfigAPI(client:RPC,authorize:()=>Promise<void>,p
   if(!item||item.revision!==result.revision||item.state!==result.state||!x.audit.some(a=>a.id===result.event_id))throw Error("CONFIG_VERIFY");return x;
  }};
 }
+// Released only after the exact owner-only configuration DDL/grants were verified.
+ // The explicit false (or any unexpected value) remains a kill switch; no fleet/portal flag is changed.
+export function ownerConfigurationEnabled(flag:string|undefined,url:string|undefined,ref:string|undefined,origin:string,projectId:string){
+ return (flag===undefined||flag==="true")&&projectId===FLEET_PROJECT&&fleetEnabled("true",url,ref??TUKTUK_PRODUCTION_REF,origin);
+}
 export default function CompanyOwnFleetConfiguration({projectId,companyId}:{projectId:string;companyId:string}){
  const env=import.meta.env;
  const {user}=useSupabaseAuth(),{data:permissions=[]}=useProjectPermissions(projectId);
- if(!user||!permissions.includes("marketplace.manage")||!permissions.includes("members.manage")||typeof window==="undefined"||projectId!==FLEET_PROJECT||!fleetEnabled(env.VITE_EMPRESAS_OWN_FLEET_CONFIG_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_OWN_FLEET_PROJECT_REF,window.location.origin))return null;
+ if(!user||!permissions.includes("marketplace.manage")||!permissions.includes("members.manage")||typeof window==="undefined"||!ownerConfigurationEnabled(env.VITE_EMPRESAS_OWN_FLEET_CONFIG_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_OWN_FLEET_PROJECT_REF,window.location.origin,projectId))return null;
  return <Owner projectId={projectId} companyId={companyId} identity={user.id} key={user.id+":"+companyId}/>;
 }
 function Owner({projectId,companyId,identity}:{projectId:string;companyId:string;identity:string}){
@@ -44,7 +50,10 @@ function Owner({projectId,companyId,identity}:{projectId:string;companyId:string
   const {data,error}=await client.auth.getUser();if(error||data.user?.id!==identity||!data.user.email_confirmed_at||data.user.is_anonymous)throw Error("AUTH");
   const project=await client.from("projects").select("owner_id,slug").eq("id",projectId).single();
   if(project.error||project.data?.owner_id!==identity||project.data.slug!=="tuktuk-control")throw Error("AUTH");
- };return {config:createOwnFleetConfigAPI(client,authorize,projectId,companyId),prepare:createFleetAdminAPI(client,authorize)}},[projectId,companyId,identity]);
+ };return {verify:authorize,config:createOwnFleetConfigAPI(client,authorize,projectId,companyId),prepare:createFleetAdminAPI(client,authorize)}},[projectId,companyId,identity]);
+ const [ownerVerified,setOwnerVerified]=useState(false);
+ useEffect(()=>{let live=true;setOwnerVerified(false);void apis.verify().then(()=>{if(live)setOwnerVerified(true)}).catch(()=>{});return()=>{live=false}},[apis]);
+ if(!ownerVerified)return null;
  return <OwnFleetConfigurationPanel companyId={companyId} apis={apis}/>;
 }
 type APIs={config:ReturnType<typeof createOwnFleetConfigAPI>;prepare:ReturnType<typeof createFleetAdminAPI>};

@@ -9,9 +9,20 @@ on:
       - 'src/features/admin/CompanyOwnFleetConfiguration.tsx'
       - 'tests/company_own_fleet_configuration*'
       - '.github/workflows/tuktuk-company-own-fleet-configuration.yml'
+      - 'supabase/migrations/202612311637*_tuktuk_own_fleet_configuration*.sql'
 permissions:
   contents: read
 jobs:
+  migration_history:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          cmp docs/security/tuktuk-company-own-fleet-configuration-v1-candidate.sql supabase/migrations/20261231163714_tuktuk_own_fleet_configuration_v1.sql
+          echo "907d87d7332739eb8f602af1a01b096806fb29485e1a5d3b356088623bd80091  supabase/migrations/20261231163714_tuktuk_own_fleet_configuration_v1.sql" | sha256sum -c -
+          cmp docs/security/tuktuk-company-own-fleet-configuration-owner-release-candidate.sql supabase/migrations/20261231163720_tuktuk_own_fleet_configuration_owner_release_v1.sql
+          echo "fde6cb12a4d41fdfc8ed088ae2da18286e8a246c9ea5a91af3422bad43ea4b73  supabase/migrations/20261231163720_tuktuk_own_fleet_configuration_owner_release_v1.sql" | sha256sum -c -
   postgres:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -20,7 +31,17 @@ jobs:
       matrix:
         file: [company_own_fleet_configuration_fixture, company_own_fleet_config_active_guard_fixture]
     services:
-      postgres:
+      migration_history:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          cmp docs/security/tuktuk-company-own-fleet-configuration-v1-candidate.sql supabase/migrations/20261231163714_tuktuk_own_fleet_configuration_v1.sql
+          echo "907d87d7332739eb8f602af1a01b096806fb29485e1a5d3b356088623bd80091  supabase/migrations/20261231163714_tuktuk_own_fleet_configuration_v1.sql" | sha256sum -c -
+          cmp docs/security/tuktuk-company-own-fleet-configuration-owner-release-candidate.sql supabase/migrations/20261231163720_tuktuk_own_fleet_configuration_owner_release_v1.sql
+          echo "fde6cb12a4d41fdfc8ed088ae2da18286e8a246c9ea5a91af3422bad43ea4b73  supabase/migrations/20261231163720_tuktuk_own_fleet_configuration_owner_release_v1.sql" | sha256sum -c -
+  postgres:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: fixture
