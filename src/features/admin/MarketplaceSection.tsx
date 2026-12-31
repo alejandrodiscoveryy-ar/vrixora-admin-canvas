@@ -3722,9 +3722,19 @@ type JobRadarAnalysis = {
     r2?: number | null;
     r3?: number | null;
     expansion_seconds?: number | null;
+    outside_radius_allowed?: boolean | null;
   };
   impacts: JobRadarImpact[];
 };
+
+// The dispatcher numbers enabled radii sequentially, then assigns one expansion stage.
+// A missing real distance must not be presented as proof that a driver was geographically outside.
+function radarExpansionStage(settings: JobRadarAnalysis["radar_settings"] | undefined): number | null {
+  const count = [settings?.r1, settings?.r2, settings?.r3].filter(
+    (km) => typeof km === "number" && Number.isFinite(km) && km > 0,
+  ).length;
+  return settings?.outside_radius_allowed === true && count > 0 ? count + 1 : null;
+}
 
 function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
   projectId: string;
@@ -3755,7 +3765,20 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
     : analysis.data?.status === "no" ? "no" : "unknown";
   const impacts = Array.isArray(analysis.data?.impacts) ? analysis.data.impacts : [];
   const total = impacts.length;
-  const queued = analysis.data?.total_offers_enqueued ?? 0;
+  const expansionStage = radarExpansionStage(analysis.data?.radar_settings);
+  const expandedImpacts = impacts.filter((impact) => expansionStage != null && impact.radius_stage === expansionStage);
+  const unknownDistance = expandedImpacts.filter((impact) => impact.distance_km_at_selection == null).length;
+  // The expanded job already mounts JobNotificationReach with this key. Subscribe to its
+  // read-only cache without triggering a duplicate requests or a new polling timer.
+  const delivery = useQuery({
+    queryKey: ["marketplace-job-notification-recipients", projectId, jobId],
+    queryFn: () => getMarketplaceJobNotificationRecipients(projectId, jobId),
+    enabled: false,
+  });
+  const actualRecipients = delivery.data?.filter((item) => !item.isTestRecipient);
+  const sent = actualRecipients?.filter((item) => item.deliveryStatus === "sent").length;
+  const failed = actualRecipients?.filter((item) => item.deliveryStatus === "failed").length;
+  const opened = actualRecipients?.filter((item) => item.firstOpenedAt != null).length;
   const headline = analysis.isPending ? "Consultando radar"
     : analysis.isError ? "Radar no disponible"
     : state === "yes" ? "Radar utilizado"
@@ -3776,7 +3799,7 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
   const maxVisibleDots = [14, 24, 34];
   const radiusKeys = ["r1", "r2", "r3"] as const;
   const stages = [1, 2, 3].map((stage, index) => {
-    const count = impacts.filter((impact) => impact.radius_stage === stage).length;
+    const count = impacts.filter((impact) => impact.radius_stage === stage && stage !== expansionStage).length;
     const key = radiusKeys[index];
     const configuredKm = key ? analysis.data?.radar_settings?.[key] : null;
     const savedKm = impacts.find((impact) => impact.radius_stage === stage)?.radius_limit_km;
@@ -3799,13 +3822,14 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
     };
   });
   const classified = stages.reduce((sum, stage) => sum + stage.count, 0);
-  const withoutStage = total - classified;
+  const withoutStage = total - classified - expandedImpacts.length;
   const visibleDots = stages.flatMap(({ stage, dots }) =>
     dots.map(({ x, y }, index) => ({ key: stage + "-" + index, x, y }))
   );
   const summary = stages.map(({ stage, count }) => "Rango " + stage + ": " + count).join("; ");
   const radarLabel = headline + (active
     ? ". " + total + " conductores registrados. " + summary
+      + (expandedImpacts.length > 0 ? "; etapa ampliada: " + expandedImpacts.length : "")
       + (withoutStage > 0 ? "; " + withoutStage + " sin etapa" : "")
       + ". Abrir recorrido por kilómetros."
     : ". Abrir análisis del radar.");
@@ -3852,7 +3876,14 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
         {!active && <span className="text-sm font-bold leading-tight">{headline}</span>}
         {active ? (
           <>
-            <span className="text-[11px] leading-snug text-cyan-100/75">{total} registros · {queued} avisos encolados</span>
+            <span className="text-xs font-semibold text-cyan-100">{total} seleccionados</span>
+            {actualRecipients != null ? (
+              <span className="flex flex-wrap gap-x-2 text-[11px] tabular-nums">
+                <span className="text-emerald-200">{sent} enviados</span>
+                <span className={failed ? "text-rose-300 font-semibold" : "text-cyan-100/65"}>{failed} fallidos</span>
+                <span className="text-cyan-100/75">{opened} abiertos</span>
+              </span>
+            ) : <span className="text-[11px] text-cyan-100/65">Envíos —</span>}
             <span className="mt-1 flex w-full flex-col gap-1.5 border-t border-cyan-300/20 pt-2">
               {stages.map(({ stage, count, radiusKm, hiddenCount }) => (
                 <span key={stage} className="flex min-w-0 items-center gap-2 text-[11px] leading-tight">
@@ -3865,6 +3896,14 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
                   <strong className="shrink-0 text-sm tabular-nums text-emerald-200">{count}</strong>
                 </span>
               ))}
+              {expandedImpacts.length > 0 ? (
+                <span className="flex items-center gap-2 rounded-md bg-amber-400/10 px-2 py-1 text-amber-200">
+                  <span className="min-w-0 flex-1 text-[11px]">Etapa ampliada
+                    {unknownDistance > 0 && <span className="block text-[10px]">{unknownDistance} sin distancia GPS</span>}
+                  </span>
+                  <strong className="text-sm tabular-nums">{expandedImpacts.length}</strong>
+                </span>
+              ) : null}
               {withoutStage > 0 ? (
                 <span className="text-[10px] text-amber-200">{withoutStage} sin rango registrado</span>
               ) : null}
