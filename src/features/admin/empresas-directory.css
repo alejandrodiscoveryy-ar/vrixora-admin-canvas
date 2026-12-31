@@ -65,3 +65,8 @@
 .dark .empresas-directory .company-journal[data-journal-state="open"],[data-theme=dark] .empresas-directory .company-journal[data-journal-state="open"]{border-left-color:#f2a45f}
 .dark .empresas-directory .company-journal[data-journal-state="closed"] .company-journal-state,[data-theme=dark] .empresas-directory .company-journal[data-journal-state="closed"] .company-journal-state{color:#65d6a1}
 .dark .empresas-directory .company-journal[data-journal-state="open"] .company-journal-state,[data-theme=dark] .empresas-directory .company-journal[data-journal-state="open"] .company-journal-state{color:#f2a45f}
+/* Reserved for an explicitly persisted cancellation, never inferred from delivery counts. */
+.empresas-directory .company-journal[data-journal-state="cancelled"]{border-left:3px solid #a93232}
+.empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state{color:#a93232;font-weight:650}
+.dark .empresas-directory .company-journal[data-journal-state="cancelled"],[data-theme=dark] .empresas-directory .company-journal[data-journal-state="cancelled"]{border-left-color:#faad9e}
+.dark .empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state,[data-theme=dark] .empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state{color:#faad9e}
