@@ -1,0 +1,47 @@
+name: Empresas own fleet authorized private receipt read (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-receipt-read-candidate.sql'
+      - 'supabase/verification/company_own_fleet_receipt_read_fixture.sql'
+      - 'supabase/functions/own-fleet-delivery-media/**'
+      - 'supabase/functions/company-delivery-media/normalize.ts'
+      - '.github/workflows/tuktuk-company-own-fleet-receipt-read.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_execution_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disposable PostgreSQL 17 exact own-fleet private evidence
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: own_fleet_execution_fixture
+          PGPASSWORD: fixture
+        run: |
+          set -euo pipefail
+          psql -Atc "select version()" | grep 'PostgreSQL 17'
+          psql -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_receipt_read_fixture.sql
+  edge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.10
+      - run: deno test --node-modules-dir=auto supabase/functions/own-fleet-delivery-media/handler_test.ts
+      - run: deno check --node-modules-dir=auto supabase/functions/own-fleet-delivery-media/index.ts

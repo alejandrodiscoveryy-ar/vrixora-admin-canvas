@@ -33,6 +33,7 @@ Deno.test("exact authenticated uploads, immutable retry, pair reread before fina
   recordVerified:async(_actor,_i,k,object,mime,size,sha)=>{verified.set(k,{bucket:"marketplace-media",path:folder+(k==="signature"?"signature.png":"photo.jpg"),object_id:object,mime_type:mime,byte_size:size,sha256:sha});return true},
   inspect:async()=>{if(!permitted||verified.size!==2)throw Error();return {signature:verified.get("signature"),photo:verified.get("photo")}},
   finalize:async(_a,e,s,k,i,n,sig,pic)=>{check(e===id&&s===13&&k===parcel&&i===intent&&n==="Ficticio"&&sig===verified.get("signature").sha256&&pic===verified.get("photo").sha256);commits++;return {receipt_id:id,event_id:parcel}},
+  readCurrent:async(_a,e,s,k)=>{if(!permitted||e!==id||s!==13||commits===0)throw Error();return k==="summary"?{receipt_id:id,receiver_name:"Ficticio",verified_at:new Date().toISOString(),signature:true,photo:true}:verified.get(k)},
   readExact:async a=>({objectId:id,bytes:stored.get(a.path)!}),
  };
  const fn=ownFleetDeliveryMediaCandidate(ports);
@@ -45,8 +46,13 @@ Deno.test("exact authenticated uploads, immutable retry, pair reread before fina
  check((await fn(finalize())).status!==200&&commits===0);
  check((await fn(upload("photo",photo()))).status===200);
  check((await fn(finalize())).status===200&&commits===1);
+ const read=(kind:string,stop=13)=>new Request("https://example.invalid",{method:"POST",headers:{Authorization:"Bearer legitimate-token","Content-Type":"application/json","X-Entrega-Operacion":"read"},body:JSON.stringify({execution:id,stop,kind})});
+ const sum=await fn(read("summary"));check(sum.status===200&&!(await sum.text()).includes("path"));
+ const asset=await fn(read("photo"));check(asset.status===200&&asset.headers.get("Cache-Control")?.includes("no-store"));
+ check((await fn(read("photo",14))).status!==200);
  const img=stored.get(folder+"photo.jpg")!;const bad=new Uint8Array(img);bad[8]^=1;stored.set(folder+"photo.jpg",bad);
  check((await fn(finalize())).status!==200&&commits===1);
+ check((await fn(read("photo"))).status!==200);
  check((await fn(upload("photo",photo()))).status!==200);
- permitted=false;check((await fn(finalize())).status!==200&&commits===1);
+ permitted=false;check((await fn(finalize())).status!==200&&commits===1);check((await fn(read("signature"))).status!==200);
 });

@@ -1,5 +1,5 @@
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.110.8";
-import {ownFleetDeliveryMediaCandidate,type Asset,type VerifiedAsset,type Prepare,type Kind} from "./handler.ts";
+import {ownFleetDeliveryMediaCandidate,type Asset,type VerifiedAsset,type Prepare,type Kind,type ReceiptSummary} from "./handler.ts";
 import {normalizeImage} from "../company-delivery-media/normalize.ts";
 const origins=new Set(["https://www.vrixora.com","https://vrixora.com","https://admin.vrixora.com"]);
 const allowedHeaders="authorization, apikey, x-client-info, content-type, x-entrega-operacion, x-entrega-ejecucion, x-entrega-parada, x-entrega-solicitud, x-entrega-intento, x-entrega-evidencia";
@@ -39,6 +39,7 @@ Deno.serve(async req=>{
     recordVerified:(actor,intent,kind,object,mime,size,sha)=>rpc<boolean>("service_tuktuk_fleet_media_verify_v1",{p_actor:actor,p_intent:intent,p_kind:kind,p_object:object,p_mime:mime,p_size:size,p_sha:sha}),
     inspect:(actor,execution,stop,key,intent)=>rpc<Record<Kind,VerifiedAsset>>("service_tuktuk_fleet_media_inspect_v1",{p_actor:actor,p_execution:execution,p_stop:stop,p_request:key,p_intent:intent}),
     finalize:(actor,execution,stop,key,intent,name,signatureSha,photoSha)=>rpc<{receipt_id:string,event_id:string}>("service_tuktuk_fleet_media_finalize_v1",{p_actor:actor,p_execution:execution,p_stop:stop,p_request:key,p_intent:intent,p_name:name,p_signature_sha:signatureSha,p_photo_sha:photoSha,p_confirmed:true}),
+    readCurrent:(actor,execution,stop,kind)=>rpc<VerifiedAsset|ReceiptSummary>("service_tuktuk_fleet_media_read_current_v1",{p_actor:actor,p_execution:execution,p_stop:stop,p_kind:kind}),
     readExact,
   });
   const response=await handle(req);
