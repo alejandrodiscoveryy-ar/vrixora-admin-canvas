@@ -6,6 +6,7 @@ on:
       - 'docs/security/tuktuk-company-own-fleet-tracking-v2-candidate.sql'
       - 'supabase/verification/company_own_fleet_tracking_fixture.sql'
       - 'supabase/verification/company_own_fleet_tracking_concurrent.sh'
+      - 'supabase/verification/company_own_fleet_tracking_exact_chain.sql'
       - '.github/workflows/tuktuk-company-own-fleet-tracking-candidate.yml'
 permissions:
   contents: read
@@ -37,3 +38,14 @@ jobs:
           PGDATABASE: own_tracking
           PGPASSWORD: fixture
         run: bash supabase/verification/company_own_fleet_tracking_concurrent.sh
+      - name: Full own-fleet chain with exact current-day tracking and revocation
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: fixture
+        run: |
+          set -euo pipefail
+          psql -d postgres -v ON_ERROR_STOP=1 -c 'create database own_tracking_chain'
+          psql -d own_tracking_chain -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_tracking_exact_chain.sql
+          psql -d postgres -v ON_ERROR_STOP=1 -c 'create database own_receipt_chain'
+          psql -d own_receipt_chain -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_receipt_read_fixture.sql

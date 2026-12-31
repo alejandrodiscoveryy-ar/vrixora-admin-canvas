@@ -29,3 +29,15 @@ El candidato separa una última posición por ejecución propia con consentimien
 ## Pruebas y límites
 
 La fixture `company_own_fleet_tracking_fixture.sql` y la prueba concurrente `company_own_fleet_tracking_concurrent.sh` reproduce exclusivamente las dependencias de lectura exactas, con dos empresas, tres ejecuciones (una de ayer), puntos y roles sintéticos; prueba aislamiento, ausencia de GPS sin consentimiento, rechazo de conductor ajeno, mezcla con snapshot contratado, revocación de gestor, liberación de ocupación y entitlement. No sustituye las pruebas existentes de lifecycle/ocupación/receipts del circuito completo, ni certifica la producción. No hay registros reales, cambios de billetera/operación ni publicación.
+
+## Cadena exacta y etapas de instalación (sin ejecutar en producción)
+
+La segunda fixture `company_own_fleet_tracking_exact_chain.sql` instala los candidatos existentes de foundation, intake, segments, evidencia, capacidad, network, preselección, ocupación, ejecución, contenido y driver-read mediante sus archivos originales. Ejecuta los RPC reales con una jornada sintética de 15 paradas, enlace empresa/organización explícito y contexto de acceso real; verifica 11 realizadas, una corregida, tres pendientes, GPS sólo después de consentimiento, proyección mixta tenant/administración, ausencia de PII y revocación en cierre. Sólo los hermanos nativos/direct/manual ya probados son shapes aislados. Se verifica también la cadena exacta de recibos/media/read por separado, en otra base descartable.
+
+Orden propuesto (no autorización de activación):
+
+1. Inventario y comparación literal de dependencias existentes en producción, ensayo de migraciones completas y revisión de interlocks; instalar inicialmente sin grants ni políticas enabled. No requiere una nueva instancia ni publicar APK.
+2. Preparar únicamente organización vinculada por ID de empresa y entitlement propio. Los datos de vehículos, staff y conductor deben venir de la empresa, sin inferencias ni copias de perfiles marketplace; confirmar permiso concreto del propietario y acceso del gerente. Habilitación y grants específicos sólo después de validación de cuentas elegibles, acceso y callback.
+3. Configurar operación real con pedidos/transportes autorizados, geocodificación verificada, capacidad, preselección y concurrencia. Habilitar los RPC estrictamente necesarios para revisión y ejecución privada (dormantes por defecto); sin billetera, sin radar público.
+4. Publicar WebApp de Conductor con flag propio sólo cuando los endpoints de ejecución/recibo estén instalados y probados; conductor confirma inicio y, aparte, compartir ubicación de su jornada. Probar cierre/revocación y acceso tenant con un caso autorizado; mantener posiciones ausentes si no hay GPS reciente. Sin usar GPS de otro servicio.
+5. Para otras empresas, generalizar la selección de portal desde membresía autenticada real y exacta; no compartir credenciales, ni reutilizar el ID de Print Market. La pestaña Admin Mapa es genérica y el adaptador own permanece inactivo hasta completar etapas anteriores.
