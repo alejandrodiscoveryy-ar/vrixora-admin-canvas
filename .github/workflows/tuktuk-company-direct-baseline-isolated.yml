@@ -11,6 +11,7 @@ on:
       - 'supabase/migrations/20261230134221_tuktuk_company_native_trigger_attach_disabled_v7.sql'
       - 'supabase/migrations/20261230134924_tuktuk_company_owner_driver_preview_read_only_v1.sql'
       - 'supabase/migrations/20261230144904_tuktuk_company_unserved_recovery_disabled_v7.sql'
+      - 'supabase/migrations/20261231011231_tuktuk_company_owner_preview_stops_private_v1.sql'
       - '.github/workflows/tuktuk-company-direct-baseline-isolated.yml'
 permissions:
   contents: read
@@ -47,6 +48,8 @@ jobs:
           echo 'de2c8967e13a17d91136c2d0689d9b9e5d3c7acd529847c6084c3d1e9d90ea79  supabase/migrations/20261230134924_tuktuk_company_owner_driver_preview_read_only_v1.sql' | sha256sum -c -
           cmp docs/security/tuktuk-company-unserved-recovery-v7-candidate.sql supabase/migrations/20261230144904_tuktuk_company_unserved_recovery_disabled_v7.sql
           echo '65ec7ea00857f45c41c64e2b2c438e0400915887ded586f667fa754564a7ef01  supabase/migrations/20261230144904_tuktuk_company_unserved_recovery_disabled_v7.sql' | sha256sum -c -
+          cmp docs/security/tuktuk-company-owner-preview-stops-v1-candidate.sql supabase/migrations/20261231011231_tuktuk_company_owner_preview_stops_private_v1.sql
+          echo '7c393eea41fec334d4e7a3218e0bf4d50736075d49442121a9ec24f72464c0c0  supabase/migrations/20261231011231_tuktuk_company_owner_preview_stops_private_v1.sql' | sha256sum -c -
           psql -h 127.0.0.1 -U postgres -d company_roster -Atc "select version()" | grep 'PostgreSQL 17'
           psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_direct_applied_baseline_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql -f supabase/verification/company_real_inbox_fixture.sql -f supabase/verification/company_real_inbox_operator_fixture.sql -f supabase/verification/company_private_offer_v2_fixture.sql -f supabase/verification/company_private_dispatch_api_fixture.sql -f supabase/verification/company_shared_occupancy_fixture.sql -f supabase/verification/company_direct_execution_fixture.sql -f supabase/verification/company_materialize_v4_fixture.sql -f supabase/verification/company_eligibility_v6_fixture.sql
           bash supabase/verification/company_shared_occupancy_concurrent.sh
