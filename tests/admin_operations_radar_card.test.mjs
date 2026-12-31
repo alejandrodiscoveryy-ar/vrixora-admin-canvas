@@ -34,9 +34,9 @@ test('radar visual activo, inactivo gris y estado histórico desconocido separad
   assert.match(s, /motion-safe:animate-\[spin_6s_linear_infinite\]/);
   assert.match(s, /conic-gradient\(from 0deg/);
   assert.match(s, /border-slate-600\/45/);
-  assert.match(s, /Activo/);
-  assert.match(s, /Inactivo/);
-  assert.match(s, /Sin confirmar/);
+  assert.match(s, /const scanning = active && jobStatus === "published"/);
+  assert.match(s, /Radar no utilizado/);
+  assert.match(s, /Sin registro histórico/);
   assert.match(s, /onClick=\{onOpen\}/);
   assert.match(s, /\{total\} registros · \{queued\} avisos encolados/);
 });
@@ -83,7 +83,7 @@ test('tarjeta radar ampliada conserva estados e historial con puntos por etapa',
   assert.doesNotMatch(s, /min-h-\[176px\]/);
   assert.match(s, /motion-safe:animate-\[spin_6s_linear_infinite\]/);
   assert.match(s, /border-slate-600\/45/);
-  assert.match(s, /Sin confirmar/);
+  assert.match(s, /Sin registro histórico/);
   assert.match(s, /Ver recorrido por km/);
   assert.match(s, /onClick=\{onOpen\}/);
 });
@@ -225,7 +225,8 @@ test('el barrido y la etiqueta activa solo se muestran en una carrera publicada'
   const radar = s.slice(s.indexOf('function JobRadarShortcut('), s.indexOf('function JobNotificationReach('));
   assert.match(radar, /const scanning = active && jobStatus === "published";/);
   assert.match(radar, /\{scanning \? \(\s*<span\s+className="absolute inset-\[7%\] rounded-full motion-safe:animate-\[spin_6s_linear_infinite\]"/);
-  assert.match(radar, /scanning \? "Activo" : active \? "Histórico"/);
+  assert.match(radar, /!active && <span className="text-sm font-bold leading-tight">\{headline\}/);
+  assert.doesNotMatch(radar, /\{(?:scanning|active) \? "Activo"/);
   assert.match(radar, /active && visibleDots\.map/);
   assert.match(radar, /refetchInterval: historical \? false : 30_000/);
   assert.match(radar, /refetchOnWindowFocus: !historical/);
