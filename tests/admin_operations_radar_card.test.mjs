@@ -34,11 +34,11 @@ test('radar visual activo, inactivo gris y estado histórico desconocido separad
   assert.match(s, /motion-safe:animate-\[spin_6s_linear_infinite\]/);
   assert.match(s, /conic-gradient\(from 0deg/);
   assert.match(s, /border-slate-600\/45/);
-  assert.match(s, /Activo/);
-  assert.match(s, /Inactivo/);
-  assert.match(s, /Sin confirmar/);
+  assert.match(s, /const scanning = active && jobStatus === "published"/);
+  assert.match(s, /Radar no utilizado/);
+  assert.match(s, /Sin registro histórico/);
   assert.match(s, /onClick=\{onOpen\}/);
-  assert.match(s, /\{total\} registros · \{queued\} avisos encolados/);
+  assert.match(s, /\{total\} seleccionados/);
 });
 
 test('ficha 360 de carrera sin cabecera visible repetida', () => {
@@ -83,7 +83,7 @@ test('tarjeta radar ampliada conserva estados e historial con puntos por etapa',
   assert.doesNotMatch(s, /min-h-\[176px\]/);
   assert.match(s, /motion-safe:animate-\[spin_6s_linear_infinite\]/);
   assert.match(s, /border-slate-600\/45/);
-  assert.match(s, /Sin confirmar/);
+  assert.match(s, /Sin registro histórico/);
   assert.match(s, /Ver recorrido por km/);
   assert.match(s, /onClick=\{onOpen\}/);
 });
@@ -131,7 +131,7 @@ test('Cliente 360 y Carrera 360 comparten identidad premium y pestañas accesibl
 
 test('radar muestra un punto por impacto documentado en cada uno de los tres rangos', () => {
   assert.match(s, /const stages = \[1, 2, 3\]\.map/);
-  assert.match(s, /impacts\.filter\(\(impact\) => impact\.radius_stage === stage\)\.length/);
+  assert.match(s, /impacts\.filter\(\(impact\) => impact\.radius_stage === stage && stage !== expansionStage\)\.length/);
   assert.match(s, /dots: Array\.from\(\{ length: visible \}/);
   assert.match(s, /active && visibleDots\.map/);
   assert.match(s, /Rango \{stage\}/);
@@ -158,7 +158,7 @@ test('clic en radar muestra un resumen corto y deja el historial plegado', () =>
   assert.match(s, /Conductores impactados/);
   assert.match(s, /Más cercano al aviso/);
   assert.match(s, /const overviewStages = \[1, 2, 3\]\.map/);
-  assert.match(s, /overviewImpacts\.filter\(\(impact\) => impact\.radius_stage === stage\)/);
+  assert.match(s, /overviewImpacts\.filter\(\(impact\) => impact\.radius_stage === stage && stage !== expansionStage\)/);
   assert.match(s, /overviewStages\.map/);
   assert.match(s, /Ver historial completo de avisos y distancias/);
   assert.match(s, /<details className="group mt-3 rounded-xl/);
@@ -219,4 +219,41 @@ test('operaciones: programacion y acciones pasan bajo cliente y conductor; radar
   assert.match(operations, /formatScheduledCuba\(job\.scheduledFor\)/);
   assert.match(operations, /adminFinishMutation\.isPending/);
   assert.match(operations, /deleteTestJob\.isPending/);
+});
+
+test('el barrido solo aparece en una carrera publicada; las etiquetas redundantes no aparecen', () => {
+  const radar = s.slice(s.indexOf('function JobRadarShortcut('), s.indexOf('function JobNotificationReach('));
+  assert.match(radar, /const scanning = active && jobStatus === "published";/);
+  assert.match(radar, /\{scanning \? \(\s*<span\s+className="absolute inset-\[7%\] rounded-full motion-safe:animate-\[spin_6s_linear_infinite\]"/);
+  assert.match(radar, /!active && <span className="text-sm font-bold leading-tight">\{headline\}/);
+  assert.doesNotMatch(radar, /\{(?:scanning|active) \? "Activo"/);
+  assert.match(radar, /active && visibleDots\.map/);
+  assert.match(radar, /refetchInterval: historical \? false : 30_000/);
+  assert.match(radar, /refetchOnWindowFocus: !historical/);
+  assert.doesNotMatch(radar, />Puntos por etapa, no ubicación GPS\.<\/span>/);
+  assert.match(radar, /title=\{radarLabel \+ \(active \? " Puntos esquemáticos por rango, no ubicación GPS\."/);
+});
+
+test('la tarjeta es el único control y no ocupa una fila con la instrucción de navegación', () => {
+  const radar = s.slice(s.indexOf('function JobRadarShortcut('), s.indexOf('function JobNotificationReach('));
+  assert.match(radar, /<button[\s\S]*?onClick=\{onOpen\}/);
+  assert.match(radar, /aria-label=\{radarLabel\}/);
+  assert.doesNotMatch(radar, />\s*Ver recorrido por km\s*<\/span>/);
+});
+
+test('expansion registrada no se confunde con rango ni se inventa distancia GPS', () => {
+  const radar = s.slice(s.indexOf('function radarExpansionStage('), s.indexOf('function JobDetail('));
+  assert.match(radar, /outside_radius_allowed === true && count > 0 \? count \+ 1 : null/);
+  assert.match(radar, /expandedImpacts = impacts\.filter\(\(impact\) => expansionStage != null && impact\.radius_stage === expansionStage\)/);
+  assert.match(radar, /unknownDistance = expandedImpacts\.filter\(\(impact\) => impact\.distance_km_at_selection == null\)\.length/);
+  assert.match(radar, /total - classified - expandedImpacts\.length/);
+  assert.match(radar, /Etapa ampliada/);
+  assert.match(radar, /sin distancia GPS/);
+  assert.match(radar, /selectedRadarStage === "expanded"/);
+  assert.match(radar, /<span[^>]*>\{sent\} enviados<\/span>/);
+  assert.match(radar, /\{failed\} fallidos/);
+  assert.match(radar, /actualRecipients\?\.filter\(\(item\) => item\.deliveryStatus === "failed"\)\.length/);
+  assert.match(radar, /queryKey: \["marketplace-job-notification-recipients", projectId, jobId\],[\s\S]*?enabled: false/);
+  assert.doesNotMatch(radar.slice(0, radar.indexOf('function JobNotificationReach(')), /avisos encolados/);
+  assert.doesNotMatch(radar, /Radar activo en esta carrera/);
 });
