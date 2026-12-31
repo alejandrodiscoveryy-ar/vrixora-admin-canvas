@@ -16,7 +16,7 @@ test('Empresas demo only in TukTuk and behind existing settings.manage permissio
 test('demo frame cannot access parent origin or network, no storage or operations',()=>{
   const component=read('src/features/admin/EmpresasPilotSection.tsx');
   const demo=read('src/features/admin/empresas-pilot/demo.html');
-  assert.match(component,/sandbox="allow-scripts allow-forms allow-downloads"/);
+  assert.doesNotMatch(component,/<iframe|demoDocument|srcDoc/);
   assert.doesNotMatch(component,/allow-same-origin|allow-top-navigation|useSupabase|fetch\(/);
   assert.match(demo,/default-src 'none'/);
   assert.match(demo,/connect-src 'none'/);
@@ -34,11 +34,8 @@ test('Empresas se integra en la cabecera y ajusta su altura sin scroll anidado',
   assert.match(admin,/empresas=\{compactEmpresas && currentProject\?\.slug === "tuktuk-control"\}/);
   assert.match(admin,/src=\{empresasWordmark\}/);
   assert.match(mark,/#FFFFFF/);assert.match(mark,/#E5A84E/);
-  assert.match(component,/event\.source !== frame\.current\?\.contentWindow/);
-  assert.match(component,/event\.origin !== "null"/);
-  assert.match(component,/event\.data\.height > 150000/);
-  assert.match(component,/scrolling="no"/);
-  assert.match(component,/srcDoc=\{embeddedDocument\}/);
+  assert.match(component,/<CompanyManualRegister/);
+  assert.doesNotMatch(component,/<iframe|srcDoc/);
   assert.doesNotMatch(component,/65dvh|100dvh/);
   assert.match(demo,/body\[data-embedded\] > header\{display:none\}/);
   assert.match(demo,/ResizeObserver/);
@@ -46,7 +43,7 @@ test('Empresas se integra en la cabecera y ajusta su altura sin scroll anidado',
   assert.doesNotMatch(demo,/max-height:360px;overflow:auto/);
 });
 
-test('Empresas reuses the read-only elTOQUE integration without changing the iframe network boundary',()=>{const component=read('src/features/admin/EmpresasPilotSection.tsx'),demo=read('src/features/admin/empresas-pilot/demo.html');assert.match(component,/getElToqueIntegration\(projectId\)/);assert.match(component,/rateSource !== "elTOQUE"/);assert.match(component,/lastAutoSyncStatus !== "ok"/);assert.match(component,/havanaDay\(updated\)/);assert.match(component,/data-fx-cents/);assert.doesNotMatch(component,/saveElToqueIntegration|syncElToqueNow/);assert.doesNotMatch(demo,/id="agreementFx"/);assert.match(demo,/id="agreementCommission"/);assert.match(demo,/id="agreementName"/);assert.match(demo,/Nueva empresa/);});
+test('Empresas reuses the read-only elTOQUE integration without changing the iframe network boundary',()=>{const component=read('src/features/admin/EmpresasPilotSection.tsx'),demo=read('src/features/admin/empresas-pilot/demo.html');assert.match(component,/getElToqueIntegration\(projectId\)/);assert.match(component,/rateSource !== "elTOQUE"/);assert.match(component,/lastAutoSyncStatus !== "ok"/);assert.match(component,/havanaDay\(updated\)/);assert.match(component,/fxRate=\{rate\}/);assert.doesNotMatch(component,/saveElToqueIntegration|syncElToqueNow/);assert.doesNotMatch(demo,/id="agreementFx"/);assert.match(demo,/id="agreementCommission"/);assert.match(demo,/id="agreementName"/);assert.match(demo,/Nueva empresa/);});
 
 test('Cada entrega exige contacto, dirección, referencia, nombre, firma y foto en la demo',()=>{const d=read('src/features/admin/empresas-pilot/demo.html');assert.match(d,/name="phone"[^>]+required/);assert.match(d,/name="recipientName"[^>]+required/);assert.doesNotMatch(d,/name="alternatePhone"[^>]+required/);assert.match(d,/Solicitar revisión manual \(demo\)/);assert.match(d,/name="address"[^>]+required/);assert.match(d,/name="reference"[^>]+required/);assert.match(d,/id="photo"[^>]+required/);assert.match(d,/!o\|\|!name\|\|!drawn\|\|!photoURL/);assert.match(d,/Print Market/);assert.doesNotMatch(d,/Conuco/);});
 
@@ -76,7 +73,7 @@ test("El ejercicio de distribución es privado, sin adaptador de operación y no
  const example=read("src/features/admin/CompanyFleetPlanningExample.tsx");
  const planner=read("src/features/admin/CompanyRouteDraftPanel.tsx");
  const addresses=read("src/features/admin/company-fleet-example.ts");
- assert.match(section,/<CompanyFleetPlanningOwner projectId=\{projectId\}\/>/);assert.match(section,/Vista de planificación y procedimientos/);
+ assert.doesNotMatch(section,/<CompanyFleetPlanningOwner|Vista de planificación y procedimientos/);
  assert.match(owner,/window.location.origin!=="https:\/\/admin.vrixora.com"/);
  assert.match(owner,/TUKTUK_PRODUCTION_REF/);
  assert.match(owner,/client\.auth\.getUser\(\)/);
@@ -119,4 +116,4 @@ test("La importación CSV revisa en memoria y no envía solicitudes ni usa servi
 });
 
 
-test("Direct contracts appear in the real shared directory, not a second company list",()=>{const component=read("src/features/admin/CompanyManualRegister.tsx"),section=read("src/features/admin/EmpresasPilotSection.tsx");assert.match(component,/aria-label="Empresas registradas"/);assert.match(component,/companies\.map/);assert.doesNotMatch(component,/companies\.filter\(c=>c\.manual\)/);assert.match(component,/c\.manual&&<span[^>]+>Contratación directa/);assert.match(component,/day\.note&&/);assert.match(component,/day\.assigned\} previstas/);assert.match(section,/commercialDetails=<|commercialDetails=\{<CompanyContactAdmin/);assert.match(section,/<details className="mt-3 rounded-xl/)});
+test("Direct contracts appear in the real shared directory, not a second company list",()=>{const component=read("src/features/admin/CompanyManualRegister.tsx"),section=read("src/features/admin/EmpresasPilotSection.tsx");assert.match(component,/aria-label="Empresas registradas"/);assert.match(component,/companies\.map/);assert.doesNotMatch(component,/companies\.filter\(c=>c\.manual\)/);assert.match(component,/c\.manual&&<span[^>]+>Contratación directa/);assert.match(component,/day\.note&&/);assert.match(component,/day\.assigned\} previstas/);assert.match(section,/commercialDetails=<|commercialDetails=\{<CompanyContactAdmin/);assert.match(section,/directoryActions=/);assert.doesNotMatch(section,/demoDocument|<iframe|CompanyFleetPlanningOwner/);assert.match(component,/aria-label=\{"Ficha 360 de "/);assert.match(component,/Volver al listado/);assert.match(component,/Vista del cliente/);assert.match(component,/tuktuk_company_contract_history/)});

@@ -1,0 +1,8 @@
+import React from "react";
+import {createRoot} from "react-dom/client";
+import {ManualRegisterPanel} from "../src/features/admin/CompanyManualRegister";
+const id=(n:number)=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const companies=[{id:id(1),name:"Empresa A",manual:false,driver_usd_cents:null,agency_usd_cents:null,helper_cup_cents:null},{id:id(2),name:"Empresa B",manual:true,driver_usd_cents:200,agency_usd_cents:50,helper_cup_cents:300000}];
+const days=[{id:id(3),service_date:"2026-12-30",driver_name:"Conductor fixture A",assigned:15,driver_usd_cents:200,agency_usd_cents:50,helper_cup_cents:300000,version:1,delivered:11,not_performed:4,closed:true,agency_received_usd_cents:null,driver_paid_usd_cents:null,helper_paid_cup_cents:null,note:null},{id:id(4),service_date:"2026-12-31",driver_name:"Conductor fixture B",assigned:10,driver_usd_cents:200,agency_usd_cents:50,helper_cup_cents:300000,version:1,delivered:null,not_performed:null,closed:false,agency_received_usd_cents:null,driver_paid_usd_cents:null,helper_paid_cup_cents:null,note:null}];
+async function rpc(name:string,args:Record<string,unknown>){if(name==="tuktuk_company_manual_list_v1")return companies;if(name==="tuktuk_company_contract_history")return [{usd_cents:250,commission_bps:1500,helper_cup_cents:300000}];if(name==="tuktuk_company_manual_days_v1"&&args.p_company===id(2))return days;if(name==="tuktuk_company_manual_drivers_v1")return [{id:id(9),name:"Conductor fixture"}];throw Error("fixture only")}
+createRoot(document.getElementById("root")!).render(<ManualRegisterPanel projectId={id(10)} rpc={rpc} fxRate={400}/>);
