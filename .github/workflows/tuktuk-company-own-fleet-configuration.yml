@@ -1,0 +1,57 @@
+name: Own fleet owner configuration candidate (isolated)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-configuration-v1-candidate.sql'
+      - 'docs/security/tuktuk-company-own-fleet-configuration-owner-release-candidate.sql'
+      - 'supabase/verification/company_own_fleet_config*'
+      - 'src/features/admin/CompanyOwnFleetConfiguration.tsx'
+      - 'tests/company_own_fleet_configuration*'
+      - '.github/workflows/tuktuk-company-own-fleet-configuration.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [company_own_fleet_configuration_fixture, company_own_fleet_config_active_guard_fixture]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: config_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: config_fixture
+          PGPASSWORD: fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/${{matrix.file}}.sql
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_own_fleet_configuration.test.ts
+      - run: |
+          mkdir -p "$RUNNER_TEMP/config" "$RUNNER_TEMP/config-pw"
+          ./node_modules/.bin/esbuild tests/company_own_fleet_configuration_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/config/app.js" --jsx=automatic
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/config/index.html"
+          npm install --prefix "$RUNNER_TEMP/config-pw" playwright@1.51.1
+          "$RUNNER_TEMP/config-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8938 --bind 127.0.0.1 --directory "$RUNNER_TEMP/config" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8938/ >/dev/null && break; sleep 1; done
+          export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/config-pw/package.json"
+          node tests/company_own_fleet_configuration_browser.mjs
