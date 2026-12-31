@@ -1,8 +1,10 @@
+import {havanaTrackingDay,parseTrackingSnapshot,type TrackingSnapshot} from "./company-tracking-model";
 import { createClient } from "@supabase/supabase-js";
 import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
 import {parseIntake,intakePayload,parseCompanyReceipts,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
 export interface PortalAPI {
   readonly realIntake?: IntakeAPI;
+  tracking?(company:Company):Promise<TrackingSnapshot>;
   readonly mode: "access-pilot" | "fixture";
   currentActor(): Promise<Actor|null>;
   subscribe(fn:()=>void): ()=>void;
@@ -120,6 +122,13 @@ export function createAccessPilotAPI(): PortalAPI|null {
  }
  return {
   mode:"access-pilot",
+  ...(intakeEnabled&&env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="true"?{async tracking(company:Company){
+    await requireAccess(company);
+    const {data,error}=await client.rpc("tuktuk_company_portal_tracking_v1",{p_company:company.id,p_day:havanaTrackingDay()}).abortSignal(AbortSignal.timeout(15000));
+    if(error)throw Error("TRACKING");
+    await requireAccess(company);
+    return parseTrackingSnapshot(data,company.id);
+  }}:{}),
   ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY})}:{}),
   ...(reviewEnabled?{async reviewList(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");return reviewSummary(data,company.id)}}:{}),
   currentActor,

@@ -1,0 +1,39 @@
+name: Empresas tracking isolation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-tracking-v1-candidate.sql'
+      - 'supabase/verification/company_tracking_fixture.sql'
+      - 'src/features/empresas-candidate/*Tracking*'
+      - 'src/features/empresas-candidate/company-tracking-model.ts'
+      - 'tests/company_tracking_model.test.ts'
+      - '.github/workflows/tuktuk-company-tracking-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: tracking_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Verify candidate with synthetic tenants and GPS permissions
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d tracking_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_tracking_fixture.sql
+  model:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun test tests/company_tracking_model.test.ts
