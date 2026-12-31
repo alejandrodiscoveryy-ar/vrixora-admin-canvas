@@ -3769,7 +3769,7 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
   const expandedImpacts = impacts.filter((impact) => expansionStage != null && impact.radius_stage === expansionStage);
   const unknownDistance = expandedImpacts.filter((impact) => impact.distance_km_at_selection == null).length;
   // The expanded job already mounts JobNotificationReach with this key. Subscribe to its
-  // read-only cache without triggering a duplicate requests or a new polling timer.
+  // read-only cache without triggering duplicate requests or a new polling timer.
   const delivery = useQuery({
     queryKey: ["marketplace-job-notification-recipients", projectId, jobId],
     queryFn: () => getMarketplaceJobNotificationRecipients(projectId, jobId),
@@ -4075,13 +4075,13 @@ function JobNotificationReach({
   });
   const overviewExpanded = overviewImpacts.filter((impact) => expansionStage != null && impact.radius_stage === expansionStage);
   const overviewUnknown = overviewImpacts.filter(
-    (impact) => ![1, 2, 3].includes(impact.radius_stage ?? -1) && impact.radius_stage !== expansionStage
+    (impact) => ![1, 2, 3].includes(impact.radius_stage ?? -1) && (expansionStage == null || impact.radius_stage !== expansionStage)
   ).length;
   const selectedImpacts = selectedRadarStage == null ? [] : overviewImpacts.filter((impact) =>
     selectedRadarStage === "expanded"
       ? expansionStage != null && impact.radius_stage === expansionStage
       : selectedRadarStage === "unclassified"
-        ? ![1, 2, 3].includes(impact.radius_stage ?? -1) && impact.radius_stage !== expansionStage
+        ? ![1, 2, 3].includes(impact.radius_stage ?? -1) && (expansionStage == null || impact.radius_stage !== expansionStage)
         : impact.radius_stage === selectedRadarStage && impact.radius_stage !== expansionStage
   );
   const selectedDrivers = selectedImpacts.map((impact) => {
