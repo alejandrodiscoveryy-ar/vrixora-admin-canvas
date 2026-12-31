@@ -209,7 +209,7 @@ revoke all on function public.tuktuk_fleet_prepare_physical_identity_v1(uuid,uui
 -- Owner-only exact lookup. Does not expose native owner data or other tenant IDs.
 -- A prepared vehicle can have its identity recorded without becoming active.
 create function app_private.tuktuk_own_fleet_physical_lookup_v1(p_project uuid,p_org uuid,p_vehicle uuid,p_registration text)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare reg text:=app_private.tuktuk_own_fleet_registration_key_v1(p_registration);
  native_id text; native_owner uuid; native_revision timestamptz; n integer;
  prior app_private.tuktuk_own_fleet_physical_identity_v1%rowtype; state text; result_id uuid;
@@ -233,8 +233,8 @@ begin
  elsif n=1 then state:='native_match';
  else state:='independent_candidate';end if;
  return jsonb_build_object('vehicle_id',p_vehicle,'registration_key',reg,'native_vehicle_id',case when state in ('native_match','recorded_current') then native_id else null end,'identity_id',result_id,'state',state);
-end $;
-create function public.tuktuk_fleet_physical_lookup_v1(p_project uuid,p_org uuid,p_vehicle uuid,p_registration text) returns jsonb language sql stable security invoker set search_path='' as $select app_private.tuktuk_own_fleet_physical_lookup_v1(p_project,p_org,p_vehicle,p_registration)$;
+end $$;
+create function public.tuktuk_fleet_physical_lookup_v1(p_project uuid,p_org uuid,p_vehicle uuid,p_registration text) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_physical_lookup_v1(p_project,p_org,p_vehicle,p_registration)$$;
 revoke all on function app_private.tuktuk_own_fleet_physical_lookup_v1(uuid,uuid,uuid,text),public.tuktuk_fleet_physical_lookup_v1(uuid,uuid,uuid,text) from public,anon,authenticated,service_role;
 
 commit;
