@@ -72,10 +72,14 @@ begin
 end $$;
 do $$declare x jsonb;day date:=(now() at time zone 'America/Havana')::date;
 begin
- if has_function_privilege('authenticated','app_private.tuktuk_company_tracking_core_v1(uuid,uuid,date)','execute') or has_function_privilege('authenticated','public.tuktuk_company_portal_tracking_v1(uuid,date)','execute') then raise exception 'premature grant';end if;
+ if has_function_privilege('authenticated','app_private.tuktuk_company_tracking_core_v1(uuid,uuid,date)','execute') or has_function_privilege('authenticated','public.tuktuk_company_portal_tracking_v1(uuid,date)','execute') or has_function_privilege('authenticated','public.tuktuk_company_portal_tracking_position_v1(uuid,uuid,date)','execute') then raise exception 'premature grant';end if;
  perform set_config('fixture.actor',public.fixture_id(998)::text,false);
  x:=app_private.tuktuk_company_portal_tracking_v1(public.fixture_id(200),day);
  if jsonb_array_length(x->'routes')<>2 or x->'routes'->0->'gps'='null'::jsonb or x->'routes'->1->'gps'<>'null'::jsonb or x->'routes'->0->'stops'->0->>'status'<>'delivered' then raise exception 'unexpected projection %',x;end if;
+ if app_private.tuktuk_company_portal_tracking_position_v1(public.fixture_id(200),public.fixture_id(1001),day)->>'execution_id'<>public.fixture_id(1001)::text then raise exception 'focused position missing';end if;
+ if app_private.tuktuk_company_portal_tracking_position_v1(public.fixture_id(200),public.fixture_id(2001),day) is not null then raise exception 'focused unshared GPS leak';end if;
+ if app_private.tuktuk_company_portal_tracking_position_v1(public.fixture_id(200),public.fixture_id(3001),day) is not null then raise exception 'focused tenant leak';end if;
+ begin perform app_private.admin_tuktuk_company_tracking_position_v1(public.fixture_id(100),null,public.fixture_id(1001),day);raise exception 'focused admin leak';exception when insufficient_privilege then null;end;
  begin perform app_private.tuktuk_company_portal_tracking_v1(public.fixture_id(201),day);raise exception 'tenant leak';exception when insufficient_privilege then null;end;
  begin perform app_private.admin_tuktuk_company_tracking_v1(public.fixture_id(100),null,day);raise exception 'admin leak';exception when insufficient_privilege then null;end;
  perform set_config('fixture.actor',public.fixture_id(999)::text,false);
@@ -84,6 +88,7 @@ begin
  update app_private.tuktuk_company_route_occupancies_v3 set released_at=now() where offer_id=public.fixture_id(1007);
  x:=app_private.admin_tuktuk_company_tracking_v1(public.fixture_id(100),null,day);
  if x->'routes'->0->'gps'<>'null'::jsonb or x->'routes'->0->>'state'<>'interrupted' then raise exception 'released GPS leak';end if;
+ if app_private.admin_tuktuk_company_tracking_position_v1(public.fixture_id(100),null,public.fixture_id(1001),day) is not null then raise exception 'focused released GPS leak';end if;
  perform set_config('fixture.actor',public.fixture_id(301)::text,false);
  perform app_private.tuktuk_company_tracking_share_v1(public.fixture_id(1001),false);
  if not exists(select 1 from app_private.tuktuk_company_tracking_consent_v1 where execution_id=public.fixture_id(1001) and revoked_at is not null) then raise exception 'revocation failed';end if;

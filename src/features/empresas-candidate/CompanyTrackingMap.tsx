@@ -2,12 +2,13 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {RefreshCw,Navigation,MapPin} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {loadHavanaRoadGraph} from "../admin/havana-road-graph";
-import {gpsCurrentlyVisible,type TrackingSnapshot,type TrackingRoute,type TrackingPoint,type TrackingState,type StopState} from "./company-tracking-model";
+import {gpsCurrentlyVisible,activeFocusedRoute,TRACKING_LIST_MS,TRACKING_FOCUSED_MS,type TrackingGPS,type TrackingSnapshot,type TrackingRoute,type TrackingPoint,type TrackingState,type StopState} from "./company-tracking-model";
 const W=640,H=420,PAD=30;
 const routeText:Record<TrackingState,string>={assigned:"Asignado",in_service:"En reparto",completed:"Completado",cancelled:"Cancelado",interrupted:"Interrumpido"};
 const stopText:Record<StopState,string>={pending:"Pendiente",delivered:"Entregado",incident:"Incidencia",cancelled:"Cancelado",not_performed:"No realizada"};
 const colors={pending:"#2563eb",delivered:"#16a34a",incident:"#ea580c",cancelled:"#737373",not_performed:"#737373",assigned:"#2563eb",in_service:"#0891b2",completed:"#16a34a",interrupted:"#ea580c"};
 type Load=()=>Promise<TrackingSnapshot>;
+type LoadPosition=(route:TrackingRoute)=>Promise<TrackingGPS|null>;
 function projection(routes:TrackingRoute[]){
  const points=routes.flatMap(r=>[...(r.pickup?[r.pickup]:[]),...r.geometry,...r.stops,...(r.gps?[r.gps]:[])]);
  if(!points.length)return null;
@@ -27,7 +28,7 @@ function Basemap({project}:{project:NonNullable<ReturnType<typeof projection>>})
  const [x,y]=project.xy(p),[u,v]=project.xy(q);ctx.moveTo(x,y);ctx.lineTo(u,v)}
  ctx.stroke();setReady(true);
  }).catch(()=>{/* explicit fallback label */});return()=>{cancelled=true};
- },[project]);
+ },[project.minX,project.maxX,project.minY,project.maxY]);
  return <><canvas ref={canvas} width={W} height={H} className="absolute inset-0 w-full h-full opacity-55" aria-hidden="true"/><span className="absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">{ready?"© OpenStreetMap contributors":"Trazado sin fondo vial"}</span></>;
 }
 export function TrackingMapView({snapshot,selected,onSelect}:{snapshot:TrackingSnapshot;selected:string|null;onSelect:(id:string|null)=>void}){
@@ -57,22 +58,47 @@ export function TrackingMapView({snapshot,selected,onSelect}:{snapshot:TrackingS
  </button>)}</div>
  </div>;
 }
-export function CompanyTrackingMap({load}:{load:Load}){
+export function CompanyTrackingMap({load,loadPosition}:{load:Load;loadPosition?:LoadPosition}){
  const [snapshot,setSnapshot]=useState<TrackingSnapshot|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false),[selected,setSelected]=useState<string|null>(null);
- const [refresh,setRefresh]=useState(0);
+ const [refresh,setRefresh]=useState(0),[focused,setFocused]=useState<{id:string;gps:TrackingGPS|null}|null>(null);
+ const focusRoute=activeFocusedRoute(snapshot,selected);
  useEffect(()=>{let stopped=false,pending=false,serial=0,timer:number|undefined;
  const clear=()=>{serial++;pending=false;setSnapshot(null);setLoading(false)};
  async function read(){if(stopped||pending||document.visibilityState!=="visible")return;pending=true;const n=++serial;setLoading(true);try{const s=await load();if(!stopped&&serial===n&&document.visibilityState==="visible"){setSnapshot(s);setError(false);setSelected(old=>s.routes.some(r=>r.id===old)?old:null)}}catch{if(!stopped&&serial===n){setSnapshot(null);setError(true)}}finally{if(!stopped&&serial===n){pending=false;setLoading(false)}}}
  const visible=()=>{clear();if(document.visibilityState==="visible")void read()};
- void read();timer=window.setInterval(()=>void read(),30000);
+ void read();timer=window.setInterval(()=>void read(),TRACKING_LIST_MS);
  const expiry=window.setInterval(()=>setSnapshot(old=>old&&old.routes.some(r=>r.gps&&!gpsCurrentlyVisible(r.gps))?{...old,routes:old.routes.map(r=>r.gps&&!gpsCurrentlyVisible(r.gps)?{...r,gps:null}:r)}:old),10000);
  document.addEventListener("visibilitychange",visible);
  return()=>{stopped=true;window.clearInterval(timer);window.clearInterval(expiry);document.removeEventListener("visibilitychange",visible)};
  },[load,refresh]);
+ // Use a route ID only in the focused effect dependency, not entire refreshed lists.
+ // Global snapshots may refresh independently without resetting the 8-second cadence.
+ const focusRef=useRef<TrackingRoute|null>(null);focusRef.current=focusRoute;
+ const focusId=focusRoute?.id??null;
+ useEffect(()=>{
+   setFocused(null);
+   if(!loadPosition||!focusId)return;
+   let stopped=false,pending=false,serial=0;
+   async function read(){
+    const route=focusRef.current;
+    if(stopped||pending||!route||route.id!==focusId||document.visibilityState!=="visible")return;
+    const n=++serial;pending=true;
+    try{const gps=await loadPosition!(route);if(!stopped&&serial===n&&focusRef.current?.id===route.id&&document.visibilityState==="visible")setFocused({id:route.id,gps});}
+    catch{if(!stopped&&serial===n)setFocused({id:route.id,gps:null});}
+    finally{if(!stopped&&serial===n)pending=false;}
+   }
+   const onVisibility=()=>{++serial;pending=false;setFocused(null);if(document.visibilityState==="visible")void read()};
+   void read();
+   const timer=window.setInterval(()=>void read(),TRACKING_FOCUSED_MS);
+   const expiry=window.setInterval(()=>setFocused(old=>old?.gps&&!gpsCurrentlyVisible(old.gps)?{...old,gps:null}:old),2000);
+   document.addEventListener("visibilitychange",onVisibility);
+   return()=>{stopped=true;window.clearInterval(timer);window.clearInterval(expiry);document.removeEventListener("visibilitychange",onVisibility)};
+ },[focusId,loadPosition,refresh]);
+ const rendered=useMemo(()=>snapshot&&selected&&loadPosition?{...snapshot,routes:snapshot.routes.map(r=>r.id===selected?{...r,gps:r.state==="in_service"&&focused?.id===selected&&gpsCurrentlyVisible(focused.gps)?focused.gps:null}:r)}:snapshot,[snapshot,selected,focused,loadPosition]);
  return <section className="space-y-3" aria-label="Seguimiento de entregas">
  <div className="flex justify-between items-center"><h2 className="font-semibold">Seguimiento de hoy</h2><Button variant="outline" size="sm" disabled={loading} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={14}/>Actualizar</Button></div>
  {error?<p role="alert" className="text-sm text-destructive">No se pudo comprobar el acceso o actualizar el seguimiento.</p>:!snapshot?<p role="status" className="text-sm text-muted-foreground">Cargando seguimiento…</p>:<>
- {snapshot.routes.length?<TrackingMapView snapshot={snapshot} selected={selected} onSelect={setSelected}/>:<p className="text-sm text-muted-foreground">No hay recorridos asignados y confirmados para hoy.</p>}
+ {snapshot.routes.length?<TrackingMapView snapshot={rendered!} selected={selected} onSelect={setSelected}/>:<p className="text-sm text-muted-foreground">No hay recorridos asignados y confirmados para hoy.</p>}
  {!snapshot.own_fleet_enabled&&<p className="text-xs text-muted-foreground">Seguimiento de flota propia aún no habilitado.</p>}{snapshot.truncated&&<p className="text-xs text-muted-foreground">Se muestran hasta 100 rutas.</p>}</>}
  </section>;
 }

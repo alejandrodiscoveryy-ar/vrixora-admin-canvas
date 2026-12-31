@@ -54,3 +54,19 @@ export function parseTrackingSnapshot(value:unknown,companyId:string|null,now=Da
  });
  return {own_fleet_enabled:root.own_fleet_enabled,truncated:root.truncated,routes};
 }
+
+export const TRACKING_LIST_MS=30000;
+export const TRACKING_FOCUSED_MS=8000;
+// A focused response contains only one location, never the other fleet or route details.
+export function parseTrackingPosition(value:unknown,companyId:string,executionId:string,now=Date.now()):TrackingGPS|null{
+ if(value===null)return null;
+ const r=rec(value);
+ if(r.execution_id!==executionId||r.company_id!==companyId||!invitationId(r.execution_id)||!invitationId(r.company_id))throw Error("TRACKING_SCOPE");
+ const g=rec(r.gps);
+ if(typeof g.accuracy_m!=="number"||!(g.accuracy_m>=0&&g.accuracy_m<=300)||typeof g.captured_at!=="string"||!Number.isFinite(Date.parse(g.captured_at)))throw Error("TRACKING_GPS");
+ const pos={...point(g),accuracy_m:g.accuracy_m,captured_at:g.captured_at};
+ return gpsCurrentlyVisible(pos,now)?pos:null;
+}
+export function activeFocusedRoute(snapshot:TrackingSnapshot|null,selected:string|null):TrackingRoute|null{
+ return snapshot?.routes.find(r=>r.id===selected&&r.state==="in_service")??null;
+}

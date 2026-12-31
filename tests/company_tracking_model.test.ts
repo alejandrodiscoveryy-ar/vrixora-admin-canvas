@@ -1,5 +1,5 @@
 import {describe,it,expect} from "bun:test";
-import {parseTrackingSnapshot,gpsCurrentlyVisible,havanaTrackingDay} from "../src/features/empresas-candidate/company-tracking-model";
+import {parseTrackingSnapshot,gpsCurrentlyVisible,havanaTrackingDay,parseTrackingPosition,activeFocusedRoute,TRACKING_LIST_MS,TRACKING_FOCUSED_MS} from "../src/features/empresas-candidate/company-tracking-model";
 const company="00000000-0000-4000-8000-000000000101";
 const other="00000000-0000-4000-8000-000000000102";
 const now=Date.parse("2026-12-31T15:00:00Z");
@@ -27,6 +27,18 @@ describe("company tracking projection",()=>{
   const stale={...r,gps:{...r.gps,captured_at:"2026-12-31T14:58:00Z"}};
   expect(parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[stale]},company,now).routes[0].gps).toBeNull();
   expect(gpsCurrentlyVisible({...r.gps,captured_at:"2026-12-31T15:00:01Z"},now)).toBe(false);
+ });
+ it("validates a single focused position and never exposes closed routes",()=>{
+  const r=route(1,"contracted");
+  const raw={execution_id:r.id,company_id:company,gps:r.gps};
+  expect(parseTrackingPosition(raw,company,r.id,now)).not.toBeNull();
+  expect(parseTrackingPosition(null,company,r.id,now)).toBeNull();
+  expect(()=>parseTrackingPosition({...raw,company_id:other},company,r.id,now)).toThrow("TRACKING_SCOPE");
+  expect(()=>parseTrackingPosition({...raw,execution_id:route(2,"own").id},company,r.id,now)).toThrow("TRACKING_SCOPE");
+  expect(parseTrackingPosition({...raw,gps:{...r.gps,captured_at:"2026-12-31T14:58:00Z"}},company,r.id,now)).toBeNull();
+  const snapshot=parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[{...r,state:"completed",gps:null}]},company,now);
+  expect(activeFocusedRoute(snapshot,r.id)).toBeNull();
+  expect(TRACKING_LIST_MS).toBe(30000);expect(TRACKING_FOCUSED_MS).toBe(8000);
  });
  it("does not invent a map or delivery for a projection-only journal",()=>{
   const x=parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[]},company,now);expect(x.routes).toEqual([]);
