@@ -3849,10 +3849,7 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
         </svg>
       </span>
       <span className="relative flex min-w-0 flex-1 flex-col items-start gap-1.5">
-        <span className={"rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.08em] " + (active ? "border-cyan-300/35 bg-cyan-400/10 text-cyan-100" : "border-slate-500/35 bg-slate-500/10 text-slate-400")}>
-          {scanning ? "Activo" : active ? "Histórico" : inactive ? "Inactivo" : "Sin confirmar"}
-        </span>
-        <span className="text-sm font-bold leading-tight">{headline}</span>
+        {!active && <span className="text-sm font-bold leading-tight">{headline}</span>}
         {active ? (
           <>
             <span className="text-[11px] leading-snug text-cyan-100/75">{total} registros · {queued} avisos encolados</span>
