@@ -1,5 +1,5 @@
 import {collectDirectedRoadCosts,type FleetMatrix,type FleetLeg,type RoadSolveOptions,type RoadSolver} from "../admin/company-distribution-planner";
-import type {RoadPoint} from "../admin/havana-road-graph";
+import {roadDistance,type RoadPoint} from "../admin/havana-road-graph";
 import type {FleetParcel,FleetVehicle} from "./own-fleet-api";
 export type DatedParcel=FleetParcel&{point:RoadPoint};
 type Fit="known"|"incomplete";
@@ -90,9 +90,97 @@ export function planOwnFleet(matrix:FleetMatrix,parcels:FleetParcel[],vehicles:F
  }
  const coverage=current.routes.flatMap(x=>x.stops);if(coverage.length!==n||new Set(coverage).size!==n)throw Error("FLEET_UNRESOLVED");return current;
 }
+// Larger batches use geodesic proximity ONLY to rank candidate insertion
+// positions. All displayed legs, times, feasibility and scores use verified
+// directed roads. The budget is linear in order count, not an all-pairs matrix.
+export async function estimateLargeOwnFleet(graph:RoadSolver,pickup:RoadPoint,parcels:DatedParcel[],vehicles:FleetVehicle[],departureMinute:number|null,serviceMinutes:number,maxStops:number,options:RoadSolveOptions={}){
+ const n=parcels.length;
+ if(!integer(n,16,50)||!integer(vehicles.length,1,15)||!integer(maxStops,1,50)||vehicles.length*maxStops<n||!integer(serviceMinutes,0,120)||departureMinute!==null&&!integer(departureMinute,0,1439)||new Set(vehicles.map(v=>v.id)).size!==vehicles.length||new Set(parcels.map(p=>p.parcel_key)).size!==n)throw Error("FLEET_LIMIT");
+ const start=departureMinute===null?null:departureMinute*60,service=serviceMinutes*60,points=[pickup,...parcels.map(p=>p.point)];
+ if(points.some(p=>!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||p.lat<22.87||p.lat>23.23||p.lon< -82.60||p.lon> -82.10))throw Error("FLEET_POINT");
+ if(start===null&&parcels.some(p=>p.window_from!==null||p.window_until!==null))throw Error("FLEET_DEPARTURE");
+ for(const p of parcels){const from=clock(p.window_from),until=clock(p.window_until);if((from===null)!==(until===null)||from!==null&&until!==null&&until<=from)throw Error("FLEET_WINDOW")}
+ const keys=parcels.map((_,i)=>i+1),fits=new Map(keys.map(i=>[i,vehicles.filter(v=>previewLoad([parcels[i-1]],v)!==null).length]));
+ if(keys.some(i=>fits.get(i)===0))throw Error("FLEET_UNRESOLVED");
+ const began=Date.now(),deadline=options.deadlineMs??35000,limit=10*n+60,total=limit+n;
+ const check=()=>{if(options.cancelled?.())throw Error("FLEET_CANCELLED");if(Date.now()-began>deadline)throw Error("FLEET_DEADLINE")};
+ const matrix:FleetMatrix=Array.from({length:n+1},()=>Array<FleetLeg|null>(n+1).fill(null));
+ const cache=new Map<string,FleetLeg|null>();let calls=0;
+ const pair=(a:number,b:number)=>points[a].lat+":"+points[a].lon+">"+points[b].lat+":"+points[b].lon;
+ async function directed(a:number,b:number){
+  check();const k=pair(a,b);
+  if(!cache.has(k)){
+   if(calls>=limit)throw Error("FLEET_BUDGET");
+   let result:FleetLeg|null=null;calls++;
+   try{const leg=graph.solve(points[a],points[b]);if(integer(leg.distanceM,0,500000)&&integer(leg.seconds,0,360000))result={meters:leg.distanceM,seconds:leg.seconds}}catch{/* missing path stays unavailable */}
+   cache.set(k,result);check();options.progress?.(calls,total);
+   if(calls%3===0){await new Promise<void>(resolve=>setTimeout(resolve,0));check()}
+  }
+  return matrix[a][b]=cache.get(k)!;
+ }
+ const due=(i:number)=>clock(parcels[i-1].window_until)??86400;
+ const proximity=(a:number,b:number)=>roadDistance(points[a],points[b]);
+ const orderings=[
+  [...keys].sort((a,b)=>fits.get(a)!-fits.get(b)!||due(a)-due(b)||proximity(0,b)-proximity(0,a)||a-b),
+  [...keys].sort((a,b)=>due(a)-due(b)||fits.get(a)!-fits.get(b)!||proximity(0,b)-proximity(0,a)||a-b),
+ ];
+ let completed:CapacityPlan|null=null;
+ for(const ordering of orderings){
+  let routes=vehicles.map(()=>[] as number[]),failed=false;
+  for(const index of ordering){
+   check();
+   const candidates:{r:number;at:number;rank:number}[]=[];
+   const current=routes.map((stops,r)=>stops.length?evaluate(stops,vehicles[r],parcels,matrix,start,service):null);
+   const maxElapsed=Math.max(0,...current.map(x=>x?.elapsedSeconds??0));
+   for(let r=0;r<routes.length;r++){
+    const stops=routes[r];if(stops.length>=maxStops||!previewLoad([...stops,index].map(i=>parcels[i-1]),vehicles[r]))continue;
+    for(let at=0;at<=stops.length;at++){
+     const before=at?stops[at-1]:0,after=at<stops.length?stops[at]:null;
+     const extra=proximity(before,index)+(after===null?0:proximity(index,after)-proximity(before,after));
+     // Approximate only for shortlist ordering; evaluate every chosen insertion against actual road/time/load.
+     const guessed=Math.max(0,extra)/6+service,existing=current[r]?.elapsedSeconds??0;
+     candidates.push({r,at,rank:guessed+Math.max(0,existing+guessed-maxElapsed)});
+    }
+   }
+   candidates.sort((a,b)=>a.rank-b.rank||a.r-b.r||a.at-b.at);
+   let chosen:number[][]|null=null,next:CapacityPlan|null=null,attempts=0;
+   for(const c of candidates){
+    if(attempts>=8||attempts>=4&&next)break;attempts++;
+    const stops=routes[c.r],before=c.at?stops[c.at-1]:0,after=c.at<stops.length?stops[c.at]:null;
+    if(!await directed(before,index)||after!==null&&!await directed(index,after))continue;
+    const trial=routes.map(x=>[...x]);trial[c.r].splice(c.at,0,index);
+    const actual=assemble(trial,vehicles,parcels,matrix,start,service);
+    if(actual&&(!next||better(actual,next))){chosen=trial;next=actual}
+   }
+   if(!chosen){failed=true;break}routes=chosen;
+  }
+  if(!failed){const result=assemble(routes,vehicles,parcels,matrix,start,service);if(result){completed=result;break}}
+ }
+ if(!completed)throw Error("FLEET_UNRESOLVED");
+ const coverage=completed.routes.flatMap(r=>r.stops);
+ if(coverage.length!==n||new Set(coverage).size!==n)throw Error("FLEET_UNRESOLVED");
+ const geometry:[number,number][][]=[];
+ let finished=0;
+ for(const r of completed.routes){
+  let from=0;const path:[number,number][]=[];
+  for(const l of r.legs){
+   check();const leg=graph.solve(points[from],points[l.index]);check();
+   if(leg.distanceM!==l.leg.meters||leg.seconds!==l.leg.seconds||!leg.geometry.length)throw Error("FLEET_ROAD_CHANGED");
+   path.push(...leg.geometry);if(path.length>24000||r.meters>500000)throw Error("FLEET_GEOMETRY");
+   from=l.index;options.progress?.(Math.min(total,calls+(++finished)),total);
+   if(finished%3===0){await new Promise<void>(resolve=>setTimeout(resolve,0));check()}
+  }
+  geometry.push(path);
+ }
+ check();
+ return {plan:completed,geometry,points};
+}
+
 export async function estimateOwnFleet(graph:RoadSolver,pickup:RoadPoint,parcels:DatedParcel[],vehicles:FleetVehicle[],departureMinute:number|null,serviceMinutes:number,maxStops:number,options:RoadSolveOptions={}){
+ if(parcels.length>15)return estimateLargeOwnFleet(graph,pickup,parcels,vehicles,departureMinute,serviceMinutes,maxStops,options);
+ if(!integer(maxStops,1,50))throw Error("FLEET_LIMIT");
  const points=[pickup,...parcels.map(p=>p.point)],{matrix,check}=await collectDirectedRoadCosts(graph,points,options);
- check();const plan=planOwnFleet(matrix,parcels,vehicles,departureMinute,serviceMinutes,maxStops);check();
+ check();const plan=planOwnFleet(matrix,parcels,vehicles,departureMinute,serviceMinutes,Math.min(maxStops,15));check();
  const geometry=plan.routes.map(r=>{let from=0;const path:[number,number][]=[];for(const to of r.stops){check();const leg=graph.solve(points[from],points[to]);path.push(...leg.geometry);if(path.length>16000)throw Error("FLEET_GEOMETRY");from=to}return path});
  return {plan,geometry,points};
 }

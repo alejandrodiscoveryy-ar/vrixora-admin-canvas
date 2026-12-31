@@ -16,7 +16,7 @@ try {
   assert.equal(await page.getByRole("button",{name:"Calcular propuesta"}).isEnabled(),false);
   await page.getByRole("checkbox",{name:/Vehículo ficticio 1/}).check();await page.getByRole("checkbox",{name:/Vehículo ficticio 2/}).check();
   for(let i=0;i<5;i++)await checks.nth(i).check();
-  await page.getByLabel("Máximo de paradas por vehículo").fill("2");
+  await page.getByLabel("Máximo de entregas por jornada").fill("2");
   await page.getByRole("button",{name:"Calcular propuesta"}).click();
   await page.getByText("Propuesta orientativa, aún sin asignación",{exact:false}).waitFor({timeout:50000});
   assert.equal(await page.getByRole("img",{name:"Esquema de recorrido por carretera"}).count(),2);
@@ -45,7 +45,7 @@ try {
  await preview.getByRole("button",{name:"Buscar ubicaciones"}).click();
  await preview.getByRole("button",{name:"Confirmar puntos ficticios localizados"}).click();
  for(const i of [1,2,3])await preview.getByRole("checkbox",{name:new RegExp("Vehículo ficticio "+i)}).check();
- await preview.getByLabel("Máximo de paradas por vehículo").fill("6");
+ await preview.getByLabel("Máximo de entregas por jornada").fill("6");
  await preview.getByRole("button",{name:"Calcular propuesta"}).click();
  await preview.getByText(/Propuesta orientativa, aún sin asignación/).waitFor({timeout:65000});
  assert.equal(await preview.getByRole("img",{name:"Esquema de recorrido por carretera"}).count(),3);
@@ -56,4 +56,29 @@ try {
  await owner.getByRole("button",{name:"Reiniciar ejemplo"}).click();
  assert.equal(await owner.getByText("Propuesta copiada solo al ejercicio").count(),0);
  assert.equal(blocked.length,0,blocked.join(";"));assert.equal(errors.length,0,errors.join(";"));console.log("PASS owner 15 fictional stops and 3 selected vehicles, reset no operation");await owner.close();
+
+ const large=await browser.newPage({viewport:{width:390,height:844}});
+ const largeBlocked=[],largeErrors=[];large.on("pageerror",e=>largeErrors.push(e.message));await large.route("**/*",r=>{if(r.request().url().startsWith("http://127.0.0.1:8930/")&&r.request().method()==="GET")return r.continue();largeBlocked.push(r.request().url());return r.abort()});
+ await large.goto("http://127.0.0.1:8930/?large=1");
+ await large.getByRole("button",{name:"Proponer distribución por carretera"}).click();
+ await large.getByRole("button",{name:"Buscar ubicaciones"}).click();
+ await large.getByText("Comprueba cada ubicación.",{exact:false}).waitFor();
+ const checks=large.getByRole("checkbox",{name:/Confirmar ubicación/});assert.equal(await checks.count(),41);
+ await large.getByRole("checkbox",{name:/Vehículo ficticio 1/}).check();await large.getByRole("checkbox",{name:/Vehículo ficticio 2/}).check();
+ for(let i=0;i<41;i++)await checks.nth(i).check();
+ await large.getByLabel("Máximo de entregas por jornada").fill("20");
+ await large.getByRole("button",{name:"Calcular propuesta"}).click();
+ await large.getByText("Propuesta orientativa, aún sin asignación",{exact:false}).waitFor({timeout:55000});
+ assert.equal(await large.getByRole("img",{name:"Esquema de recorrido por carretera"}).count(),2);
+ assert.equal(await large.getByText("desde parada anterior",{exact:false}).count(),40);
+ assert.equal(await large.locator("output").innerText(),"[]");
+ await large.getByRole("checkbox",{name:/Entiendo que es una propuesta/}).check();await large.getByRole("button",{name:"Copiar propuesta al borrador"}).click();
+ const saved=await large.locator("output").innerText(),draft=JSON.parse(saved);assert.equal(draft.length,2);assert.deepEqual(draft.map(x=>x.parcel_keys.length),[20,20]);
+ assert.deepEqual(draft.flatMap(x=>x.parcel_keys).sort(),Array.from({length:40},(_,i)=>"P"+(i+1)).sort());
+ await large.getByLabel("Máximo de entregas por jornada").fill("19");
+ await large.getByRole("button",{name:"Calcular propuesta"}).click();
+ await large.getByText("No se encontró una propuesta comprobable",{exact:false}).waitFor({timeout:15000});
+ assert.equal(await large.locator("output").innerText(),saved);
+ assert.equal(largeBlocked.length,0,largeBlocked.join(";"));assert.equal(largeErrors.length,0,largeErrors.join(";"));
+ console.log("PASS 40-order whole-day proposal, exact coverage, fail closed and local-only");await large.close();
 }finally{await browser.close()}

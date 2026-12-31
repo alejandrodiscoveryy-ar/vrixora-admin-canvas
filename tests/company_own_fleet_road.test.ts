@@ -59,3 +59,41 @@ test("15 fictional public Havana blocks: actual road legs and aggregate capacity
  console.log("15 fictional stops:",r.plan.meters,"m",r.plan.driveSeconds,"sec",r.plan.routes.map(x=>x.stops.length));
  await expect(estimateOwnFleet(graph,pickup,ps,v,480,5,6,{deadlineMs:-1})).rejects.toThrow("FLEET_DEADLINE");
 },60000);
+
+test("40 distinct public road points: two whole-day vehicle paths, bounded directed solves, exact coverage and metrics",async()=>{
+ const base=new URL("../public/assets/empresas/",import.meta.url);
+ const graph=new HavanaRoadGraph(gunzipSync(Buffer.concat([0,1,2].map(i=>readFileSync(new URL("havana-road-v1.part"+i+".bin",base))))));
+ const index=new HavanaOpenIndex(JSON.parse(gunzipSync(readFileSync(new URL("havana-open-v1.json.gz",base))).toString("utf8")));
+ const pickup=index.locate(fleetPickup)!.point,points:{lat:number;lon:number}[]=[];
+ for(const address of fleetAddresses){
+  const p=index.locate(address)!.point;let count=0;
+  for(let i=0;i<graph.lat.length&&count<3;i++){
+   if(!graph.connected[i]||Math.abs(graph.lat[i]/1e6-p.lat)>.001||Math.abs(graph.lon[i]/1e6-p.lon)>.001)continue;
+   const target=graph.point(i);if(points.some(x=>x.lat===target.lat&&x.lon===target.lon))continue;
+   try{graph.solve(pickup,target);graph.solve(target,pickup)}catch{continue}
+   points.push(target);count++;
+  }
+ }
+ expect(points.length).toBeGreaterThanOrEqual(40);
+ const ps=points.slice(0,40).map((point,i)=>({...parcel("Large"+i,{weight_g:i===39?null:1000,window_from:i===1?"08:00:00":null,window_until:i===1?"12:00:00":null}),point}));
+ const v=[vehicle("A",{max_weight_g:20000}),vehicle("B",{max_weight_g:20000})];let calls=0;
+ const out=await estimateOwnFleet({solve:(a,b)=>{calls++;return graph.solve(a,b)}},pickup,ps,v,480,3,20,{deadlineMs:35000});
+ expect(out.plan.routes.length).toBe(2);expect(out.plan.routes.map(r=>r.stops.length)).toEqual([20,20]);
+ expect(out.plan.routes.flatMap(r=>r.stops).sort((a,b)=>a-b)).toEqual(Array.from({length:40},(_,i)=>i+1));
+ expect(out.plan.incompleteRoutes).toBe(1);expect(calls).toBeLessThanOrEqual(500);expect(calls).toBeLessThan(40*40);
+ for(const r of out.plan.routes){let previous=pickup;expect(r.load.knownWeightG).toBeLessThanOrEqual(20000);for(const l of r.legs){const actual=graph.solve(previous,ps[l.index-1].point);expect(l.leg).toEqual({meters:actual.distanceM,seconds:actual.seconds});previous=ps[l.index-1].point;if(l.index===2)expect(l.departureSeconds).toBeLessThanOrEqual(12*3600)}}
+ console.log("40 public points:",out.plan.meters,"m",out.plan.driveSeconds,"s",calls,"solves",out.plan.routes.map(r=>r.stops.length));
+},70000);
+test("50 distinct orders: fail closed on unavailable route, invalid window, budget or cancellation",async()=>{
+ const origin={lat:23.1,lon:-82.4},ps=Array.from({length:50},(_,i)=>({...parcel("O"+i),point:{lat:23.101+(i%10)*.001,lon:-82.401-Math.floor(i/10)*.001}})),v=[vehicle("A",{max_weight_g:25000}),vehicle("B",{max_weight_g:25000})];
+ let calls=0;const graph={solve:(a:typeof origin,b:typeof origin)=>{calls++;return {distanceM:300,seconds:60,start:0,end:0,edges:[],startSnapM:0,endSnapM:0,geometry:[[a.lon,a.lat],[b.lon,b.lat]] as [number,number][]}}};
+ const out=await estimateOwnFleet(graph,origin,ps,v,480,4,25);
+ expect(out.plan.routes.flatMap(r=>r.stops).sort((a,b)=>a-b)).toEqual(Array.from({length:50},(_,i)=>i+1));
+ expect(out.plan.routes.map(r=>r.stops.length)).toEqual([25,25]);
+ expect(out.plan.routes.every(r=>r.load.knownWeightG===25000)).toBe(true);expect(calls).toBeLessThanOrEqual(610);
+ const impossible={solve:(a:typeof origin,b:typeof origin)=>{if(b.lat===ps[0].point.lat&&b.lon===ps[0].point.lon)throw Error("NO_MAPPED_ROUTE");return graph.solve(a,b)}};
+ await expect(estimateOwnFleet(impossible,origin,ps,v,480,4,25)).rejects.toThrow("FLEET_UNRESOLVED");
+ await expect(estimateOwnFleet(graph,origin,ps,v,480,4,25,{cancelled:()=>true})).rejects.toThrow("FLEET_CANCELLED");
+ await expect(estimateOwnFleet(graph,origin,ps,v,480,4,25,{deadlineMs:-1})).rejects.toThrow("FLEET_DEADLINE");
+ await expect(estimateOwnFleet(graph,origin,ps.map((p,i)=>i?p:{...p,window_from:"08:00:00",window_until:"08:01:00"}),v,480,4,25)).rejects.toThrow("FLEET_UNRESOLVED");
+});
