@@ -1,6 +1,10 @@
 \set ON_ERROR_STOP on
 \ir ../../docs/security/tuktuk-company-unserved-recovery-v7-candidate.sql
 begin;
+-- Same-day helper regression must stay within one Havana service day even
+-- when CI starts near midnight. Freeze a local synthetic schedule anchor;
+-- when less than two hours remain, use the next local day for all four routes.
+select set_config('rec.fixture_service_anchor',case when timezone('America/Havana',clock_timestamp())::time>=time '22:00' then (date_trunc('day',timezone('America/Havana',clock_timestamp()))+interval '1 day')::text else timezone('America/Havana',clock_timestamp())::text end,true);
 -- This final fixture runs in a new psql session after concurrent checks.
 select set_config('vquote.ca',(select id::text from public.tuktuk_company_accounts where name='Print Market verified fixture'),true);
 select set_config('vquote.order',(select o.id::text from public.tuktuk_company_orders o join public.tuktuk_company_parcels p on p.order_id=o.id where o.company_id=current_setting('vquote.ca')::uuid and p.parcel_key='Q1'),true);
@@ -30,7 +34,7 @@ select app_private.tuktuk_company_submit_intake_v3(current_setting('vquote.ca'):
 select set_config('mat.intake',:'intake',true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 select app_private.tuktuk_company_review_intake_load_v3('00000000-0000-0000-0000-000000000100',:'intake',gen_random_uuid(),'[]');
-select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char((clock_timestamp()+interval '30 minutes') at time zone 'America/Havana','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
+select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char(current_setting('rec.fixture_service_anchor')::timestamp+interval '30 minutes','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
 select set_config('mat.draft',:'draft',true);
 do $$begin
  begin perform app_private.tuktuk_company_materialize_latest_draft_v4(current_setting('vquote.ca')::uuid,current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,gen_random_uuid());raise exception 'operator impersonated company';exception when insufficient_privilege then null;end;
@@ -126,6 +130,7 @@ begin
  perform app_private.tuktuk_company_select_accepted_revision_v2(p,rev,gen_random_uuid());
  offer:=app_private.tuktuk_company_issue_private_offer_v2(p,a,gen_random_uuid());
  select service_day into strict day from app_private.tuktuk_company_dispatch_selections_v2 where approval_id=a;
+ if day is distinct from current_setting('rec.fixture_service_anchor')::timestamp::date then raise exception 'fixture unexpectedly crossed Havana service day';end if;
  perform set_config('rec.order1',m.order_id::text,true);
  perform set_config('rec.intake1',m.intake_id::text,true);
  perform set_config('rec.approval1',a::text,true);
@@ -142,7 +147,7 @@ select app_private.tuktuk_company_submit_intake_v3(current_setting('vquote.ca'):
 select set_config('mat.intake',:'intake',true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 select app_private.tuktuk_company_review_intake_load_v3('00000000-0000-0000-0000-000000000100',:'intake',gen_random_uuid(),'[]');
-select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char((clock_timestamp()+interval '60 minutes') at time zone 'America/Havana','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
+select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char(current_setting('rec.fixture_service_anchor')::timestamp+interval '60 minutes','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
 select set_config('mat.draft',:'draft',true);
 do $$begin
  begin perform app_private.tuktuk_company_materialize_latest_draft_v4(current_setting('vquote.ca')::uuid,current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,gen_random_uuid());raise exception 'operator impersonated company';exception when insufficient_privilege then null;end;
@@ -238,6 +243,7 @@ begin
  perform app_private.tuktuk_company_select_accepted_revision_v2(p,rev,gen_random_uuid());
  offer:=app_private.tuktuk_company_issue_private_offer_v2(p,a,gen_random_uuid());
  select service_day into strict day from app_private.tuktuk_company_dispatch_selections_v2 where approval_id=a;
+ if day is distinct from current_setting('rec.fixture_service_anchor')::timestamp::date then raise exception 'fixture unexpectedly crossed Havana service day';end if;
  perform set_config('rec.order2',m.order_id::text,true);
  perform set_config('rec.intake2',m.intake_id::text,true);
  perform set_config('rec.approval2',a::text,true);
@@ -270,7 +276,7 @@ select app_private.tuktuk_company_submit_intake_v3(current_setting('vquote.ca'):
 select set_config('mat.intake',:'intake',true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 select app_private.tuktuk_company_review_intake_load_v3('00000000-0000-0000-0000-000000000100',:'intake',gen_random_uuid(),'[]');
-select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char((clock_timestamp()+interval '90 minutes') at time zone 'America/Havana','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
+select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char(current_setting('rec.fixture_service_anchor')::timestamp+interval '90 minutes','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
 select set_config('mat.draft',:'draft',true);
 do $$begin
  begin perform app_private.tuktuk_company_materialize_latest_draft_v4(current_setting('vquote.ca')::uuid,current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,gen_random_uuid());raise exception 'operator impersonated company';exception when insufficient_privilege then null;end;
@@ -366,6 +372,7 @@ begin
  perform app_private.tuktuk_company_select_accepted_revision_v2(p,rev,gen_random_uuid());
  offer:=app_private.tuktuk_company_issue_private_offer_v2(p,a,gen_random_uuid());
  select service_day into strict day from app_private.tuktuk_company_dispatch_selections_v2 where approval_id=a;
+ if day is distinct from current_setting('rec.fixture_service_anchor')::timestamp::date then raise exception 'fixture unexpectedly crossed Havana service day';end if;
  perform set_config('rec.order3',m.order_id::text,true);
  perform set_config('rec.intake3',m.intake_id::text,true);
  perform set_config('rec.approval3',a::text,true);
@@ -388,7 +395,7 @@ select app_private.tuktuk_company_submit_intake_v3(current_setting('vquote.ca'):
 select set_config('mat.intake',:'intake',true);
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',true);
 select app_private.tuktuk_company_review_intake_load_v3('00000000-0000-0000-0000-000000000100',:'intake',gen_random_uuid(),'[]');
-select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char((clock_timestamp()+interval '120 minutes') at time zone 'America/Havana','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
+select app_private.tuktuk_company_admin_save_route_draft_v4('00000000-0000-0000-0000-000000000100',:'intake',null,gen_random_uuid(),'Almacén ficticio',to_char(current_setting('rec.fixture_service_anchor')::timestamp+interval '120 minutes','YYYY-MM-DD"T"HH24:MI'),'[{"vehicle_type":"triciclo","parcel_keys":["PX"]}]')->>'id' draft \gset
 select set_config('mat.draft',:'draft',true);
 do $$begin
  begin perform app_private.tuktuk_company_materialize_latest_draft_v4(current_setting('vquote.ca')::uuid,current_setting('mat.intake')::uuid,current_setting('mat.draft')::uuid,gen_random_uuid());raise exception 'operator impersonated company';exception when insufficient_privilege then null;end;
@@ -484,6 +491,7 @@ begin
  perform app_private.tuktuk_company_select_accepted_revision_v2(p,rev,gen_random_uuid());
  offer:=app_private.tuktuk_company_issue_private_offer_v2(p,a,gen_random_uuid());
  select service_day into strict day from app_private.tuktuk_company_dispatch_selections_v2 where approval_id=a;
+ if day is distinct from current_setting('rec.fixture_service_anchor')::timestamp::date then raise exception 'fixture unexpectedly crossed Havana service day';end if;
  perform set_config('rec.order4',m.order_id::text,true);
  perform set_config('rec.intake4',m.intake_id::text,true);
  perform set_config('rec.approval4',a::text,true);
