@@ -1,0 +1,33 @@
+name: Marketplace manual claxon atomic (isolated PG17)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-marketplace-manual-claxon-atomic-candidate.sql'
+      - 'supabase/verification/marketplace_manual_claxon*'
+      - '.github/workflows/marketplace-manual-claxon-atomic.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: claxon_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGDATABASE: claxon_fixture
+      PGPASSWORD: fixture
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact baseline arrival trigger, manual claxon and legacy transition
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_manual_claxon_atomic_fixture.sql
+      - name: Concurrent same request retry
+        run: bash supabase/verification/marketplace_manual_claxon_concurrent.sh
