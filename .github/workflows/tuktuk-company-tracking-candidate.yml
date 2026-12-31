@@ -48,7 +48,8 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Focused single-execution browser cadence
         run: |
-          mkdir -p "$RUNNER_TEMP/focus" "$RUNNER_TEMP/focus-pw"
+          mkdir -p "$RUNNER_TEMP/focus/assets/empresas" "$RUNNER_TEMP/focus-pw"
+          cp public/assets/empresas/havana-road-v1.part*.bin "$RUNNER_TEMP/focus/assets/empresas/"
           ./node_modules/.bin/esbuild tests/company_tracking_focus_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/focus/app.js" --jsx=automatic
           printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/focus/index.html"
           npm install --prefix "$RUNNER_TEMP/focus-pw" playwright@1.51.1

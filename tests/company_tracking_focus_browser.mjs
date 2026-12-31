@@ -16,7 +16,7 @@ try{
  assert.equal((await counts()).lists,1);assert.ok((await counts()).positions.every(id=>id.endsWith("001")));
  await page.getByRole("button",{name:"Ver todos"}).click();
  const before=(await counts()).positions.length;
- await page.clock.runFor(16000);assert.equal((await counts()).positions.length,before);assert.equal((await counts()).lists,2);
+ await page.clock.runFor(24000);assert.equal((await counts()).positions.length,before);assert.equal((await counts()).lists,2);
  await page.getByRole("button",{name:/Conductor 2/}).click();
  await page.waitForFunction(()=>window.trackingFixture.positions.at(-1).endsWith("002"));
  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"))});
