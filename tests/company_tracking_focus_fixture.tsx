@@ -1,0 +1,13 @@
+import React,{useState} from "react";
+import {createRoot} from "react-dom/client";
+import {CompanyTrackingMap} from "../src/features/empresas-candidate/CompanyTrackingMap";
+import type {TrackingRoute,TrackingSnapshot} from "../src/features/empresas-candidate/company-tracking-model";
+const p={lat:23.1,lon:-82.4};
+const id=(n:number)=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const routes:TrackingRoute[]=[1,2].map(n=>({id:id(n),company_id:id(10),company_name:"Empresa fixture",mode:n===1?"contracted":"own",driver_name:"Conductor "+n,route_ordinal:n,state:"in_service",geometry:[p,{lat:23.11,lon:-82.39}],pickup:p,stops:[{...p,ordinal:1,status:"delivered"},{...p,ordinal:2,status:"pending"}],distance_m:1200,duration_s:300,gps:null}));
+const calls:{lists:number;positions:string[]}={lists:0,positions:[]};
+(globalThis as unknown as {trackingFixture:typeof calls}).trackingFixture=calls;
+const load=async():Promise<TrackingSnapshot>=>{calls.lists++;return {routes,own_fleet_enabled:true,truncated:false}};
+const position=async(route:TrackingRoute)=>{calls.positions.push(route.id);return {...p,accuracy_m:20,captured_at:new Date().toISOString()}};
+function App(){const [open,setOpen]=useState(true);return <><button onClick={()=>setOpen(false)}>Salir de seguimiento</button>{open&&<CompanyTrackingMap load={load} loadPosition={position}/>}</>}
+createRoot(document.getElementById("root")!).render(<App/>);

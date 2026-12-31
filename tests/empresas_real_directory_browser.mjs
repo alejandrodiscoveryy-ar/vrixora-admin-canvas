@@ -20,6 +20,10 @@ try{
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"directory overflow");
  if(process.env.EMPRESAS_SCREENSHOTS)await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/directory-"+width+"-"+theme+".png"});
  await page.getByRole("button",{name:"Abrir ficha 360 de Empresa B"}).click();
+ await page.getByRole("button",{name:"Mapa",exact:true}).click();
+ await page.getByRole("heading",{name:"Recorridos de hoy"}).waitFor();
+ assert.equal(await page.getByText("Seguimiento no habilitado.",{exact:true}).count(),1);
+ assert.equal(await page.getByRole("heading",{name:"Servicios contratados"}).count(),0);
  await page.getByRole("button",{name:"Servicios",exact:true}).click();
  await page.getByText("15 asignadas · 11 realizadas · 4 no realizadas").waitFor();
  assert.equal(await page.locator(".agreement-row").count(),0);
