@@ -70,6 +70,9 @@ do $$begin
  begin perform public.tuktuk_fleet_preselection_input_v1(current_setting('fixture.p')::uuid,current_setting('fixture.a')::uuid,current_setting('fixture.day2')::uuid);raise exception 'unassigned driver sees roster';exception when insufficient_privilege then null;end;
 end $$;
 reset role;
+\if :{?own_fleet_occupancy_test}
+\ir company_own_fleet_occupancy_checks.sql
+\else
 insert into public.project_members values(current_setting('fixture.p')::uuid,'00000000-0000-0000-0000-000000000206','admin');
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000202',false);
@@ -96,3 +99,5 @@ do $$begin
  begin update app_private.tuktuk_own_fleet_physical_identity_v1 set attested=true;raise exception 'mutable physical evidence';exception when object_not_in_prerequisite_state then null;end;
 end $$;
 \echo PASS physical registration exact and global, owner-only, fail-closed tenant/revision/staff, one candidate per vehicle day and no native assignment.
+
+\endif
