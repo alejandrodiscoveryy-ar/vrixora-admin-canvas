@@ -3761,6 +3761,8 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
     : state === "yes" ? "Radar utilizado"
     : state === "no" ? "Radar no utilizado" : "Sin registro histórico";
   const active = state === "yes";
+  // A past radar hit is evidence, not an ongoing dispatch. Only a published job can be searching.
+  const scanning = active && jobStatus === "published";
   const inactive = state === "no";
   const tone = active
     ? "border-cyan-300/45 bg-gradient-to-br from-[#0b3642] via-[#0b2633] to-[#071b27] text-cyan-100 hover:border-cyan-200/80"
@@ -3818,7 +3820,7 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
     >
       <span aria-hidden="true" className={"pointer-events-none absolute -right-10 -top-14 h-28 w-28 rounded-full blur-3xl " + (active ? "bg-cyan-300/[0.10]" : "bg-slate-300/[0.025]")} />
       <span aria-hidden="true" className="relative mx-auto block aspect-square w-full max-w-[198px] shrink-0">
-        {active ? (
+        {scanning ? (
           <span
             className="absolute inset-[7%] rounded-full motion-safe:animate-[spin_6s_linear_infinite]"
             style={{ background: "conic-gradient(from 0deg, transparent 0deg, transparent 302deg, rgba(34,211,238,.24) 342deg, transparent 360deg)" }}
@@ -3848,7 +3850,7 @@ function JobRadarShortcut({ projectId, jobId, jobStatus, onOpen }: {
       </span>
       <span className="relative flex min-w-0 flex-1 flex-col items-start gap-1.5">
         <span className={"rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.08em] " + (active ? "border-cyan-300/35 bg-cyan-400/10 text-cyan-100" : "border-slate-500/35 bg-slate-500/10 text-slate-400")}>
-          {active ? "Activo" : inactive ? "Inactivo" : "Sin confirmar"}
+          {scanning ? "Activo" : active ? "Histórico" : inactive ? "Inactivo" : "Sin confirmar"}
         </span>
         <span className="text-sm font-bold leading-tight">{headline}</span>
         {active ? (
