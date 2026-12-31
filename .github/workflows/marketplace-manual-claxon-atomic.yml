@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'docs/security/tuktuk-marketplace-manual-claxon-atomic-candidate.sql'
+      - 'supabase/migrations/20261231165908_tuktuk_marketplace_manual_claxon_atomic_v1.sql'
       - 'supabase/verification/marketplace_manual_claxon*'
       - '.github/workflows/marketplace-manual-claxon-atomic.yml'
 permissions:
@@ -27,6 +28,10 @@ jobs:
       PGPASSWORD: fixture
     steps:
       - uses: actions/checkout@v4
+      - name: Verify exact applied migration copy
+        run: |
+          cmp docs/security/tuktuk-marketplace-manual-claxon-atomic-candidate.sql supabase/migrations/20261231165908_tuktuk_marketplace_manual_claxon_atomic_v1.sql
+          echo 'a190e5c592b7c5a2cd5ba3c0991dfdd214c33838269d3694cd32c605dea15c3a  supabase/migrations/20261231165908_tuktuk_marketplace_manual_claxon_atomic_v1.sql' | sha256sum -c -
       - name: Exact baseline arrival trigger, manual claxon and legacy transition
         run: psql -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_manual_claxon_atomic_fixture.sql
       - name: Concurrent same request retry
