@@ -19,7 +19,7 @@ function exchangeRate(settings:Awaited<ReturnType<typeof getElToqueIntegration>>
  return settings.currentRate;
 }
 export default function EmpresasPilotSection({projectId}:{projectId:string}){
- const trackingEnabled=import.meta.env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="true";
+ const trackingEnabled=import.meta.env.VITE_EMPRESAS_TRACKING_V1_ENABLED!=="false";
  const [view,setView]=useState<"directory"|"inbox"|"distribution"|"fleet"|"tracking">("directory"),[rate,setRate]=useState<number|null>(null);
  useEffect(()=>{let cancelled=false;setRate(null);setView("directory");void getElToqueIntegration(projectId).then(exchangeRate).then(v=>{if(!cancelled)setRate(v)}).catch(()=>{});return()=>{cancelled=true}},[projectId]);
  return <section className="min-w-0 px-1 sm:px-2" aria-label="TukTuk Empresas">

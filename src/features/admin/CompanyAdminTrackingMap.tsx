@@ -23,12 +23,12 @@ export function CompanyAdminTrackingMap({projectId,companyId,userId}:{projectId:
    if(result.error||after.session?.user.id!==userId)throw Error("TRACKING");
    return parseTrackingPosition(result.data,route.company_id,route.id);
  },[projectId,companyId,userId]);
- if(import.meta.env.VITE_EMPRESAS_TRACKING_V1_ENABLED!=="true")return null;
+ if(import.meta.env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="false")return null;
  return <CompanyTrackingMap key={projectId+":"+companyId+":"+userId} load={load} loadPosition={loadPosition}/>;
 }
 
 export function AuthorizedCompanyAdminTrackingMap({projectId,companyId}:{projectId:string;companyId:string|null}){
  const {user}=useSupabaseAuth(),{data:permissions=[]}=useProjectPermissions(projectId);
- if(!user||!permissions.includes("members.manage")||import.meta.env.VITE_EMPRESAS_TRACKING_V1_ENABLED!=="true")return null;
+ if(!user||!permissions.includes("members.manage")||import.meta.env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="false")return null;
  return <CompanyAdminTrackingMap key={user.id+":"+projectId+":"+companyId} projectId={projectId} companyId={companyId} userId={user.id}/>;
 }

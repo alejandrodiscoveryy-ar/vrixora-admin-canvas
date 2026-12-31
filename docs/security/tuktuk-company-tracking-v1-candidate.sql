@@ -1,4 +1,4 @@
--- Source-only until the driver sharing control and tenant gates have been verified.
+-- Tenant-authorized current-day read and scoped latest-position publisher; no dispatch activation.
 -- Never infer tracking consent from the manual journal or a general "Trabajando" GPS.
 begin;
 create table app_private.tuktuk_company_tracking_consent_v1(
@@ -9,6 +9,39 @@ create table app_private.tuktuk_company_tracking_consent_v1(
 );
 alter table app_private.tuktuk_company_tracking_consent_v1 enable row level security;
 revoke all on app_private.tuktuk_company_tracking_consent_v1 from public,anon,authenticated,service_role;
+create table app_private.tuktuk_company_tracking_latest_v1(
+ execution_id uuid primary key references app_private.tuktuk_company_execution_links(id),
+ driver_id uuid not null,latitude numeric not null check(latitude between 22.7 and 23.35),
+ longitude numeric not null check(longitude between -82.75 and -81.95),
+ accuracy_m numeric not null check(accuracy_m between 0 and 300),
+ captured_at timestamptz not null,received_at timestamptz not null check(received_at>=captured_at)
+);
+alter table app_private.tuktuk_company_tracking_latest_v1 enable row level security;
+revoke all on app_private.tuktuk_company_tracking_latest_v1 from public,anon,authenticated,service_role;
+
+-- Exact execution, today, verified eligible driver and assigned vehicle, no public radar location.
+create function app_private.tuktuk_company_tracking_active_scope_v1(p_execution uuid,p_actor uuid)
+returns timestamptz language sql stable security definer set search_path='' as $$
+ select greatest(s.happened_at,occ.acquired_at)
+ from app_private.tuktuk_company_execution_links x
+ join app_private.tuktuk_company_private_offers_v2 o on o.id=x.private_offer_id and o.driver_id=p_actor and o.project_id=x.project_id and o.company_id=x.company_id and o.route_id=x.route_id
+ join app_private.tuktuk_company_direct_events_v3 s on s.execution_id=x.id and s.actor=p_actor and s.event='started'
+ join app_private.tuktuk_company_route_occupancies_v3 occ on occ.offer_id=o.id and occ.project_id=x.project_id and occ.driver_id=p_actor and occ.vehicle_id=o.vehicle_id and occ.released_at is null
+ join public.driver_profiles d on d.project_id=x.project_id and d.user_id=p_actor and d.status='active' and d.activated_at is not null and d.suspended_at is null
+ join public.driver_vehicle_assignments va on va.project_id=x.project_id and va.driver_user_id=p_actor and va.vehicle_id=o.vehicle_id and va.is_active
+ join public.vehicles v on v.id=o.vehicle_id and v.project_id=x.project_id and v.owner_user_id=p_actor and v.deleted_at is null and v.marketplace_status='active'
+ join app_private.tuktuk_company_route_proofs f on f.id=x.proof_id and f.company_id=x.company_id and f.project_id=x.project_id and f.order_id=x.order_id
+ join public.tuktuk_company_route_plans plan on plan.id=f.plan_id and plan.company_id=x.company_id and plan.project_id=x.project_id and plan.order_id=x.order_id
+ where x.id=p_execution and x.native_job_id is null and x.native_assignment_id is null
+ and (plan.depart_at at time zone 'America/Havana')::date=(now() at time zone 'America/Havana')::date
+ and app_private.marketplace_driver_identity_verified_v1(x.project_id,p_actor)
+ and exists(select 1 from app_private.tuktuk_company_direct_execution_policy_v3 p where p.project_id=x.project_id and p.enabled)
+ and not exists(select 1 from app_private.tuktuk_company_direct_events_v3 e where e.execution_id=x.id and e.event='completed')
+ and not exists(select 1 from app_private.tuktuk_company_order_cancellations_v7 z where z.order_id=x.order_id and z.project_id=x.project_id and z.company_id=x.company_id)
+ limit 1;
+$$;
+revoke all on function app_private.tuktuk_company_tracking_active_scope_v1(uuid,uuid) from public,anon,authenticated,service_role;
+
 
 create function app_private.tuktuk_company_tracking_share_v1(p_execution uuid,p_share boolean)
 returns boolean language plpgsql security definer set search_path='' as $$
@@ -19,10 +52,11 @@ begin
  if not p_share then
    update app_private.tuktuk_company_tracking_consent_v1 set revoked_at=clock_timestamp()
    where execution_id=p_execution and driver_id=a and revoked_at is null;
+   delete from app_private.tuktuk_company_tracking_latest_v1 where execution_id=p_execution and driver_id=a;
    return false;
  end if;
  x:=app_private.tuktuk_company_require_execution(p_execution,a,true);
- if x.private_offer_id is null or exists(select 1 from app_private.tuktuk_company_direct_events_v3 where execution_id=x.id and event='completed')
+ if x.private_offer_id is null or app_private.tuktuk_company_tracking_active_scope_v1(x.id,a) is null or exists(select 1 from app_private.tuktuk_company_direct_events_v3 where execution_id=x.id and event='completed')
  or exists(select 1 from app_private.tuktuk_company_order_cancellations_v7 where order_id=x.order_id)
  then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
  insert into app_private.tuktuk_company_tracking_consent_v1(execution_id,driver_id,shared_at) values(x.id,a,clock_timestamp())
@@ -32,6 +66,46 @@ begin
 end $$;
 create function public.tuktuk_company_tracking_share_v1(p_execution uuid,p_share boolean)
 returns boolean language sql security invoker set search_path='' as $$select app_private.tuktuk_company_tracking_share_v1($1,$2)$$;
+create function app_private.tuktuk_company_tracking_publish_v1(p_execution uuid,p_lat numeric,p_lon numeric,p_accuracy numeric,p_captured timestamptz)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare a uuid:=app_private.tuktuk_company_actor(); x app_private.tuktuk_company_execution_links%rowtype;scope_start timestamptz; consent app_private.tuktuk_company_tracking_consent_v1%rowtype; prior app_private.tuktuk_company_tracking_latest_v1%rowtype; received timestamptz:=clock_timestamp();
+begin
+ if a is null or p_execution is null then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ x:=app_private.tuktuk_company_require_execution(p_execution,a,true);
+ scope_start:=app_private.tuktuk_company_tracking_active_scope_v1(x.id,a);
+ select * into consent from app_private.tuktuk_company_tracking_consent_v1 where execution_id=x.id and driver_id=a and revoked_at is null for update;
+ if x.private_offer_id is null or scope_start is null or not found or consent.shared_at<scope_start then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ if p_lat is null or p_lat not between 22.7 and 23.35 or p_lon is null or p_lon not between -82.75 and -81.95 or p_accuracy is null or p_accuracy not between 0 and 300
+ or p_captured is null or p_captured not between greatest(consent.shared_at,scope_start,received-interval '90 seconds') and received then raise exception 'TRACKING_INVALID_FIX' using errcode='22023';end if;
+ select * into prior from app_private.tuktuk_company_tracking_latest_v1 where execution_id=x.id;
+ if found then
+   if prior.driver_id<>a then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+   if prior.captured_at=p_captured and (prior.latitude,prior.longitude,prior.accuracy_m)=(p_lat,p_lon,p_accuracy) then return true;end if;
+   if prior.captured_at>=p_captured or prior.received_at>received-interval '10 seconds' then return false;end if;
+ end if;
+ insert into app_private.tuktuk_company_tracking_latest_v1(execution_id,driver_id,latitude,longitude,accuracy_m,captured_at,received_at)
+ values(x.id,a,p_lat,p_lon,p_accuracy,p_captured,received)
+ on conflict(execution_id) do update set latitude=excluded.latitude,longitude=excluded.longitude,accuracy_m=excluded.accuracy_m,captured_at=excluded.captured_at,received_at=excluded.received_at;
+ return true;
+end $$;
+create function public.tuktuk_company_tracking_publish_v1(p_execution uuid,p_lat numeric,p_lon numeric,p_accuracy numeric,p_captured timestamptz)
+returns boolean language sql security invoker set search_path='' as $$select app_private.tuktuk_company_tracking_publish_v1($1,$2,$3,$4,$5)$$;
+
+-- Latest point is removed at terminal completion or release, without a location history.
+create function app_private.tuktuk_company_tracking_remove_completed_v1() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.event='completed' then delete from app_private.tuktuk_company_tracking_latest_v1 where execution_id=new.execution_id;end if;return new;
+end $$;
+create trigger company_tracking_remove_completed_v1 after insert on app_private.tuktuk_company_direct_events_v3 for each row execute function app_private.tuktuk_company_tracking_remove_completed_v1();
+create function app_private.tuktuk_company_tracking_remove_released_v1() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.released_at is not null and old.released_at is null then
+  delete from app_private.tuktuk_company_tracking_latest_v1 l using app_private.tuktuk_company_execution_links x where x.private_offer_id=new.offer_id and x.id=l.execution_id;
+ end if;return new;
+end $$;
+create trigger company_tracking_remove_released_v1 after update of released_at on app_private.tuktuk_company_route_occupancies_v3 for each row execute function app_private.tuktuk_company_tracking_remove_released_v1();
+revoke all on function app_private.tuktuk_company_tracking_remove_completed_v1(),app_private.tuktuk_company_tracking_remove_released_v1() from public,anon,authenticated,service_role;
+
 
 -- Internal core is NOT callable by authenticated users. Both wrappers authorize first.
 create function app_private.tuktuk_company_tracking_core_v1(p_project uuid,p_company uuid,p_day date)
@@ -81,12 +155,12 @@ select jsonb_build_object('own_fleet_enabled',false,'truncated',(select count(*)
  from (select * from summaries order by company_id,ordinal,id limit 100)a
  left join lateral (
   select jsonb_build_object('lat',l.latitude,'lon',l.longitude,'accuracy_m',l.accuracy_m,'captured_at',l.captured_at) position
-  from public.marketplace_driver_locations l
+  from app_private.tuktuk_company_tracking_latest_v1 l
   join app_private.tuktuk_company_tracking_consent_v1 cs on cs.execution_id=a.id and cs.driver_id=a.driver_id and cs.revoked_at is null
   join public.driver_profiles d on d.project_id=a.project_id and d.user_id=a.driver_id and d.status='active' and d.activated_at is not null and d.suspended_at is null
   join public.driver_vehicle_assignments va on va.project_id=a.project_id and va.driver_user_id=a.driver_id and va.vehicle_id=a.vehicle_id and va.is_active
   join public.vehicles v on v.id=a.vehicle_id and v.project_id=a.project_id and v.owner_user_id=a.driver_id and v.deleted_at is null and v.marketplace_status='active'
-  where l.project_id=a.project_id and l.driver_user_id=a.driver_id and l.vehicle_id=a.vehicle_id
+  where l.execution_id=a.id and l.driver_id=a.driver_id
   and a.state='in_service' and p_day=(now() at time zone 'America/Havana')::date
   and cs.shared_at>=a.started_at and l.captured_at>=greatest(cs.shared_at,a.started_at,a.acquired_at)
   and l.captured_at between now()-interval '90 seconds' and now()
@@ -119,7 +193,7 @@ returns jsonb language sql stable security definer set search_path='' as $$
  join public.driver_profiles d on d.project_id=x.project_id and d.user_id=o.driver_id and d.status='active' and d.activated_at is not null and d.suspended_at is null
  join public.driver_vehicle_assignments va on va.project_id=x.project_id and va.driver_user_id=o.driver_id and va.vehicle_id=o.vehicle_id and va.is_active
  join public.vehicles v on v.id=o.vehicle_id and v.project_id=x.project_id and v.owner_user_id=o.driver_id and v.deleted_at is null and v.marketplace_status='active'
- join public.marketplace_driver_locations l on l.project_id=x.project_id and l.driver_user_id=o.driver_id and l.vehicle_id=o.vehicle_id
+ join app_private.tuktuk_company_tracking_latest_v1 l on l.execution_id=x.id and l.driver_id=o.driver_id
  where x.id=p_execution and x.project_id=p_project and (p_company is null or x.company_id=p_company)
  and x.private_offer_id is not null and x.native_job_id is null and x.native_assignment_id is null
  and p_day=(now() at time zone 'America/Havana')::date and (plan.depart_at at time zone 'America/Havana')::date=p_day
@@ -180,11 +254,19 @@ create function public.admin_tuktuk_company_tracking_v1(p_project uuid,p_company
 returns jsonb language sql security invoker set search_path='' as $$select app_private.admin_tuktuk_company_tracking_v1($1,$2,$3)$$;
 revoke all on function app_private.tuktuk_company_tracking_core_v1(uuid,uuid,date),
  app_private.tuktuk_company_tracking_share_v1(uuid,boolean),public.tuktuk_company_tracking_share_v1(uuid,boolean),
+ app_private.tuktuk_company_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz),public.tuktuk_company_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz),
  app_private.tuktuk_company_portal_tracking_v1(uuid,date),public.tuktuk_company_portal_tracking_v1(uuid,date),
  app_private.admin_tuktuk_company_tracking_v1(uuid,uuid,date),public.admin_tuktuk_company_tracking_v1(uuid,uuid,date)
  ,app_private.tuktuk_company_tracking_position_core_v1(uuid,uuid,uuid,date),
  app_private.tuktuk_company_portal_tracking_position_v1(uuid,uuid,date),public.tuktuk_company_portal_tracking_position_v1(uuid,uuid,date),
  app_private.admin_tuktuk_company_tracking_position_v1(uuid,uuid,uuid,date),public.admin_tuktuk_company_tracking_position_v1(uuid,uuid,uuid,date)
  from public,anon,authenticated,service_role;
--- No grants, no change to native jobs, payments, or location writes.
+-- Authorized wrappers only; core and storage remain private. Policies stay unchanged.
+grant execute on function app_private.admin_tuktuk_company_tracking_v1(uuid,uuid,date),public.admin_tuktuk_company_tracking_v1(uuid,uuid,date),
+ app_private.admin_tuktuk_company_tracking_position_v1(uuid,uuid,uuid,date),public.admin_tuktuk_company_tracking_position_v1(uuid,uuid,uuid,date),
+ app_private.tuktuk_company_portal_tracking_v1(uuid,date),public.tuktuk_company_portal_tracking_v1(uuid,date),
+ app_private.tuktuk_company_portal_tracking_position_v1(uuid,uuid,date),public.tuktuk_company_portal_tracking_position_v1(uuid,uuid,date),
+ app_private.tuktuk_company_tracking_share_v1(uuid,boolean),public.tuktuk_company_tracking_share_v1(uuid,boolean),
+ app_private.tuktuk_company_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz),public.tuktuk_company_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz) to authenticated;
+-- No grant to internal core, no change to public GPS, native jobs, payments, or operational policies.
 commit;

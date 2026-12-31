@@ -72,7 +72,17 @@ begin
 end $$;
 do $$declare x jsonb;day date:=(now() at time zone 'America/Havana')::date;
 begin
- if has_function_privilege('authenticated','app_private.tuktuk_company_tracking_core_v1(uuid,uuid,date)','execute') or has_function_privilege('authenticated','public.tuktuk_company_portal_tracking_v1(uuid,date)','execute') or has_function_privilege('authenticated','public.tuktuk_company_portal_tracking_position_v1(uuid,uuid,date)','execute') then raise exception 'premature grant';end if;
+ if has_function_privilege('authenticated','app_private.tuktuk_company_tracking_core_v1(uuid,uuid,date)','execute') or has_table_privilege('authenticated','app_private.tuktuk_company_tracking_latest_v1','SELECT') or not has_function_privilege('authenticated','public.admin_tuktuk_company_tracking_v1(uuid,uuid,date)','execute') or has_function_privilege('anon','public.tuktuk_company_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz)','execute') then raise exception 'unexpected grant';end if;
+ perform set_config('fixture.actor',public.fixture_id(998)::text,false);
+ x:=app_private.tuktuk_company_portal_tracking_v1(public.fixture_id(200),day);
+ if x->'routes'->0->'gps'<>'null'::jsonb then raise exception 'public GPS leak';end if;
+ perform set_config('fixture.actor',public.fixture_id(301)::text,false);
+ if not app_private.tuktuk_company_tracking_publish_v1(public.fixture_id(1001),23.1,-82.4,12,now()-interval '5 seconds') then raise exception 'publish refused';end if;
+ -- In this one transaction, stable now() precedes clock_timestamp(); subsequent real requests use a new transaction.
+ update app_private.tuktuk_company_tracking_latest_v1 set received_at=now() where execution_id=public.fixture_id(1001);
+ begin perform app_private.tuktuk_company_tracking_publish_v1(public.fixture_id(2001),23.1,-82.4,12,now()-interval '5 seconds');raise exception 'wrong driver publish';exception when insufficient_privilege then null;end;
+ perform set_config('fixture.actor',public.fixture_id(302)::text,false);
+ begin perform app_private.tuktuk_company_tracking_publish_v1(public.fixture_id(2001),23.1,-82.4,12,now()-interval '5 seconds');raise exception 'unconsented publish';exception when insufficient_privilege then null;end;
  perform set_config('fixture.actor',public.fixture_id(998)::text,false);
  x:=app_private.tuktuk_company_portal_tracking_v1(public.fixture_id(200),day);
  if jsonb_array_length(x->'routes')<>2 or x->'routes'->0->'gps'='null'::jsonb or x->'routes'->1->'gps'<>'null'::jsonb or x->'routes'->0->'stops'->0->>'status'<>'delivered' then raise exception 'unexpected projection %',x;end if;
@@ -86,6 +96,7 @@ begin
  x:=app_private.admin_tuktuk_company_tracking_v1(public.fixture_id(100),null,day);
  if jsonb_array_length(x->'routes')<>3 then raise exception 'global count';end if;
  update app_private.tuktuk_company_route_occupancies_v3 set released_at=now() where offer_id=public.fixture_id(1007);
+ if exists(select 1 from app_private.tuktuk_company_tracking_latest_v1 where execution_id=public.fixture_id(1001)) then raise exception 'released GPS retained';end if;
  x:=app_private.admin_tuktuk_company_tracking_v1(public.fixture_id(100),null,day);
  if x->'routes'->0->'gps'<>'null'::jsonb or x->'routes'->0->>'state'<>'interrupted' then raise exception 'released GPS leak';end if;
  if app_private.admin_tuktuk_company_tracking_position_v1(public.fixture_id(100),null,public.fixture_id(1001),day) is not null then raise exception 'focused released GPS leak';end if;
