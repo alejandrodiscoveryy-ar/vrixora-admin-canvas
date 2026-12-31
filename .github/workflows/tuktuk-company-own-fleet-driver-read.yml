@@ -1,0 +1,36 @@
+name: Empresas own fleet assigned day and working itinerary (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-driver-read-candidate.sql'
+      - 'supabase/verification/company_own_fleet_driver_read_fixture.sql'
+      - 'supabase/verification/company_own_fleet_execution_fixture.sql'
+      - '.github/workflows/tuktuk-company-own-fleet-driver-read.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_execution_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disposable PostgreSQL 17 exact assigned driver and private itinerary
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: own_fleet_execution_fixture
+          PGPASSWORD: fixture
+        run: |
+          set -euo pipefail
+          psql -Atc "select version()" | grep 'PostgreSQL 17'
+          psql -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_driver_read_fixture.sql
