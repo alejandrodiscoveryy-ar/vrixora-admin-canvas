@@ -206,4 +206,35 @@ create function public.tuktuk_fleet_prepare_physical_identity_v1(p_project uuid,
 create function public.tuktuk_fleet_preselection_input_v1(p_project uuid,p_org uuid,p_draft uuid) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_preselection_input_v1(p_project,p_org,p_draft)$$;
 create function public.tuktuk_fleet_prepare_preselection_v1(p_project uuid,p_org uuid,p_draft uuid,p_key uuid,p_source text,p_assignments jsonb,p_confirmed boolean) returns uuid language sql security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_prepare_preselection_v1(p_project,p_org,p_draft,p_key,p_source,p_assignments,p_confirmed)$$;
 revoke all on function public.tuktuk_fleet_prepare_physical_identity_v1(uuid,uuid,uuid,uuid,text,text,boolean),public.tuktuk_fleet_preselection_input_v1(uuid,uuid,uuid),public.tuktuk_fleet_prepare_preselection_v1(uuid,uuid,uuid,uuid,text,jsonb,boolean) from public,anon,authenticated,service_role;
+-- Owner-only exact lookup. Does not expose native owner data or other tenant IDs.
+-- A prepared vehicle can have its identity recorded without becoming active.
+create function app_private.tuktuk_own_fleet_physical_lookup_v1(p_project uuid,p_org uuid,p_vehicle uuid,p_registration text)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare reg text:=app_private.tuktuk_own_fleet_registration_key_v1(p_registration);
+ native_id text; native_owner uuid; native_revision timestamptz; n integer;
+ prior app_private.tuktuk_own_fleet_physical_identity_v1%rowtype; state text; result_id uuid;
+begin
+ if not app_private.tuktuk_own_fleet_admin_v1(p_project) then raise exception 'OWN_FLEET_FORBIDDEN' using errcode='42501';end if;
+ if reg is null then raise exception 'OWN_FLEET_PHYSICAL_INVALID' using errcode='22023';end if;
+ if not exists(select 1 from app_private.tuktuk_logistics_orgs_v1 where id=p_org and project_id=p_project and active)
+ or not exists(select 1 from app_private.tuktuk_own_fleet_vehicles_v1 where id=p_vehicle and org_id=p_org and project_id=p_project and status in ('prepared','active')) then raise exception 'OWN_FLEET_FORBIDDEN' using errcode='42501';end if;
+ select count(*) into n from public.vehicles v where v.project_id=p_project and v.deleted_at is null and app_private.tuktuk_own_fleet_registration_key_v1(v.registration)=reg;
+ if n=1 then select v.id,v.owner_user_id,v.updated_at into native_id,native_owner,native_revision from public.vehicles v where v.project_id=p_project and v.deleted_at is null and app_private.tuktuk_own_fleet_registration_key_v1(v.registration)=reg;end if;
+ select * into prior from app_private.tuktuk_own_fleet_physical_identity_v1 where project_id=p_project and org_id=p_org and vehicle_id=p_vehicle;
+ if found then
+  if prior.registration_key<>reg then state:='conflict';
+  else
+   result_id:=prior.id;
+   state:=case when n<=1 and prior.native_vehicle_id is not distinct from native_id and prior.native_owner_user_id is not distinct from native_owner and prior.native_updated_at is not distinct from native_revision then 'recorded_current' else 'recorded_stale' end;
+  end if;
+ elsif exists(select 1 from app_private.tuktuk_own_fleet_physical_identity_v1 where project_id=p_project and registration_key=reg) then state:='conflict';
+ elsif n>1 then state:='ambiguous';
+ elsif n=1 and (native_owner is null or native_revision is null) then state:='conflict';
+ elsif n=1 then state:='native_match';
+ else state:='independent_candidate';end if;
+ return jsonb_build_object('vehicle_id',p_vehicle,'registration_key',reg,'native_vehicle_id',case when state in ('native_match','recorded_current') then native_id else null end,'identity_id',result_id,'state',state);
+end $$;
+create function public.tuktuk_fleet_physical_lookup_v1(p_project uuid,p_org uuid,p_vehicle uuid,p_registration text) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_physical_lookup_v1(p_project,p_org,p_vehicle,p_registration)$$;
+revoke all on function app_private.tuktuk_own_fleet_physical_lookup_v1(uuid,uuid,uuid,text),public.tuktuk_fleet_physical_lookup_v1(uuid,uuid,uuid,text) from public,anon,authenticated,service_role;
+
 commit;
