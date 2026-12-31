@@ -126,6 +126,15 @@ begin
  if result is null then raise exception 'OWN_FLEET_DAY_FORBIDDEN' using errcode='42501';end if;
  return result;
 end $$;
+create function app_private.tuktuk_own_fleet_driver_ready_v1()
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from app_private.tuktuk_own_fleet_staff_v1 s join public.projects p on p.id=s.project_id and p.slug='tuktuk-control'
+ where s.user_id=app_private.tuktuk_company_actor() and app_private.tuktuk_own_fleet_driver_day_allowed_v1(s.project_id,s.org_id,s.user_id)
+ and (exists(select 1 from app_private.tuktuk_own_fleet_execution_policy_v1 ep where ep.project_id=s.project_id and ep.enabled)
+ or exists(select 1 from app_private.tuktuk_own_fleet_execution_days_v1 d where d.project_id=s.project_id and d.org_id=s.org_id and d.driver_id=s.user_id and not exists(select 1 from app_private.tuktuk_own_fleet_day_closures_v1 c where c.execution_id=d.id))))
+$$;
+create function public.tuktuk_fleet_driver_ready_v1() returns boolean language sql stable security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_driver_ready_v1()$$;
+revoke all on function app_private.tuktuk_own_fleet_driver_ready_v1(),public.tuktuk_fleet_driver_ready_v1() from public,anon,authenticated,service_role;
 create function public.tuktuk_fleet_driver_list_days_v1(p_limit integer default 20) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_driver_list_days_v1(p_limit)$$;
 create function public.tuktuk_fleet_driver_itinerary_v1(p_execution uuid) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_driver_itinerary_v1(p_execution)$$;
 create function public.tuktuk_fleet_driver_stop_card_v1(p_execution uuid,p_stop integer) returns jsonb language sql stable security invoker set search_path='' as $$select app_private.tuktuk_own_fleet_driver_stop_card_v1(p_execution,p_stop)$$;
