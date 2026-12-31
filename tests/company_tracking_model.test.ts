@@ -40,6 +40,13 @@ describe("company tracking projection",()=>{
   expect(activeFocusedRoute(snapshot,r.id)).toBeNull();
   expect(TRACKING_LIST_MS).toBe(30000);expect(TRACKING_FOCUSED_MS).toBe(8000);
  });
+ it("accepts today's manual journal only as private position, never fake deliveries",()=>{
+  const manual={...route(3,"contracted"),manual:true,vehicle_name:"Vehículo fixture",service_date:"2026-12-31",geometry:[],stops:[],pickup:null,distance_m:null,duration_s:null};
+  const x=parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[manual]},company,now).routes[0];
+  expect(x.manual).toBe(true);expect(x.gps).not.toBeNull();expect(x.stops).toEqual([]);expect(x.distance_m).toBeNull();
+  expect(()=>parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[{...manual,service_date:"2026-12-30"}]},company,now)).toThrow("TRACKING_MANUAL");
+  expect(()=>parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[{...manual,geometry:[p]}]},company,now)).toThrow("TRACKING_MANUAL");
+ });
  it("does not invent a map or delivery for a projection-only journal",()=>{
   const x=parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[]},company,now);expect(x.routes).toEqual([]);
   expect(()=>parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[{...route(1,"contracted"),geometry:[],stops:[]}]},company,now)).toThrow("TRACKING_ROUTE");

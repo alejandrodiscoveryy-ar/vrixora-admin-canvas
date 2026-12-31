@@ -4,7 +4,7 @@ export type TrackingState="assigned"|"in_service"|"completed"|"cancelled"|"inter
 export type StopState="pending"|"delivered"|"incident"|"cancelled"|"not_performed";
 export type TrackingStop=TrackingPoint&{ordinal:number;status:StopState};
 export type TrackingGPS=TrackingPoint&{accuracy_m:number;captured_at:string};
-export type TrackingRoute={id:string;company_id:string;company_name:string;mode:"own"|"contracted";driver_name:string;route_ordinal:number;state:TrackingState;geometry:TrackingPoint[];pickup:TrackingPoint|null;stops:TrackingStop[];distance_m:number;duration_s:number;gps:TrackingGPS|null};
+export type TrackingRoute={id:string;company_id:string;company_name:string;mode:"own"|"contracted";driver_name:string;route_ordinal:number;state:TrackingState;geometry:TrackingPoint[];pickup:TrackingPoint|null;stops:TrackingStop[];distance_m:number|null;duration_s:number|null;gps:TrackingGPS|null;manual?:boolean;vehicle_name?:string|null;service_date?:string};
 export type TrackingSnapshot={own_fleet_enabled:boolean;truncated:boolean;routes:TrackingRoute[]};
 const states=["assigned","in_service","completed","cancelled","interrupted"] as const;
 const stopStates=["pending","delivered","incident","cancelled","not_performed"] as const;
@@ -48,6 +48,10 @@ export function parseTrackingSnapshot(value:unknown,companyId:string|null,now=Da
  ordinals.add(ordinal);return {...point(s),ordinal,status:s.status as StopState};
  }).sort((a,b)=>a.ordinal-b.ordinal);
  const geometry=r.geometry.map(point);
+ if(r.manual===true){
+   if(r.mode!=="contracted"||geometry.length||stops.length||r.pickup!==null||r.distance_m!==null||r.duration_s!==null||r.service_date!==havanaTrackingDay(new Date(now))||r.vehicle_name!==null&&typeof r.vehicle_name!=="string")throw Error("TRACKING_MANUAL");
+   return {id:String(r.id),company_id:String(r.company_id),company_name:label(r.company_name),mode:"contracted",driver_name:label(r.driver_name),route_ordinal:integer(r.route_ordinal,1,500),state,geometry,pickup:null,stops,distance_m:null,duration_s:null,gps,manual:true,vehicle_name:r.vehicle_name===null?null:label(r.vehicle_name),service_date:String(r.service_date)} satisfies TrackingRoute;
+ }
  if(!stops.length||(r.mode==="contracted"&&geometry.length<2)||r.pickup===null)throw Error("TRACKING_ROUTE");
  return {id:String(r.id),company_id:String(r.company_id),company_name:label(r.company_name),mode:r.mode,driver_name:label(r.driver_name),route_ordinal:integer(r.route_ordinal,1,500),state,
  geometry,pickup:point(r.pickup),stops,distance_m:integer(r.distance_m,0,500000),duration_s:integer(r.duration_s,0,360000),gps} satisfies TrackingRoute;

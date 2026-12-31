@@ -9,9 +9,13 @@ create table public.tuktuk_company_routes(id uuid primary key,company_id uuid,pr
 create table public.tuktuk_company_route_plans(id uuid primary key,company_id uuid,project_id uuid,order_id uuid,depart_at timestamptz);
 create table public.profiles(id uuid primary key,display_name text);
 create table public.driver_profiles(project_id uuid,user_id uuid,status text,activated_at timestamptz,suspended_at timestamptz);
-create table public.driver_vehicle_assignments(project_id uuid,driver_user_id uuid,vehicle_id text,is_active boolean);
-create table public.vehicles(id text,project_id uuid,owner_user_id uuid,deleted_at timestamptz,marketplace_status text);
+create table public.driver_vehicle_assignments(project_id uuid,driver_user_id uuid,vehicle_id text,is_active boolean,accepting_jobs boolean default false);
+create table public.vehicles(id text,project_id uuid,owner_user_id uuid,deleted_at timestamptz,marketplace_status text,name text,brand text,model text);
 create table public.marketplace_driver_locations(project_id uuid,driver_user_id uuid,vehicle_id text,latitude numeric,longitude numeric,accuracy_m numeric,captured_at timestamptz,received_at timestamptz);
+create table public.jobs(id uuid,project_id uuid,status text);
+create table public.job_assignments(job_id uuid,project_id uuid,driver_user_id uuid,completed_at timestamptz);
+create table app_private.tuktuk_company_manual_journals_v1(id uuid primary key,company_id uuid,project_id uuid,service_date date,driver_user_id uuid,created_at timestamptz);
+create table app_private.tuktuk_company_manual_journal_revisions_v1(journal_id uuid,version integer,closed boolean);
 create table app_private.tuktuk_company_execution_links(id uuid primary key,company_id uuid,project_id uuid,order_id uuid,route_id uuid,quote_id uuid,proof_id uuid,private_offer_id uuid,native_job_id uuid,native_assignment_id uuid,private_net_cup_cents bigint);
 create table app_private.tuktuk_company_private_offers_v2(id uuid primary key,company_id uuid,project_id uuid,route_id uuid,revision_id uuid,approval_id uuid,driver_id uuid,vehicle_id text,snapshot_digest bytea);
 create table app_private.tuktuk_company_dispatch_selections_v2(revision_id uuid,approval_id uuid,route_id uuid,driver_id uuid,vehicle_id text,company_id uuid,project_id uuid,snapshot_digest bytea,net_cup_cents bigint);
@@ -32,7 +36,7 @@ create function public.fixture_id(n integer) returns uuid language sql immutable
 create function app_private.tuktuk_company_actor() returns uuid language sql stable as $$select nullif(current_setting('fixture.actor',true),'')::uuid$$;
 create function app_private.tuktuk_company_manager(p uuid) returns boolean language sql stable as $$select p=public.fixture_id(100) and app_private.tuktuk_company_actor()=public.fixture_id(999)$$;
 create function app_private.tuktuk_company_access_pilot_context(p uuid) returns jsonb language sql stable as $$select jsonb_build_object('project_id',public.fixture_id(100)) where p=public.fixture_id(200) and app_private.tuktuk_company_actor()=public.fixture_id(998)$$;
-create function app_private.marketplace_driver_identity_verified_v1(p uuid,d uuid) returns boolean language sql stable as $$select p=public.fixture_id(100) and d in (public.fixture_id(301),public.fixture_id(302),public.fixture_id(303))$$;
+create function app_private.marketplace_driver_identity_verified_v1(p uuid,d uuid) returns boolean language sql stable as $$select p=public.fixture_id(100) and d in (public.fixture_id(301),public.fixture_id(302),public.fixture_id(303),public.fixture_id(304))$$;
 create function app_private.tuktuk_company_require_execution(e uuid,a uuid,active boolean) returns app_private.tuktuk_company_execution_links language plpgsql as $$
 declare x app_private.tuktuk_company_execution_links%rowtype;
 begin select t.* into x from app_private.tuktuk_company_execution_links t join app_private.tuktuk_company_private_offers_v2 o on o.id=t.private_offer_id and o.driver_id=a
@@ -103,4 +107,33 @@ begin
  perform set_config('fixture.actor',public.fixture_id(301)::text,false);
  perform app_private.tuktuk_company_tracking_share_v1(public.fixture_id(1001),false);
  if not exists(select 1 from app_private.tuktuk_company_tracking_consent_v1 where execution_id=public.fixture_id(1001) and revoked_at is not null) then raise exception 'revocation failed';end if;
+end $$;
+
+do $$declare p uuid:=public.fixture_id(100);d uuid:=public.fixture_id(304);c uuid:=public.fixture_id(200);j uuid:=public.fixture_id(7001);old uuid:=public.fixture_id(7002);day date:=(now() at time zone 'America/Havana')::date;x jsonb;
+begin
+ insert into public.profiles values(d,'Manual fixture');
+ insert into public.driver_profiles values(p,d,'active',now()-interval '1 day',null);
+ insert into public.vehicles values('manual-fixture',p,d,null,'active','Vehículo fixture',null,null);
+ insert into public.driver_vehicle_assignments values(p,d,'manual-fixture',true,false);
+ insert into app_private.tuktuk_company_manual_journals_v1 values(j,c,p,day,d,now()),(old,c,p,day-1,d,now()-interval '1 day');
+ perform set_config('fixture.actor',d::text,false);
+ x:=app_private.driver_tuktuk_company_manual_tracking_list_v1();
+ if jsonb_array_length(x)<>1 or x->0->>'journal_id'<>j::text then raise exception 'manual today list';end if;
+ begin perform app_private.driver_tuktuk_company_manual_tracking_publish_v1(j,23.1,-82.4,10,now());raise exception 'manual consent bypass';exception when insufficient_privilege then null;end;
+ if not app_private.driver_tuktuk_company_manual_tracking_share_v1(j,'manual-fixture',true) then raise exception 'manual share';end if;
+ update app_private.tuktuk_company_manual_tracking_v1 set shared_at=now()-interval '1 minute' where journal_id=j;
+ if not app_private.driver_tuktuk_company_manual_tracking_publish_v1(j,23.1,-82.4,10,now()-interval '5 seconds') then raise exception 'manual publish';end if;
+ update app_private.tuktuk_company_manual_tracking_v1 set received_at=now() where journal_id=j;
+ perform set_config('fixture.actor',public.fixture_id(999)::text,false);
+ x:=app_private.admin_tuktuk_company_tracking_v1(p,c,day);
+ if not exists(select 1 from jsonb_array_elements(x->'routes') r where r->>'id'=j::text and r->>'manual'='true' and r->'gps'<>'null'::jsonb and r->'geometry'='[]'::jsonb and r->'stops'='[]'::jsonb and r->'distance_m'='null'::jsonb) then raise exception 'manual projection incorrect %',x;end if;
+ if app_private.admin_tuktuk_company_tracking_position_v1(p,public.fixture_id(201),j,day) is not null then raise exception 'manual tenant leak';end if;
+ update public.driver_vehicle_assignments set accepting_jobs=true where driver_user_id=d;
+ if app_private.admin_tuktuk_company_tracking_position_v1(p,c,j,day) is not null or exists(select 1 from app_private.tuktuk_company_manual_tracking_v1 where journal_id=j and latitude is not null) then raise exception 'availability leak';end if;
+ perform set_config('fixture.actor',d::text,false);
+ begin perform app_private.driver_tuktuk_company_manual_tracking_share_v1(j,'manual-fixture',true);raise exception 'public shift accepted';exception when insufficient_privilege then null;end;
+ update public.driver_vehicle_assignments set accepting_jobs=false where driver_user_id=d;
+ perform app_private.driver_tuktuk_company_manual_tracking_share_v1(j,'manual-fixture',true);
+ insert into app_private.tuktuk_company_manual_journal_revisions_v1 values(j,1,true);
+ if exists(select 1 from app_private.tuktuk_company_manual_tracking_v1 where journal_id=j and (revoked_at is null or latitude is not null)) then raise exception 'manual closure leak';end if;
 end $$;

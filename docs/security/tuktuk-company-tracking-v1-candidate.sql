@@ -72,6 +72,8 @@ declare a uuid:=app_private.tuktuk_company_actor(); x app_private.tuktuk_company
 begin
  if a is null or p_execution is null then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
  x:=app_private.tuktuk_company_require_execution(p_execution,a,true);
+ perform 1 from app_private.tuktuk_company_route_occupancies_v3 where offer_id=x.private_offer_id and driver_id=a and released_at is null for update;
+ if not found then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
  scope_start:=app_private.tuktuk_company_tracking_active_scope_v1(x.id,a);
  select * into consent from app_private.tuktuk_company_tracking_consent_v1 where execution_id=x.id and driver_id=a and revoked_at is null for update;
  if x.private_offer_id is null or scope_start is null or not found or consent.shared_at<scope_start then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
@@ -207,14 +209,145 @@ returns jsonb language sql stable security definer set search_path='' as $$
  order by l.captured_at desc limit 1
 $$;
 
+-- Direct agency manual journals: no warehouse/manifests/executions invented.
+create table app_private.tuktuk_company_manual_tracking_v1(
+ journal_id uuid primary key references app_private.tuktuk_company_manual_journals_v1(id),
+ driver_id uuid not null,vehicle_id text not null,shared_at timestamptz not null,
+ revoked_at timestamptz check(revoked_at>=shared_at),
+ latitude numeric check(latitude between 22.7 and 23.35),longitude numeric check(longitude between -82.75 and -81.95),
+ accuracy_m numeric check(accuracy_m between 0 and 300),captured_at timestamptz,received_at timestamptz,
+ check ((latitude is null and longitude is null and accuracy_m is null and captured_at is null and received_at is null)
+ or (latitude is not null and longitude is not null and accuracy_m is not null and captured_at is not null and received_at>=captured_at))
+);
+alter table app_private.tuktuk_company_manual_tracking_v1 enable row level security;
+revoke all on app_private.tuktuk_company_manual_tracking_v1 from public,anon,authenticated,service_role;
+create unique index company_manual_tracking_driver_active_v1 on app_private.tuktuk_company_manual_tracking_v1(driver_id) where revoked_at is null;
+
+create function app_private.tuktuk_company_manual_tracking_scope_v1(p_journal uuid,p_driver uuid,p_vehicle text)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(
+  select 1 from app_private.tuktuk_company_manual_journals_v1 j
+  join public.tuktuk_company_accounts c on c.id=j.company_id and c.project_id=j.project_id and c.active
+  join public.driver_profiles d on d.project_id=j.project_id and d.user_id=j.driver_user_id and d.status='active' and d.activated_at is not null and d.suspended_at is null
+  join public.driver_vehicle_assignments va on va.project_id=j.project_id and va.driver_user_id=j.driver_user_id and va.vehicle_id=p_vehicle and va.is_active
+  join public.vehicles v on v.project_id=j.project_id and v.id=p_vehicle and v.owner_user_id=j.driver_user_id and v.marketplace_status='active' and v.deleted_at is null
+  where j.id=p_journal and j.driver_user_id=p_driver and j.service_date=(now() at time zone 'America/Havana')::date
+  and app_private.marketplace_driver_identity_verified_v1(j.project_id,p_driver)
+  and not coalesce((select r.closed from app_private.tuktuk_company_manual_journal_revisions_v1 r where r.journal_id=j.id order by r.version desc limit 1),false)
+  -- The driver chooses Descansando for public jobs; never change their shift here.
+  and not exists(select 1 from public.driver_vehicle_assignments a where a.project_id=j.project_id and a.driver_user_id=p_driver and a.is_active and a.accepting_jobs)
+  and not exists(select 1 from public.job_assignments a join public.jobs x on x.id=a.job_id and x.project_id=a.project_id where a.project_id=j.project_id and a.driver_user_id=p_driver and a.completed_at is null and x.status in ('accepted','en_route','pickup','in_progress','incident'))
+  and not exists(select 1 from app_private.tuktuk_company_route_occupancies_v3 o where o.project_id=j.project_id and o.driver_id=p_driver and o.released_at is null)
+ );
+$$;
+
+create function app_private.driver_tuktuk_company_manual_tracking_list_v1()
+returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(jsonb_build_object('journal_id',j.id,'company_name',c.name,'service_date',j.service_date) order by j.created_at desc),'[]'::jsonb)
+ from (select * from app_private.tuktuk_company_manual_journals_v1 j where j.driver_user_id=app_private.tuktuk_company_actor()
+ and j.service_date=(now() at time zone 'America/Havana')::date
+ and not coalesce((select r.closed from app_private.tuktuk_company_manual_journal_revisions_v1 r where r.journal_id=j.id order by r.version desc limit 1),false)
+ order by j.created_at desc limit 20)j
+ join public.tuktuk_company_accounts c on c.id=j.company_id and c.project_id=j.project_id and c.active
+ join public.driver_profiles d on d.project_id=j.project_id and d.user_id=j.driver_user_id and d.status='active' and d.activated_at is not null and d.suspended_at is null
+ where app_private.marketplace_driver_identity_verified_v1(j.project_id,j.driver_user_id);
+$$;
+create function public.driver_tuktuk_company_manual_tracking_list_v1() returns jsonb language sql stable security invoker set search_path='' as $$select app_private.driver_tuktuk_company_manual_tracking_list_v1()$$;
+
+create function app_private.driver_tuktuk_company_manual_tracking_share_v1(p_journal uuid,p_vehicle text,p_share boolean)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare a uuid:=app_private.tuktuk_company_actor();j app_private.tuktuk_company_manual_journals_v1%rowtype;
+begin
+ if a is null or p_share is null then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ if not p_share then
+  update app_private.tuktuk_company_manual_tracking_v1 set revoked_at=clock_timestamp(),latitude=null,longitude=null,accuracy_m=null,captured_at=null,received_at=null where journal_id=p_journal and driver_id=a and revoked_at is null;
+  return false;
+ end if;
+ select * into j from app_private.tuktuk_company_manual_journals_v1 where id=p_journal and driver_user_id=a for update;
+ if not found or not app_private.tuktuk_company_manual_tracking_scope_v1(j.id,a,p_vehicle) then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended('manual-tracking:'||a::text,0));
+ if exists(select 1 from app_private.tuktuk_company_manual_tracking_v1 where driver_id=a and journal_id<>j.id and revoked_at is null and app_private.tuktuk_company_manual_tracking_scope_v1(journal_id,driver_id,vehicle_id)) then raise exception 'TRACKING_OTHER_SERVICE' using errcode='42501';end if;
+ update app_private.tuktuk_company_manual_tracking_v1 set revoked_at=clock_timestamp(),latitude=null,longitude=null,accuracy_m=null,captured_at=null,received_at=null where driver_id=a and journal_id<>j.id and revoked_at is null;
+ insert into app_private.tuktuk_company_manual_tracking_v1(journal_id,driver_id,vehicle_id,shared_at) values(j.id,a,p_vehicle,clock_timestamp())
+ on conflict(journal_id) do update set vehicle_id=excluded.vehicle_id,shared_at=excluded.shared_at,revoked_at=null,latitude=null,longitude=null,accuracy_m=null,captured_at=null,received_at=null
+ where tuktuk_company_manual_tracking_v1.driver_id=a and (tuktuk_company_manual_tracking_v1.revoked_at is not null or tuktuk_company_manual_tracking_v1.vehicle_id<>excluded.vehicle_id);
+ return true;
+end $$;
+create function public.driver_tuktuk_company_manual_tracking_share_v1(p_journal uuid,p_vehicle text,p_share boolean)
+returns boolean language sql security invoker set search_path='' as $$select app_private.driver_tuktuk_company_manual_tracking_share_v1($1,$2,$3)$$;
+
+create function app_private.driver_tuktuk_company_manual_tracking_publish_v1(p_journal uuid,p_lat numeric,p_lon numeric,p_accuracy numeric,p_captured timestamptz)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare a uuid:=app_private.tuktuk_company_actor();j app_private.tuktuk_company_manual_journals_v1%rowtype;t app_private.tuktuk_company_manual_tracking_v1%rowtype;received timestamptz:=clock_timestamp();
+begin
+ if a is null then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ select * into j from app_private.tuktuk_company_manual_journals_v1 where id=p_journal and driver_user_id=a for update;
+ if not found then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ select * into t from app_private.tuktuk_company_manual_tracking_v1 where journal_id=j.id and driver_id=a and revoked_at is null for update;
+ if not found or not app_private.tuktuk_company_manual_tracking_scope_v1(j.id,a,t.vehicle_id) then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ if p_lat is null or p_lat not between 22.7 and 23.35 or p_lon is null or p_lon not between -82.75 and -81.95 or p_accuracy is null or p_accuracy not between 0 and 300
+ or p_captured is null or p_captured not between greatest(t.shared_at,received-interval '90 seconds') and received then raise exception 'TRACKING_INVALID_FIX' using errcode='22023';end if;
+ if t.captured_at is not null then
+  if t.captured_at=p_captured and (t.latitude,t.longitude,t.accuracy_m)=(p_lat,p_lon,p_accuracy) then return true;end if;
+  if t.captured_at>=p_captured or t.received_at>received-interval '10 seconds' then return false;end if;
+ end if;
+ update app_private.tuktuk_company_manual_tracking_v1 set latitude=p_lat,longitude=p_lon,accuracy_m=p_accuracy,captured_at=p_captured,received_at=received where journal_id=j.id;
+ return true;
+end $$;
+create function public.driver_tuktuk_company_manual_tracking_publish_v1(p_journal uuid,p_lat numeric,p_lon numeric,p_accuracy numeric,p_captured timestamptz)
+returns boolean language sql security invoker set search_path='' as $$select app_private.driver_tuktuk_company_manual_tracking_publish_v1($1,$2,$3,$4,$5)$$;
+
+create function app_private.tuktuk_company_manual_tracking_close_v1() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.closed then update app_private.tuktuk_company_manual_tracking_v1 set revoked_at=clock_timestamp(),latitude=null,longitude=null,accuracy_m=null,captured_at=null,received_at=null where journal_id=new.journal_id and revoked_at is null;end if;return new;
+end $$;
+create trigger company_manual_tracking_close_v1 after insert on app_private.tuktuk_company_manual_journal_revisions_v1 for each row execute function app_private.tuktuk_company_manual_tracking_close_v1();
+create function app_private.tuktuk_company_manual_tracking_availability_v1() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if new.accepting_jobs then update app_private.tuktuk_company_manual_tracking_v1 set revoked_at=clock_timestamp(),latitude=null,longitude=null,accuracy_m=null,captured_at=null,received_at=null where driver_id=new.driver_user_id and revoked_at is null;end if;return new;
+end $$;
+create trigger company_manual_tracking_availability_v1 after update of accepting_jobs on public.driver_vehicle_assignments for each row execute function app_private.tuktuk_company_manual_tracking_availability_v1();
+
+create function app_private.tuktuk_company_manual_tracking_projection_v1(p_project uuid,p_company uuid,p_day date)
+returns jsonb language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(jsonb_build_object('id',j.id,'company_id',j.company_id,'company_name',c.name,'mode','contracted','manual',true,'service_date',j.service_date,
+ 'route_ordinal',1,'driver_name',coalesce(nullif(btrim(p.display_name),''),'Conductor'),'vehicle_name',case when t.revoked_at is null and v.id is not null then coalesce(nullif(btrim(v.name),''),nullif(btrim(concat_ws(' ',v.brand,v.model)),''),'Vehículo verificado') end,
+ 'state',case when r.closed then 'completed' when active.ok then 'in_service' else 'assigned' end,'geometry','[]'::jsonb,'stops','[]'::jsonb,'pickup',null,'distance_m',null,'duration_s',null,
+ 'gps',case when active.ok and t.captured_at between now()-interval '90 seconds' and now() and t.received_at between t.captured_at and now() then jsonb_build_object('lat',t.latitude,'lon',t.longitude,'accuracy_m',t.accuracy_m,'captured_at',t.captured_at) end) order by j.company_id,j.created_at desc),'[]'::jsonb)
+ from (select * from app_private.tuktuk_company_manual_journals_v1 where project_id=p_project and (p_company is null or company_id=p_company) and service_date=p_day order by created_at desc limit 101) j
+ join public.tuktuk_company_accounts c on c.id=j.company_id and c.project_id=j.project_id and c.active
+ left join public.profiles p on p.id=j.driver_user_id
+ left join lateral(select closed from app_private.tuktuk_company_manual_journal_revisions_v1 r where r.journal_id=j.id order by version desc limit 1)r on true
+ left join app_private.tuktuk_company_manual_tracking_v1 t on t.journal_id=j.id and t.driver_id=j.driver_user_id
+ left join public.vehicles v on v.project_id=j.project_id and v.id=t.vehicle_id and v.owner_user_id=j.driver_user_id and v.marketplace_status='active' and v.deleted_at is null
+ left join lateral(select t.revoked_at is null and t.shared_at is not null and app_private.tuktuk_company_manual_tracking_scope_v1(j.id,j.driver_user_id,t.vehicle_id) ok)active on true
+ where p_day=(now() at time zone 'America/Havana')::date and not coalesce(r.closed,false);
+$$;
+create function app_private.tuktuk_company_manual_tracking_position_v1(p_project uuid,p_company uuid,p_journal uuid,p_day date)
+returns jsonb language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('execution_id',j.id,'company_id',j.company_id,'gps',jsonb_build_object('lat',t.latitude,'lon',t.longitude,'accuracy_m',t.accuracy_m,'captured_at',t.captured_at))
+ from app_private.tuktuk_company_manual_journals_v1 j join app_private.tuktuk_company_manual_tracking_v1 t on t.journal_id=j.id and t.driver_id=j.driver_user_id and t.revoked_at is null
+ where j.id=p_journal and j.project_id=p_project and (p_company is null or j.company_id=p_company) and j.service_date=p_day and p_day=(now() at time zone 'America/Havana')::date
+ and app_private.tuktuk_company_manual_tracking_scope_v1(j.id,j.driver_user_id,t.vehicle_id)
+ and t.captured_at between now()-interval '90 seconds' and now() and t.received_at between t.captured_at and now()
+$$;
+create function app_private.tuktuk_company_tracking_merge_manual_v1(p_project uuid,p_company uuid,p_day date)
+returns jsonb language sql stable security definer set search_path='' as $$
+ with d as(select app_private.tuktuk_company_tracking_core_v1(p_project,p_company,p_day) base),
+ full_list as(select d.base,(d.base->'routes')||app_private.tuktuk_company_manual_tracking_projection_v1(p_project,p_company,p_day) routes from d)
+ select jsonb_build_object('own_fleet_enabled',base->'own_fleet_enabled','truncated',(base->>'truncated')::boolean or jsonb_array_length(routes)>100,'routes',coalesce((select jsonb_agg(v order by n) from jsonb_array_elements(routes) with ordinality as x(v,n) where n<=100),'[]'::jsonb)) from full_list
+$$;
+revoke all on function app_private.tuktuk_company_manual_tracking_scope_v1(uuid,uuid,text),app_private.tuktuk_company_manual_tracking_projection_v1(uuid,uuid,date),app_private.tuktuk_company_manual_tracking_position_v1(uuid,uuid,uuid,date),app_private.tuktuk_company_tracking_merge_manual_v1(uuid,uuid,date),app_private.tuktuk_company_manual_tracking_close_v1(),app_private.tuktuk_company_manual_tracking_availability_v1(),app_private.driver_tuktuk_company_manual_tracking_list_v1(),public.driver_tuktuk_company_manual_tracking_list_v1(),app_private.driver_tuktuk_company_manual_tracking_share_v1(uuid,text,boolean),public.driver_tuktuk_company_manual_tracking_share_v1(uuid,text,boolean),app_private.driver_tuktuk_company_manual_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz),public.driver_tuktuk_company_manual_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function app_private.driver_tuktuk_company_manual_tracking_list_v1(),public.driver_tuktuk_company_manual_tracking_list_v1(),app_private.driver_tuktuk_company_manual_tracking_share_v1(uuid,text,boolean),public.driver_tuktuk_company_manual_tracking_share_v1(uuid,text,boolean),app_private.driver_tuktuk_company_manual_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz),public.driver_tuktuk_company_manual_tracking_publish_v1(uuid,numeric,numeric,numeric,timestamptz) to authenticated;
+
 create function app_private.tuktuk_company_portal_tracking_position_v1(p_company uuid,p_execution uuid,p_day date)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare ctx jsonb;
 begin
  ctx:=app_private.tuktuk_company_access_pilot_context(p_company);
- if ctx is null or p_execution is null or p_day is null or p_day<>(now() at time zone 'America/Havana')::date
- or not exists(select 1 from app_private.tuktuk_company_intake_policy_v3 where company_id=p_company and enabled) then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
- return app_private.tuktuk_company_tracking_position_core_v1((ctx->>'project_id')::uuid,p_company,p_execution,p_day);
+ if ctx is null or p_execution is null or p_day is null or p_day<>(now() at time zone 'America/Havana')::date then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
+ if not exists(select 1 from app_private.tuktuk_company_intake_policy_v3 where company_id=p_company and enabled) then return app_private.tuktuk_company_manual_tracking_position_v1((ctx->>'project_id')::uuid,p_company,p_execution,p_day);end if;
+ return coalesce(app_private.tuktuk_company_tracking_position_core_v1((ctx->>'project_id')::uuid,p_company,p_execution,p_day),app_private.tuktuk_company_manual_tracking_position_v1((ctx->>'project_id')::uuid,p_company,p_execution,p_day));
 end $$;
 create function public.tuktuk_company_portal_tracking_position_v1(p_company uuid,p_execution uuid,p_day date)
 returns jsonb language sql security invoker set search_path='' as $$select app_private.tuktuk_company_portal_tracking_position_v1($1,$2,$3)$$;
@@ -224,20 +357,22 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if not app_private.tuktuk_company_manager(p_project) or p_execution is null or p_day is null or p_day<>(now() at time zone 'America/Havana')::date
  or (p_company is not null and not exists(select 1 from public.tuktuk_company_accounts where id=p_company and project_id=p_project and active)) then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
- return app_private.tuktuk_company_tracking_position_core_v1(p_project,p_company,p_execution,p_day);
+ return coalesce(app_private.tuktuk_company_tracking_position_core_v1(p_project,p_company,p_execution,p_day),app_private.tuktuk_company_manual_tracking_position_v1(p_project,p_company,p_execution,p_day));
 end $$;
 create function public.admin_tuktuk_company_tracking_position_v1(p_project uuid,p_company uuid,p_execution uuid,p_day date)
 returns jsonb language sql security invoker set search_path='' as $$select app_private.admin_tuktuk_company_tracking_position_v1($1,$2,$3,$4)$$;
 -- Tenant authorization via already verified pilot context. No caller-supplied project.
 create function app_private.tuktuk_company_portal_tracking_v1(p_company uuid,p_day date)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
-declare ctx jsonb;
+declare ctx jsonb;manual jsonb;
 begin
  ctx:=app_private.tuktuk_company_access_pilot_context(p_company);
- if ctx is null or p_day is null or p_day<>(now() at time zone 'America/Havana')::date
- or not exists(select 1 from app_private.tuktuk_company_intake_policy_v3 where company_id=p_company and enabled) then
+ if ctx is null or p_day is null or p_day<>(now() at time zone 'America/Havana')::date then
   raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
- return app_private.tuktuk_company_tracking_core_v1((ctx->>'project_id')::uuid,p_company,p_day);
+ if not exists(select 1 from app_private.tuktuk_company_intake_policy_v3 where company_id=p_company and enabled) then
+  manual:=app_private.tuktuk_company_manual_tracking_projection_v1((ctx->>'project_id')::uuid,p_company,p_day);
+  return jsonb_build_object('own_fleet_enabled',false,'truncated',jsonb_array_length(manual)>100,'routes',coalesce((select jsonb_agg(v order by n) from jsonb_array_elements(manual) with ordinality as x(v,n) where n<=100),'[]'::jsonb));end if;
+ return app_private.tuktuk_company_tracking_merge_manual_v1((ctx->>'project_id')::uuid,p_company,p_day);
 end $$;
 create function public.tuktuk_company_portal_tracking_v1(p_company uuid,p_day date)
 returns jsonb language sql security invoker set search_path='' as $$select app_private.tuktuk_company_portal_tracking_v1($1,$2)$$;
@@ -248,7 +383,7 @@ begin
  if not app_private.tuktuk_company_manager(p_project) or p_day is null or p_day<>(now() at time zone 'America/Havana')::date
  or (p_company is not null and not exists(select 1 from public.tuktuk_company_accounts where id=p_company and project_id=p_project and active)) then
   raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
- return app_private.tuktuk_company_tracking_core_v1(p_project,p_company,p_day);
+ return app_private.tuktuk_company_tracking_merge_manual_v1(p_project,p_company,p_day);
 end $$;
 create function public.admin_tuktuk_company_tracking_v1(p_project uuid,p_company uuid,p_day date)
 returns jsonb language sql security invoker set search_path='' as $$select app_private.admin_tuktuk_company_tracking_v1($1,$2,$3)$$;

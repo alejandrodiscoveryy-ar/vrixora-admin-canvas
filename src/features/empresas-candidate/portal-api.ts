@@ -123,7 +123,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
  }
  return {
   mode:"access-pilot",
-  ...(intakeEnabled&&env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="true"?{async tracking(company:Company){
+  ...(env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="true"?{async tracking(company:Company){
     await requireAccess(company);
     const {data,error}=await client.rpc("tuktuk_company_portal_tracking_v1",{p_company:company.id,p_day:havanaTrackingDay()}).abortSignal(AbortSignal.timeout(15000));
     if(error)throw Error("TRACKING");
