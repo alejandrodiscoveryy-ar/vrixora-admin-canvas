@@ -1,0 +1,39 @@
+name: Empresas own fleet durable day and closure (candidate only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-own-fleet-day-execution-candidate.sql'
+      - 'docs/security/tuktuk-company-own-fleet-day-execution-review.md'
+      - 'docs/security/tuktuk-company-own-fleet-shared-occupancy-candidate.sql'
+      - 'supabase/verification/company_own_fleet_execution*'
+      - 'supabase/verification/company_own_fleet_occupancy*'
+      - '.github/workflows/tuktuk-company-own-fleet-execution.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: own_fleet_execution_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disposable PostgreSQL 17 exact own-fleet day, concurrent close and reconnect
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: own_fleet_execution_fixture
+          PGPASSWORD: fixture
+        run: |
+          set -euo pipefail
+          psql -Atc "select version()" | grep 'PostgreSQL 17'
+          psql -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_execution_fixture.sql
+          bash supabase/verification/company_own_fleet_execution_concurrent.sh
