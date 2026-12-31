@@ -5,6 +5,7 @@ import { getElToqueIntegration } from "@/lib/eltoque-integration";
 import CompanyReviewInbox from "./CompanyReviewInbox";
 import CompanyAccessProvisioning from "./CompanyAccessProvisioning";
 import CompanyContactAdmin from "./CompanyContactAdmin";
+import CompanyManualRegister from "./CompanyManualRegister";
 import CompanyIntakeInbox from "./CompanyIntakeInbox";
 import CompanyFleetPlanningOwner from "./CompanyFleetPlanningOwner";
 import CompanyOwnFleetAdmin from "./CompanyOwnFleetAdmin";
@@ -65,6 +66,7 @@ export default function EmpresasPilotSection({ projectId }: { projectId: string 
   return (
     <section className="min-w-0 px-1 sm:px-2" aria-label="Empresas · piloto de logística">
       <CompanyContactAdmin projectId={projectId}/>
+      <CompanyManualRegister projectId={projectId}/>
       <CompanyIntakeInbox projectId={projectId}/>
       <CompanyAccessProvisioning projectId={projectId}/>
       <CompanyReviewInbox projectId={projectId}/>
