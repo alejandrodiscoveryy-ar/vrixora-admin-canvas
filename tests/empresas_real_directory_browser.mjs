@@ -86,6 +86,19 @@ try{
  console.log("PASS",width,theme);
  await page.close();
  }
+ const adjust=await browser.newPage({viewport:{width:390,height:844}});
+ await adjust.goto((process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937")+"?adjust=1");
+ await adjust.getByRole("button",{name:"Abrir ficha 360 de Empresa B"}).click();
+ await adjust.getByRole("button",{name:"Servicios",exact:true}).click();
+ await adjust.getByRole("button",{name:"Editar asignadas"}).click();
+ await adjust.getByLabel("Entregas asignadas").fill("8");
+ await adjust.getByLabel("Motivo de corrección").fill("Cantidad real confirmada fixture");
+ await adjust.getByRole("button",{name:"Confirmar asignadas"}).click();
+ await adjust.getByText("Abierta · 8 asignadas",{exact:true}).waitFor();
+ await adjust.getByText("Cantidad original: 10 · Vigente: 8",{exact:true}).waitFor();
+ assert.match(await adjust.locator('[data-journal-state="open"]').innerText(),/Sin importes generados/);
+ assert.match(await adjust.locator('[data-journal-state="closed"]').innerText(),/11\/15/);
+ await adjust.close();
  const many=await browser.newPage({viewport:{width:390,height:844}});
  await many.goto((process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937")+"?many=1");
  await many.getByRole("button",{name:"Abrir ficha 360 de Empresa fixture 20"}).waitFor();
