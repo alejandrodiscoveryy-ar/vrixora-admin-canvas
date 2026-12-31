@@ -54,6 +54,27 @@ async function publishOffer(expected){
 }
 try{
  await page.goto(origin+"/");
+ const native=page.getByRole("region",{name:"Reservas abiertas Android"});
+ await native.getByText("Desactivadas",{exact:true}).waitFor();
+ await native.getByRole("button",{name:"Configurar"}).click();
+ assert.equal(await native.getByLabel("Disponibilidad").locator("option[value=enabled]").isDisabled(),true);
+ await native.getByLabel("Disponibilidad").selectOption("pilot");
+ await native.getByLabel("Motivo del cambio").fill("Prueba privada fixture");
+ await native.getByRole("button",{name:"Guardar cambio"}).click();
+ await native.getByText("Prueba privada",{exact:true}).waitFor();
+ await native.getByRole("button",{name:"Configurar"}).click();
+ await native.getByLabel("Disponibilidad").selectOption("enabled");
+ await native.getByLabel("Motivo del cambio").fill("Validación Android fixture");
+ assert.equal(await native.getByRole("button",{name:"Guardar cambio"}).isDisabled(),true);
+ await native.getByLabel(/Confirmo que la misma compilación/).check();
+ await native.getByRole("button",{name:"Guardar cambio"}).click();
+ await native.getByText("Activas",{exact:true}).waitFor();
+ await native.getByRole("button",{name:"Configurar"}).click();
+ await native.getByLabel("Disponibilidad").selectOption("off");
+ await native.getByLabel("Motivo del cambio").fill("Pausa fixture");
+ await native.getByRole("button",{name:"Guardar cambio"}).click();
+ await native.getByText("Desactivadas",{exact:true}).waitFor();
+ console.log("Owner-only Android switch: off, pilot, explicit validation, on, off");
  await page.getByRole("button",{name:"Programar y ofrecer",exact:true}).click();
  await page.getByRole("heading",{name:/Programar y ofrecer/}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Publicar carrera real",exact:true}).count(),0);
@@ -79,6 +100,7 @@ try{
  await Promise.all([page.waitForResponse(r=>r.url().includes("/__fixture/rpc")&&r.request().postData()?.includes("admin_marketplace_open_scheduled_ready")),page.goto(origin+"/?role=support")]);
  await page.getByText("Atención al cliente",{exact:true}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Programar y ofrecer",exact:true}).count(),0);
+ assert.equal(await page.getByRole("region",{name:"Reservas abiertas Android"}).count(),0);
  assert.deepEqual(external,[]);
  console.log("Admin open UI denies support; no external requests");
 }finally{await browser.close();}
