@@ -3923,7 +3923,7 @@ function JobNotificationReach({
   assignedDriverId?: string | null;
   compact?: boolean;
 }) {
-  const [selectedRadarStage, setSelectedRadarStage] = useState<number | "unclassified" | null>(null);
+  const [selectedRadarStage, setSelectedRadarStage] = useState<number | "expanded" | "unclassified" | null>(null);
   useEffect(() => setSelectedRadarStage(null), [jobId]);
   const radar = useQuery({
     queryKey: ["marketplace-job-radar-analysis", projectId, jobId],
@@ -3973,6 +3973,8 @@ function JobNotificationReach({
   const actual = all.filter((item) => !item.isTestRecipient);
   const sent = actual.filter((item) => item.deliveryStatus === "sent").length;
   const opened = actual.filter((item) => item.firstOpenedAt != null).length;
+  const failed = actual.filter((item) => item.deliveryStatus === "failed").length;
+  const expansionStage = radarExpansionStage(radar.data?.radar_settings);
   const simulated = all.filter((item) => item.isTestRecipient).length;
   const nearest = actual.reduce<number | null>((previous, item) =>
     item.distanceKm == null ? previous : previous == null
@@ -4049,9 +4051,9 @@ function JobNotificationReach({
     return (
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-cyan-500/15 bg-cyan-500/[0.035] px-3 py-1.5 text-[11px] sm:text-xs">
         <span className="font-semibold text-cyan-200">Alcance de la solicitud</span>
-        <span className="text-foreground">Radar: <strong>{radarLabel}</strong></span>
         <span className="text-foreground">Destinatarios: <strong>{actual.length}</strong></span>
         <span className="text-foreground">Avisos enviados: <strong>{sent}</strong></span>
+        {failed > 0 && <span className="font-semibold text-rose-300">Fallidos: {failed}</span>}
         <span className="text-emerald-200">Alertas abiertas: <strong>{opened}</strong></span>
         {simulated > 0 ? <span className="text-violet-300">Prueba: {simulated} seleccionados</span> : null}
         <span className="text-muted-foreground">Más cercano: {nearest == null ? "Sin dato histórico" : kilometers(nearest)}</span>
@@ -4063,7 +4065,7 @@ function JobNotificationReach({
   // Contamos exclusivamente las primeras etapas registradas, no las posiciones GPS actuales.
   const overviewImpacts = radar.data?.impacts ?? [];
   const overviewStages = [1, 2, 3].map((stage) => {
-    const matches = overviewImpacts.filter((impact) => impact.radius_stage === stage);
+    const matches = overviewImpacts.filter((impact) => impact.radius_stage === stage && stage !== expansionStage);
     const recordedRadius = matches.find((impact) => impact.radius_limit_km != null)?.radius_limit_km;
     return {
       stage,
@@ -4071,13 +4073,16 @@ function JobNotificationReach({
       radius: recordedRadius ?? configuredRadii[stage - 1] ?? null,
     };
   });
+  const overviewExpanded = overviewImpacts.filter((impact) => expansionStage != null && impact.radius_stage === expansionStage);
   const overviewUnknown = overviewImpacts.filter(
-    (impact) => ![1, 2, 3].includes(impact.radius_stage ?? -1)
+    (impact) => ![1, 2, 3].includes(impact.radius_stage ?? -1) && impact.radius_stage !== expansionStage
   ).length;
   const selectedImpacts = selectedRadarStage == null ? [] : overviewImpacts.filter((impact) =>
-    selectedRadarStage === "unclassified"
-      ? ![1, 2, 3].includes(impact.radius_stage ?? -1)
-      : impact.radius_stage === selectedRadarStage
+    selectedRadarStage === "expanded"
+      ? expansionStage != null && impact.radius_stage === expansionStage
+      : selectedRadarStage === "unclassified"
+        ? ![1, 2, 3].includes(impact.radius_stage ?? -1) && impact.radius_stage !== expansionStage
+        : impact.radius_stage === selectedRadarStage && impact.radius_stage !== expansionStage
   );
   const selectedDrivers = selectedImpacts.map((impact) => {
     const recipient = actual.find((item) => item.driverUserId === impact.driver_user_id);
@@ -4146,6 +4151,15 @@ function JobNotificationReach({
               </button>
             ))}
           </div>
+          {overviewExpanded.length > 0 ? (
+            <button type="button" aria-expanded={selectedRadarStage === "expanded"}
+              onClick={() => setSelectedRadarStage((current) => current === "expanded" ? null : "expanded")}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-3 py-2 text-left text-xs text-amber-200">
+              <span>Etapa ampliada · {overviewExpanded.filter((impact) => impact.distance_km_at_selection == null).length} sin distancia GPS</span>
+              <strong className="tabular-nums">{overviewExpanded.length}</strong>
+              <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", selectedRadarStage === "expanded" && "rotate-180")} aria-hidden="true" />
+            </button>
+          ) : null}
           {overviewUnknown > 0 ? (
             <button
               type="button"
@@ -4166,7 +4180,7 @@ function JobNotificationReach({
             <section aria-label="Conductores del rango seleccionado" className="mt-2 rounded-xl border border-cyan-400/30 bg-background/55 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-xs font-semibold text-cyan-100">
-                  {selectedRadarStage === "unclassified"
+                  {selectedRadarStage === "expanded" ? "Conductores de etapa ampliada" : selectedRadarStage === "unclassified"
                     ? "Conductores sin rango identificado"
                     : "Conductores del rango " + selectedRadarStage}
                 </h4>
@@ -4274,7 +4288,7 @@ function JobNotificationReach({
                 <strong>{actual.length}</strong>
               </div>
               <div className="rounded-xl border border-border/50 p-2">
-                <span className="block text-muted-foreground">Avisos nuevos encolados</span>
+                <span className="block text-muted-foreground">Avisos preparados</span>
                 <strong>{radar.data.total_offers_enqueued ?? 0}</strong>
               </div>
             </div>
@@ -4324,9 +4338,7 @@ function JobNotificationReach({
                     <Radar className="h-4 w-4" aria-hidden="true" />
                     Recorrido de notificación por km
                   </h5>
-                  <span className="rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 text-[10px] font-semibold text-emerald-200">
-                    Radar activo en esta carrera
-                  </span>
+
                 </div>
                 {notificationRoute.length > 0 ? (
                   <ol className="mt-3 space-y-2">
@@ -4338,7 +4350,7 @@ function JobNotificationReach({
                           </span>
                           <div className="min-w-0 flex-1">
                             <p className="text-xs font-semibold text-foreground">
-                              Etapa {stage} · {radius == null ? "Radio sin registro" : "Hasta " + kilometers(radius)}
+                              {stage === expansionStage ? "Etapa ampliada" : "Etapa " + stage + " · " + (radius == null ? "Radio sin registro" : "Hasta " + kilometers(radius))}
                             </p>
                             <p className="mt-0.5 text-[11px] text-muted-foreground">
                               {stageRecipients.length} destinatario{stageRecipients.length === 1 ? "" : "s"} con aviso · {stageSent} marcado{stageSent === 1 ? "" : "s"} como enviado{stageSent === 1 ? "" : "s"}
