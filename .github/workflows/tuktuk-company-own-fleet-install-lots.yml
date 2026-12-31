@@ -7,6 +7,7 @@ on:
       - 'docs/security/tuktuk-company-own-fleet-*-candidate.sql'
       - 'supabase/verification/company_own_fleet_install_lots_fixture.sql'
       - '.github/workflows/tuktuk-company-own-fleet-install-lots.yml'
+      - 'supabase/migrations/202612311622*_tuktuk_own_fleet_*.sql'
 permissions:
   contents: read
 jobs:
@@ -15,6 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 docs/security/own-fleet-install/build.py --check
+      - name: Verify exact applied migrations byte-for-byte
+        run: |
+          set -euo pipefail
+          cmp docs/security/own-fleet-install/01-foundation-intake-adapters.sql supabase/migrations/20261231162215_tuktuk_own_fleet_foundation_intake_adapters_v1.sql
+          echo "a08f69e703ed7ede5ee1e09c1942547fd89e06eb11a6eab3fbf62f9f9e0c135f  supabase/migrations/20261231162215_tuktuk_own_fleet_foundation_intake_adapters_v1.sql" | sha256sum -c -
+          cmp docs/security/own-fleet-install/02-review-preselection.sql supabase/migrations/20261231162226_tuktuk_own_fleet_review_preselection_v1.sql
+          echo "688df4a385a55b395625d2dfe2a2ba8bc260bfd65e23910725e2ea40ed0f0bd8  supabase/migrations/20261231162226_tuktuk_own_fleet_review_preselection_v1.sql" | sha256sum -c -
+          cmp docs/security/own-fleet-install/03-occupancy-execution-driver.sql supabase/migrations/20261231162236_tuktuk_own_fleet_occupancy_execution_driver_v1.sql
+          echo "684f39236d1ca1a6d5a561160a6460ebeda4c0e3d493df4b045b000293ec3e4f  supabase/migrations/20261231162236_tuktuk_own_fleet_occupancy_execution_driver_v1.sql" | sha256sum -c -
+          cmp docs/security/own-fleet-install/04-private-receipts.sql supabase/migrations/20261231162245_tuktuk_own_fleet_private_receipts_v1.sql
+          echo "016887032614400ae7b08bad4d367b5256c2cde7a97e2f459d6098a5677c2db3  supabase/migrations/20261231162245_tuktuk_own_fleet_private_receipts_v1.sql" | sha256sum -c -
+          cmp docs/security/own-fleet-install/05-tracking.sql supabase/migrations/20261231162255_tuktuk_own_fleet_tracking_v2.sql
+          echo "62c0815afc612b7856b9623127987dab6d8e075df859f0c31ce7d01a965986f0  supabase/migrations/20261231162255_tuktuk_own_fleet_tracking_v2.sql" | sha256sum -c -
+
   isolated_postgres:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
