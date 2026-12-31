@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           psql -Atc "select version()" | grep 'PostgreSQL 17'
-          psql -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_receipt_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_receipt_read_fixture.sql
   edge:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
