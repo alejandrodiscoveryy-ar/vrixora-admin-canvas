@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2 } from "lucide-react";
+import { Building2, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { invitationId } from "@/features/empresas-candidate/portal-model";
@@ -27,8 +27,8 @@ export function CompanyContactPanel({projectId,rpc}:{projectId:string;rpc:(name:
   apply(readback);setStatus("Datos guardados y comprobados. No se ha cambiado el acceso.");
  }catch{setStatus("No se pudo confirmar el guardado. Consulta de nuevo antes de reintentar.");setLoaded(false)}finally{setBusy(false)}}
  return <section aria-label="Ficha comercial privada" className="mb-2 rounded-xl border bg-card p-3">
- <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Building2 className="size-5 text-muted-foreground"/><strong className="text-sm">Print Market · Ficha comercial real</strong></div>
- <Button variant="outline" size="sm" disabled={busy} onClick={()=>{if(open){setOpen(false);setLoaded(false);setSaved(null);setEmail("");setWhatsapp("");setStatus("");return}setOpen(true);void load()}}>{open?"Cerrar":"Datos de contacto"}</Button></div>
+ <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Building2 className="size-5 text-muted-foreground"/><strong className="text-sm">Print Market</strong></div>
+ <Button variant="outline" size="sm" disabled={busy} onClick={()=>{if(open){setOpen(false);setLoaded(false);setSaved(null);setEmail("");setWhatsapp("");setStatus("");return}setOpen(true);void load()}}>{open?"Cerrar":<><Pencil className="size-4"/>Editar datos</>}</Button></div>
  {open&&<div className="mt-3 space-y-2 border-t pt-3 text-sm">
  {status&&<p role="status">{status}</p>}
  {!loaded?<Button size="sm" variant="outline" disabled={busy} onClick={()=>void load()}>Consultar ficha</Button>:<form className="grid gap-2 sm:grid-cols-2" onSubmit={e=>{e.preventDefault();void submit()}}>
