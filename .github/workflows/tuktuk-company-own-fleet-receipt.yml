@@ -42,6 +42,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
-      - run: deno test supabase/functions/own-fleet-delivery-media/handler_test.ts
-      - run: deno check supabase/functions/own-fleet-delivery-media/index.ts
+          deno-version: v2.9.10
+      - run: deno test --node-modules-dir=auto supabase/functions/own-fleet-delivery-media/handler_test.ts
+      - run: deno check --node-modules-dir=auto supabase/functions/own-fleet-delivery-media/index.ts
