@@ -10,7 +10,8 @@ const route=(n:number,mode:"own"|"contracted",companyId=company)=>({
 });
 describe("company tracking projection",()=>{
  it("keeps mixed simultaneous routes and independent statuses",()=>{
-  const data=parseTrackingSnapshot({own_fleet_enabled:true,truncated:false,routes:[route(1,"contracted"),route(2,"own")]},company,now);
+  const data=parseTrackingSnapshot({own_fleet_enabled:true,truncated:false,routes:[route(1,"contracted"),{...route(2,"own"),geometry:[],vehicle_name:"Vehículo propio fixture"}]},company,now);
+  expect(data.routes[1].geometry).toEqual([]);expect(data.routes[1].vehicle_name).toBe("Vehículo propio fixture");
   expect(data.routes.map(r=>r.mode)).toEqual(["contracted","own"]);expect(data.routes[1].gps).not.toBeNull();expect(data.routes[0].stops.map(s=>s.status)).toEqual(["delivered","pending"]);
  });
  it("rejects cross-tenant, duplicate and unauthorized own fleet rows",()=>{

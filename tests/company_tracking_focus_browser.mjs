@@ -7,6 +7,9 @@ try{
  await page.clock.install({time:new Date("2026-12-31T15:00:00Z")});
  await page.goto("http://127.0.0.1:8938");
  await page.getByRole("button",{name:/Conductor 1/}).waitFor();
+ await page.getByText("Vehículo: Vehículo propio fixture",{exact:true}).waitFor();
+ await page.getByText("Paradas confirmadas · trazado vial aún no guardado",{exact:true}).waitFor();
+ assert.equal(await page.locator("svg polyline").evaluateAll(nodes=>nodes.filter(n=>n.getAttribute("points")?.trim()).length),1,"own line must not be invented");
  const counts=()=>page.evaluate(()=>({lists:window.trackingFixture.lists,positions:[...window.trackingFixture.positions]}));
  assert.equal((await counts()).lists,1);assert.equal((await counts()).positions.length,0);
  await page.getByRole("button",{name:/Conductor 1/}).click();

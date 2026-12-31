@@ -5,6 +5,7 @@ on:
     paths:
       - 'docs/security/tuktuk-company-own-fleet-tracking-v2-candidate.sql'
       - 'supabase/verification/company_own_fleet_tracking_fixture.sql'
+      - 'supabase/verification/company_own_fleet_tracking_concurrent.sh'
       - '.github/workflows/tuktuk-company-own-fleet-tracking-candidate.yml'
 permissions:
   contents: read
@@ -29,3 +30,10 @@ jobs:
           PGDATABASE: own_tracking
           PGPASSWORD: fixture
         run: psql -v ON_ERROR_STOP=1 -f supabase/verification/company_own_fleet_tracking_fixture.sql
+      - name: Concurrent manual and own occupancy exclusion
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: own_tracking
+          PGPASSWORD: fixture
+        run: bash supabase/verification/company_own_fleet_tracking_concurrent.sh

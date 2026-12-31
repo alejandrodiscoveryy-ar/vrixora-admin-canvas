@@ -54,7 +54,7 @@ export function parseTrackingSnapshot(value:unknown,companyId:string|null,now=Da
  }
  if(!stops.length||(r.mode==="contracted"&&geometry.length<2)||r.pickup===null)throw Error("TRACKING_ROUTE");
  return {id:String(r.id),company_id:String(r.company_id),company_name:label(r.company_name),mode:r.mode,driver_name:label(r.driver_name),route_ordinal:integer(r.route_ordinal,1,500),state,
- geometry,pickup:point(r.pickup),stops,distance_m:integer(r.distance_m,0,500000),duration_s:integer(r.duration_s,0,360000),gps} satisfies TrackingRoute;
+ geometry,pickup:point(r.pickup),stops,distance_m:integer(r.distance_m,0,500000),duration_s:integer(r.duration_s,0,360000),gps,...(r.vehicle_name==null?{}:{vehicle_name:label(r.vehicle_name)})} satisfies TrackingRoute;
  });
  return {own_fleet_enabled:root.own_fleet_enabled,truncated:root.truncated,routes};
 }
