@@ -43,8 +43,14 @@ try{
  const cancelled=page.locator('[data-journal-state="cancelled"]');await cancelled.waitFor();
  assert.match(await cancelled.innerText(),/Cancelada · 10 no realizadas/);
  assert.match(await cancelled.innerText(),/No generado/);
+ assert.match(await cancelled.innerText(),/Acordado:/);
  assert.equal(await cancelled.locator(".company-journal-state").evaluate(e=>getComputedStyle(e).color),theme==="dark"?"rgb(250, 173, 158)":"rgb(169, 50, 50)");
  assert.equal(await page.locator('[data-journal-state="closed"]').count(),1);
+ await page.getByRole("button",{name:"Finanzas",exact:true}).click();
+ const helperFinance=page.locator(".company-360-kpi").filter({hasText:"Ayudante acordado"});
+ assert.match(await helperFinance.innerText(),/3[,.\s]?000[,.]00 CUP/);
+ assert.doesNotMatch(await helperFinance.innerText(),/6[,.\s]?000/);
+ await page.getByRole("button",{name:"Servicios",exact:true}).click();
  await cancelled.getByRole("button",{name:"Corregir cancelación"}).click();
  await cancelled.getByRole("textbox",{name:"Motivo de corrección"}).fill("Corrección fixture");
  await cancelled.getByRole("button",{name:"Confirmar corrección"}).click();
