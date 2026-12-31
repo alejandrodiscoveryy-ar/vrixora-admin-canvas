@@ -220,3 +220,15 @@ test('operaciones: programacion y acciones pasan bajo cliente y conductor; radar
   assert.match(operations, /adminFinishMutation\.isPending/);
   assert.match(operations, /deleteTestJob\.isPending/);
 });
+
+test('el barrido y la etiqueta activa solo se muestran en una carrera publicada', () => {
+  const radar = s.slice(s.indexOf('function JobRadarShortcut('), s.indexOf('function JobNotificationReach('));
+  assert.match(radar, /const scanning = active && jobStatus === "published";/);
+  assert.match(radar, /\{scanning \? \(\s*<span\s+className="absolute inset-\[7%\] rounded-full motion-safe:animate-\[spin_6s_linear_infinite\]"/);
+  assert.match(radar, /scanning \? "Activo" : active \? "Histórico"/);
+  assert.match(radar, /active && visibleDots\.map/);
+  assert.match(radar, /refetchInterval: historical \? false : 30_000/);
+  assert.match(radar, /refetchOnWindowFocus: !historical/);
+  assert.doesNotMatch(radar, />Puntos por etapa, no ubicación GPS\.<\/span>/);
+  assert.match(radar, /title=\{radarLabel \+ \(active \? " Puntos esquemáticos por rango, no ubicación GPS\."/);
+});
