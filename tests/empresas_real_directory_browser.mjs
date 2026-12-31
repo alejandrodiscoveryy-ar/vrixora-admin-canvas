@@ -11,6 +11,8 @@ try{
  await page.getByRole("button",{name:"Abrir ficha 360 de Empresa B"}).waitFor();
  await page.waitForFunction(()=>document.querySelector(".agreement-row")?.textContent.includes("15%"));
  assert.equal(await page.locator(".agreement-row").count(),2);
+ assert.equal(await page.getByRole("button",{name:"Buscar empresa",exact:true}).count(),0);
+ assert.equal(await page.getByRole("combobox",{name:"Buscar empresa"}).count(),0);
  assert.match(await page.locator(".agreement-row").nth(1).innerText(),/Contratación directa/);
  assert.match(await page.locator(".agreement-row").nth(1).innerText(),/20%/);
  assert.match(await page.locator(".agreement-row").first().innerText(),/2,50|2\.50/);
@@ -35,6 +37,20 @@ try{
  assert.equal(await open.locator(".company-journal-state").evaluate(e=>getComputedStyle(e).color),theme==="dark"?"rgb(242, 164, 95)":"rgb(166, 91, 19)");
  assert.match(await closed.innerText(),/Conductor fixture A[\s\S]*2026-12-30[\s\S]*Cerrada/);
  assert.match(await closed.innerText(),/Pagado: Sin registrar/);
+ await open.getByRole("button",{name:"Cancelar servicio"}).click();
+ await open.getByRole("textbox",{name:"Motivo de cancelación"}).fill("Cancelación fixture");
+ await open.getByRole("button",{name:"Confirmar cancelación"}).click();
+ const cancelled=page.locator('[data-journal-state="cancelled"]');await cancelled.waitFor();
+ assert.match(await cancelled.innerText(),/Cancelada · 10 no realizadas/);
+ assert.match(await cancelled.innerText(),/No generado/);
+ assert.equal(await cancelled.locator(".company-journal-state").evaluate(e=>getComputedStyle(e).color),theme==="dark"?"rgb(250, 173, 158)":"rgb(169, 50, 50)");
+ assert.equal(await page.locator('[data-journal-state="closed"]').count(),1);
+ await cancelled.getByRole("button",{name:"Corregir cancelación"}).click();
+ await cancelled.getByRole("textbox",{name:"Motivo de corrección"}).fill("Corrección fixture");
+ await cancelled.getByRole("button",{name:"Confirmar corrección"}).click();
+ await page.locator('[data-journal-state="closed"]').nth(1).waitFor();
+ assert.equal(await page.locator('[data-journal-state="cancelled"]').count(),0);
+
 
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"detail overflow");
  if(process.env.EMPRESAS_SCREENSHOTS)await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/services-"+width+"-"+theme+".png"});
@@ -64,4 +80,13 @@ try{
  console.log("PASS",width,theme);
  await page.close();
  }
+ const many=await browser.newPage({viewport:{width:390,height:844}});
+ await many.goto((process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937")+"?many=1");
+ await many.getByRole("button",{name:"Abrir ficha 360 de Empresa fixture 20"}).waitFor();
+ assert.equal(await many.locator(".agreement-row").count(),13);
+ await many.getByRole("button",{name:"Buscar empresa",exact:true}).click();
+ await many.getByRole("textbox",{name:"Nombre de empresa"}).fill("fixture 20");
+ assert.equal(await many.locator(".agreement-row").count(),1);
+ assert.equal(await many.getByRole("combobox",{name:"Buscar empresa"}).count(),0);
+ await many.close();
 }finally{await browser.close()}
