@@ -7,3 +7,13 @@ Apply only following an independently authorized migration process after product
 No company access, membership, staff identity, entitlement, active policy, vehicle, delivery, receipt, occupation, location or consent is created by installation. No wallet or payment operation. Further release needs exact real company linkage, verified access, staff/vehicles, actual reviewed deliveries, assignment, conductor start and separate explicit GPS consent; own route geometry remains unavailable until verified road polyline evidence is recorded. Web feature flag remains disabled, no APK.
 
 Tests in a disposable PG17 cluster install the five exact bundles onto the synthetic existing direct/manual tracking baseline, verify table/trigger/policy counts, no rows/ACL, hash all existing native and commercial rows before and after each lot, check old Admin/portal output equal and rollback-only native DML. The independent full lifecycle, adapter, and private receipt-read fixtures test original exact candidates, byte-equivalent to the bundles; no production data is read or used. PostgreSQL production preflight must verify referenced signatures, columns, old trigger behavior and bucket before any DDL. The own-media gateway deployment and service-only grants remain separate and unenabled.
+
+## Applied history (2026-12-31)
+
+The five exact batches were applied once each in production under authorized migration timestamps below. Archived files are byte-for-byte copies; CI checks them against the canonical package. These are migration history, not instructions to reapply. Verified counts after each lot matched the documented cumulative counts; no own rows, unsafe own grants, account activation or data were introduced. Admin existing authenticated tracking remained enabled and anonymous access denied.
+
+- `supabase/migrations/20261231162215_tuktuk_own_fleet_foundation_intake_adapters_v1.sql` (SHA256 `a08f69e703ed7ede5ee1e09c1942547fd89e06eb11a6eab3fbf62f9f9e0c135f`)
+- `supabase/migrations/20261231162226_tuktuk_own_fleet_review_preselection_v1.sql` (SHA256 `688df4a385a55b395625d2dfe2a2ba8bc260bfd65e23910725e2ea40ed0f0bd8`)
+- `supabase/migrations/20261231162236_tuktuk_own_fleet_occupancy_execution_driver_v1.sql` (SHA256 `684f39236d1ca1a6d5a561160a6460ebeda4c0e3d493df4b045b000293ec3e4f`)
+- `supabase/migrations/20261231162245_tuktuk_own_fleet_private_receipts_v1.sql` (SHA256 `016887032614400ae7b08bad4d367b5256c2cde7a97e2f459d6098a5677c2db3`)
+- `supabase/migrations/20261231162255_tuktuk_own_fleet_tracking_v2.sql` (SHA256 `62c0815afc612b7856b9623127987dab6d8e075df859f0c31ce7d01a965986f0`)
