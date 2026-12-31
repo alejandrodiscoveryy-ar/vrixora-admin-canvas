@@ -1,0 +1,60 @@
+name: Empresas tracking isolation
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-tracking-v1-candidate.sql'
+      - 'supabase/verification/company_tracking_fixture.sql'
+      - 'src/features/empresas-candidate/*Tracking*'
+      - 'src/features/empresas-candidate/company-tracking-model.ts'
+      - 'tests/company_tracking*'
+      - '.github/workflows/tuktuk-company-tracking-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  sql:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: tracking_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Verify candidate with synthetic tenants and GPS permissions
+        env:
+          PGPASSWORD: fixture
+        run: psql -h 127.0.0.1 -U postgres -d tracking_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_tracking_fixture.sql
+  model:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun test tests/company_tracking_model.test.ts
+
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Focused single-execution browser cadence
+        run: |
+          mkdir -p "$RUNNER_TEMP/focus/assets/empresas" "$RUNNER_TEMP/focus-pw"
+          cp public/assets/empresas/havana-road-v1.part*.bin "$RUNNER_TEMP/focus/assets/empresas/"
+          ./node_modules/.bin/esbuild tests/company_tracking_focus_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/focus/app.js" --jsx=automatic
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/focus/index.html"
+          npm install --prefix "$RUNNER_TEMP/focus-pw" playwright@1.51.1
+          "$RUNNER_TEMP/focus-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8938 --bind 127.0.0.1 --directory "$RUNNER_TEMP/focus" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8938/ >/dev/null && break; sleep 1; done
+          export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/focus-pw/package.json"
+          node tests/company_tracking_focus_browser.mjs

@@ -1,8 +1,11 @@
+import {havanaTrackingDay,parseTrackingSnapshot,parseTrackingPosition,type TrackingSnapshot,type TrackingGPS,type TrackingRoute} from "./company-tracking-model";
 import { createClient } from "@supabase/supabase-js";
 import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
 import {parseIntake,intakePayload,parseCompanyReceipts,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
 export interface PortalAPI {
   readonly realIntake?: IntakeAPI;
+  tracking?(company:Company):Promise<TrackingSnapshot>;
+  trackingPosition?(company:Company,route:TrackingRoute):Promise<TrackingGPS|null>;
   readonly mode: "access-pilot" | "fixture";
   currentActor(): Promise<Actor|null>;
   subscribe(fn:()=>void): ()=>void;
@@ -120,6 +123,22 @@ export function createAccessPilotAPI(): PortalAPI|null {
  }
  return {
   mode:"access-pilot",
+  ...(env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="true"?{async tracking(company:Company){
+    await requireAccess(company);
+    const {data,error}=await client.rpc("tuktuk_company_portal_tracking_v1",{p_company:company.id,p_day:havanaTrackingDay()}).abortSignal(AbortSignal.timeout(15000));
+    if(error)throw Error("TRACKING");
+    await requireAccess(company);
+    return parseTrackingSnapshot(data,company.id);
+  },async trackingPosition(company:Company,route:TrackingRoute){
+    if(company.id!==companyId||route.company_id!==company.id||route.state!=="in_service")throw Error("TRACKING_SCOPE");
+    // The narrow RPC re-authorizes the actor, tenant and current active execution.
+    // No full list or getUser round-trip every eight seconds.
+    const {data:before}=await client.auth.getSession();if(!before.session)throw Error("AUTH");
+    const {data,error}=await client.rpc("tuktuk_company_portal_tracking_position_v1",{p_company:company.id,p_execution:uuid(route.id),p_day:havanaTrackingDay()}).abortSignal(AbortSignal.timeout(6500));
+    const {data:after}=await client.auth.getSession();
+    if(error||!after.session||after.session.user.id!==before.session.user.id)throw Error("TRACKING_SCOPE");
+    return parseTrackingPosition(data,company.id,route.id);
+  }}:{}),
   ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY})}:{}),
   ...(reviewEnabled?{async reviewList(company:Company){await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");return reviewSummary(data,company.id)}}:{}),
   currentActor,

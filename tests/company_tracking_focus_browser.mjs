@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const {chromium}=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE)("playwright");
+const browser=await chromium.launch({headless:true});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.clock.install({time:new Date("2026-12-31T15:00:00Z")});
+ await page.goto("http://127.0.0.1:8938");
+ await page.getByRole("button",{name:/Conductor 1/}).waitFor();
+ const counts=()=>page.evaluate(()=>({lists:window.trackingFixture.lists,positions:[...window.trackingFixture.positions]}));
+ assert.equal((await counts()).lists,1);assert.equal((await counts()).positions.length,0);
+ await page.getByRole("button",{name:/Conductor 1/}).click();
+ await page.waitForFunction(()=>window.trackingFixture.positions.length===1);
+ await page.clock.runFor(8000);
+ await page.waitForFunction(()=>window.trackingFixture.positions.length===2);
+ assert.equal((await counts()).lists,1);assert.ok((await counts()).positions.every(id=>id.endsWith("001")));
+ await page.getByRole("button",{name:"Ver todos"}).click();
+ const before=(await counts()).positions.length;
+ await page.clock.runFor(24000);assert.equal((await counts()).positions.length,before);assert.equal((await counts()).lists,2);
+ await page.getByRole("button",{name:/Conductor 2/}).click();
+ await page.waitForFunction(()=>window.trackingFixture.positions.at(-1).endsWith("002"));
+ await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"))});
+ const hidden=await counts();await page.clock.runFor(40000);assert.deepEqual(await counts(),hidden);
+ await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"visible"});document.dispatchEvent(new Event("visibilitychange"))});
+ await page.getByRole("button",{name:/Conductor 2/}).waitFor();
+ await page.getByRole("button",{name:"Salir de seguimiento"}).click();
+ const end=await counts();await page.clock.runFor(40000);
+ assert.deepEqual(await counts(),end);
+ console.log("PASS mixed fleet, eight-second single route, thirty-second global, stop after unmount");
+}finally{await browser.close()}
