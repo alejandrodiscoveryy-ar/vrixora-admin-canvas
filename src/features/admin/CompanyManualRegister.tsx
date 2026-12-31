@@ -26,7 +26,7 @@ const dayRow=(v:unknown):v is Day=>record(v)&&validId(v.id)&&typeof v.service_da
 
 export default function CompanyManualRegister({projectId}:{projectId:string}){
  const {user}=useSupabaseAuth(),{data:permissions=[]}=useProjectPermissions(projectId);
- if(!user||!permissions.includes("members.manage")||import.meta.env.VITE_EMPRESAS_MANUAL_REGISTER_ENABLED!=="true"||typeof window==="undefined"||window.location.origin!=="https://admin.vrixora.com"||import.meta.env.VITE_SUPABASE_URL!==`https://${TUKTUK_PRODUCTION_REF}.supabase.co`)return null;
+ if(!user||!permissions.includes("members.manage")||import.meta.env.VITE_EMPRESAS_MANUAL_REGISTER_ENABLED==="false"||projectId!=="dfb41cea-a812-46f2-b511-7a60bd3d78af"||typeof window==="undefined"||window.location.origin!=="https://admin.vrixora.com"||import.meta.env.VITE_SUPABASE_URL!==`https://${TUKTUK_PRODUCTION_REF}.supabase.co`)return null;
  const rpc:RPC=async(name,args)=>{const client=getSupabaseClient(),{data,error}=await client.auth.getUser();if(error||data.user?.id!==user.id||!data.user.email_confirmed_at||data.user.is_anonymous)throw Error("AUTH");const r=await client.rpc(name,args);if(r.error)throw Error("RPC");return r.data};
  return <ManualRegisterPanel key={user.id+":"+projectId} projectId={projectId} rpc={rpc}/>;
 }
