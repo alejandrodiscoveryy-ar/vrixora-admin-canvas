@@ -17,6 +17,7 @@ import { driverWhatsAppLinks } from "@/lib/driver-whatsapp";
 import { getMarketplaceOperationalMap } from "@/lib/marketplace-map";
 import MarketplaceScheduledAssignmentPanel from "@/features/admin/MarketplaceScheduledAssignmentPanel";
 import MarketplaceOpenScheduledOffersPanel from "@/features/admin/MarketplaceOpenScheduledOffersPanel";
+import MarketplaceAndroidOpenReservationsControl from "@/features/admin/MarketplaceAndroidOpenReservationsControl";
 import { MarketplaceDispatchReference } from "@/features/admin/MarketplaceDispatchReference";
 import type { DispatchReferenceMatch } from "@/lib/marketplace-dispatch-reference";
 import MarketplaceLiteContactCard from "@/features/admin/MarketplaceLiteContactCard";
@@ -1033,6 +1034,7 @@ export default function MarketplaceCustomerCareWorkspace({
           ) : null}
         </div>
       </header>
+      {mayConfigureOpenScheduling && careTab === "requests" ? <MarketplaceAndroidOpenReservationsControl key={projectId+":"+schedulingActorId} projectId={projectId} actorId={schedulingActorId!} /> : null}
       <div role="tablist" aria-label="Secciones de Atención al cliente"
         className="flex flex-col gap-1.5 rounded-xl border border-cyan-400/15 bg-gradient-to-r from-cyan-500/[0.055] via-background to-background p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.045)] sm:flex-row sm:flex-wrap admin-graphite-panel">
         <button type="button" id="care-requests-tab" role="tab" aria-controls="care-requests-panel"
