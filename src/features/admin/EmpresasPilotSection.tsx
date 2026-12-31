@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {ChevronLeft,ClipboardList,Truck} from "lucide-react";
+import {ChevronLeft,ClipboardList,Truck,MapPinned} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {getElToqueIntegration} from "@/lib/eltoque-integration";
 import CompanyAccessProvisioning from "./CompanyAccessProvisioning";
@@ -7,6 +7,8 @@ import CompanyContactAdmin from "./CompanyContactAdmin";
 import CompanyManualRegister from "./CompanyManualRegister";
 import CompanyIntakeInbox from "./CompanyIntakeInbox";
 import CompanyOwnFleetAdmin from "./CompanyOwnFleetAdmin";
+import CompanyReviewInbox from "./CompanyReviewInbox";
+import CompanyFleetPlanningOwner from "./CompanyFleetPlanningOwner";
 
 function havanaDay(d:Date){return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Havana",year:"numeric",month:"2-digit",day:"2-digit"}).format(d)}
 // Read-only currency conversion; never blocks the real company directory.
@@ -16,12 +18,12 @@ function exchangeRate(settings:Awaited<ReturnType<typeof getElToqueIntegration>>
  return settings.currentRate;
 }
 export default function EmpresasPilotSection({projectId}:{projectId:string}){
- const [view,setView]=useState<"directory"|"inbox"|"fleet">("directory"),[rate,setRate]=useState<number|null>(null);
+ const [view,setView]=useState<"directory"|"inbox"|"distribution"|"fleet">("directory"),[rate,setRate]=useState<number|null>(null);
  useEffect(()=>{let cancelled=false;setRate(null);setView("directory");void getElToqueIntegration(projectId).then(exchangeRate).then(v=>{if(!cancelled)setRate(v)}).catch(()=>{});return()=>{cancelled=true}},[projectId]);
  return <section className="min-w-0 px-1 sm:px-2" aria-label="TukTuk Empresas">
- {view==="directory"?<CompanyManualRegister projectId={projectId} fxRate={rate} commercialDetails={<CompanyContactAdmin projectId={projectId}/>} accessDetails={<CompanyAccessProvisioning projectId={projectId}/>} directoryActions={<><Button variant="outline" size="sm" onClick={()=>setView("inbox")}><ClipboardList/>Solicitudes</Button>{import.meta.env.VITE_EMPRESAS_OWN_FLEET_ADMIN_ENABLED==="true"&&<Button variant="outline" size="sm" onClick={()=>setView("fleet")}><Truck/>Flota propia</Button>}</>}/>:<>
- <div className="mb-3 flex items-center gap-2"><Button variant="outline" onClick={()=>setView("directory")}><ChevronLeft/>Volver a Empresas</Button><strong>{view==="inbox"?"Solicitudes":"Flota propia"}</strong></div>
- {view==="inbox"?<CompanyIntakeInbox projectId={projectId}/>:<CompanyOwnFleetAdmin projectId={projectId}/>}
+ {view==="directory"?<CompanyManualRegister projectId={projectId} fxRate={rate} commercialDetails={<CompanyContactAdmin projectId={projectId}/>} accessDetails={<CompanyAccessProvisioning projectId={projectId}/>} directoryActions={<><Button variant="outline" size="sm" onClick={()=>setView("inbox")}><ClipboardList/>Solicitudes</Button><Button variant="outline" size="sm" onClick={()=>setView("distribution")}><MapPinned/>Distribución</Button>{import.meta.env.VITE_EMPRESAS_OWN_FLEET_ADMIN_ENABLED==="true"&&<Button variant="outline" size="sm" onClick={()=>setView("fleet")}><Truck/>Flota propia</Button>}</>}/>:<>
+ <div className="mb-3 flex items-center gap-2"><Button variant="outline" onClick={()=>setView("directory")}><ChevronLeft/>Volver a Empresas</Button><strong>{view==="inbox"?"Solicitudes":view==="distribution"?"Distribución":"Flota propia"}</strong></div>
+ {view==="inbox"?<><CompanyIntakeInbox projectId={projectId}/><CompanyReviewInbox projectId={projectId}/></>:view==="distribution"?<><CompanyIntakeInbox projectId={projectId}/><details className="mt-3 rounded-lg border border-border"><summary className="cursor-pointer p-3 text-sm text-muted-foreground">Herramientas internas de planificación</summary><div className="border-t border-border p-3"><CompanyFleetPlanningOwner projectId={projectId}/></div></details></>:<CompanyOwnFleetAdmin projectId={projectId}/>}
  </>}
  </section>;
 }

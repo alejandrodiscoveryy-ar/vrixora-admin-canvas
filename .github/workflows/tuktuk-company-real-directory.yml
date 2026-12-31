@@ -23,7 +23,7 @@ jobs:
       - name: Real directory isolated browser fixture
         run: |
           mkdir -p "$RUNNER_TEMP/empresas" "$RUNNER_TEMP/empresas-pw" "$RUNNER_TEMP/screenshots"
-          bun build tests/empresas_real_directory_fixture.tsx --target browser --outfile "$RUNNER_TEMP/empresas/app.js"
+          ./node_modules/.bin/esbuild tests/empresas_real_directory_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/empresas/app.js" --loader:.css=css --jsx=automatic
           cp tests/empresas_real_directory_fixture.html "$RUNNER_TEMP/empresas/index.html"
           npm install --prefix "$RUNNER_TEMP/empresas-pw" playwright@1.51.1
           "$RUNNER_TEMP/empresas-pw/node_modules/.bin/playwright" install --with-deps chromium

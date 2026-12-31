@@ -73,7 +73,7 @@ test("El ejercicio de distribución es privado, sin adaptador de operación y no
  const example=read("src/features/admin/CompanyFleetPlanningExample.tsx");
  const planner=read("src/features/admin/CompanyRouteDraftPanel.tsx");
  const addresses=read("src/features/admin/company-fleet-example.ts");
- assert.doesNotMatch(section,/<CompanyFleetPlanningOwner|Vista de planificación y procedimientos/);
+ assert.match(section,/view==="distribution"\?<><CompanyIntakeInbox/);assert.match(section,/<details className="mt-3[^>]*><summary[^>]*>Herramientas internas de planificación<\/summary>.*<CompanyFleetPlanningOwner projectId=\{projectId\}\/>/);assert.doesNotMatch(section,/Vista de planificación y procedimientos/);
  assert.match(owner,/window.location.origin!=="https:\/\/admin.vrixora.com"/);
  assert.match(owner,/TUKTUK_PRODUCTION_REF/);
  assert.match(owner,/client\.auth\.getUser\(\)/);
@@ -116,4 +116,4 @@ test("La importación CSV revisa en memoria y no envía solicitudes ni usa servi
 });
 
 
-test("Direct contracts appear in the real shared directory, not a second company list",()=>{const component=read("src/features/admin/CompanyManualRegister.tsx"),section=read("src/features/admin/EmpresasPilotSection.tsx");assert.match(component,/aria-label="Empresas registradas"/);assert.match(component,/companies\.map/);assert.doesNotMatch(component,/companies\.filter\(c=>c\.manual\)/);assert.match(component,/c\.manual&&<span[^>]+>Contratación directa/);assert.match(component,/day\.note&&/);assert.match(component,/day\.assigned\} previstas/);assert.match(section,/commercialDetails=<|commercialDetails=\{<CompanyContactAdmin/);assert.match(section,/directoryActions=/);assert.doesNotMatch(section,/demoDocument|<iframe|CompanyFleetPlanningOwner/);assert.match(component,/aria-label=\{"Ficha 360 de "/);assert.match(component,/Volver al listado/);assert.match(component,/Vista del cliente/);assert.match(component,/tuktuk_company_contract_history/)});
+test("Direct contracts appear in the real shared directory, not a second company list",()=>{const component=read("src/features/admin/CompanyManualRegister.tsx"),section=read("src/features/admin/EmpresasPilotSection.tsx");assert.match(component,/aria-label="Empresas registradas"/);assert.match(component,/companies\.map/);assert.doesNotMatch(component,/companies\.filter\(c=>c\.manual\)/);assert.match(component,/c\.manual&&<span[^>]+>Contratación directa/);assert.match(component,/day\.note&&/);assert.match(component,/day\.assigned\} previstas/);assert.match(section,/commercialDetails=<|commercialDetails=\{<CompanyContactAdmin/);assert.match(section,/directoryActions=/);assert.doesNotMatch(section,/demoDocument|<iframe/);assert.match(section,/view==="inbox"\?<><CompanyIntakeInbox[^>]*><CompanyReviewInbox/);assert.match(component,/aria-label=\{"Ficha 360 de "/);assert.match(component,/Volver al listado/);assert.match(component,/Vista del cliente/);assert.match(component,/tuktuk_company_contract_history/)});
