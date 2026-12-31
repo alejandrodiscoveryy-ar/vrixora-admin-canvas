@@ -1,0 +1,57 @@
+name: Empresas general versioned company profile
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-profile-terms-v2-candidate.sql'
+      - 'supabase/verification/company_profile_terms_fixture.sql'
+      - 'src/features/admin/CompanyProfileDetails.tsx'
+      - 'tests/company_profile_terms_*'
+      - '.github/workflows/tuktuk-company-profile-terms.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: manual_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disposable profile terms and access boundaries
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: manual_fixture
+          PGPASSWORD: fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/company_profile_terms_fixture.sql
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Versioned profile and access preparation browser fixture
+        run: |
+          mkdir -p "$RUNNER_TEMP/empresas-profile" "$RUNNER_TEMP/empresas-pw" "$RUNNER_TEMP/screenshots"
+          ./node_modules/.bin/esbuild tests/company_profile_terms_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/empresas-profile/app.js" --loader:.css=css --jsx=automatic
+          cp tests/empresas_real_directory_fixture.html "$RUNNER_TEMP/empresas-profile/index.html"
+          npm install --prefix "$RUNNER_TEMP/empresas-pw" playwright@1.51.1
+          "$RUNNER_TEMP/empresas-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8938 --bind 127.0.0.1 --directory "$RUNNER_TEMP/empresas-profile" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8938/ >/dev/null && break; sleep 1; done
+          export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/empresas-pw/package.json" EMPRESAS_SCREENSHOTS="$RUNNER_TEMP/screenshots"
+          node tests/company_profile_terms_browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: empresas-profile-screenshots
+          path: ${{ runner.temp }}/screenshots
