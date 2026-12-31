@@ -19,7 +19,7 @@ const cents=(s:string)=>s.trim()===""?null:/^\d+(\.\d{1,2})?$/.test(s)?Math.roun
 const int=(s:string)=>s.trim()===""?null:/^\d+$/.test(s)?Number(s):NaN;
 const toInput=(n:number|null)=>n===null?"":String(n/100);
 const localDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Havana",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-function parseContract(value:unknown):Contract|null{if(!Array.isArray(value)||!value.length)return null;const r=value[0];if(!record(r)||!nonnegative(r.usd_cents)||!nonnegative(r.commission_bps)||!nonnegative(r.helper_cup_cents))throw Error("CONTRACT");return {usd_cents:r.usd_cents,commission_bps:r.commission_bps,helper_cup_cents:r.helper_cup_cents};}
+function parseContract(value:unknown):Contract|null{if(!Array.isArray(value)||!value.length)return null;const r=value[0];if(!record(r)||!nonnegative(r.usd_cents)||!nonnegative(r.commission_bps)||!nonnegative(r.helper_cup_cents))throw Error("CONTRACT");return {usd_cents:Number(r.usd_cents),commission_bps:Number(r.commission_bps),helper_cup_cents:Number(r.helper_cup_cents)};}
 const validId=(value:unknown)=>typeof value==="string"&&!!invitationId(value);
 function rowArray<T>(raw:unknown,validate:(x:unknown)=>x is T):T[]{if(!Array.isArray(raw)||raw.length>1000||!raw.every(validate))throw Error("INVALID_RESPONSE");return raw}
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object";
