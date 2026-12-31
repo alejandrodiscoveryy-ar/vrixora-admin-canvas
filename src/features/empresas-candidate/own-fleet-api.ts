@@ -36,6 +36,30 @@ const evidenceStatus=z.object({draft_id:uuid,review_id:uuid.nullable(),proof_id:
 const nullableMeasures=z.object({weight_g:z.number().int().min(1).max(100000000).nullable(),length_mm:z.number().int().min(1).max(30000).nullable(),width_mm:z.number().int().min(1).max(30000).nullable(),height_mm:z.number().int().min(1).max(30000).nullable()});
 const fullMeasures=z.object({weight_g:z.number().int().min(1).max(100000000),length_mm:z.number().int().min(1).max(30000),width_mm:z.number().int().min(1).max(30000),height_mm:z.number().int().min(1).max(30000)}).strict();
 const loadInput=z.object({draft_id:uuid,proof_id:uuid.nullable(),source_digest:z.string().regex(/^[a-f0-9]{64}$/),load_review_id:uuid.nullable(),recorded_parcels:z.record(fullMeasures).nullable(),recorded_vehicles:z.record(fullMeasures).nullable(),state:z.enum(["network_pending","vehicle_pending","measurements_pending","load_reviewed_only"]),routes:z.array(z.object({ordinal:z.number().int().min(1).max(50),category,vehicle_id:uuid.nullable(),vehicle_active:z.boolean(),vehicle:nullableMeasures.nullable(),parcels:z.array(nullableMeasures.extend({parcel_key:z.string().min(1).max(80)})).min(1).max(500)})).min(1).max(50)}).refine(r=>r.state==="load_reviewed_only"?!!(r.proof_id&&r.load_review_id&&r.recorded_parcels&&r.recorded_vehicles):r.load_review_id===null&&r.recorded_parcels===null&&r.recorded_vehicles===null);
+
+const registrationKey=z.string().regex(/^[A-Z0-9]{3,16}$/);
+export function normalizeFleetRegistration(value:string){if(value.length<3||value.length>32||!/^[A-Za-z0-9 -]+$/.test(value))return null;const r=value.replace(/[ -]/g,"").toUpperCase();return registrationKey.safeParse(r).success?r:null}
+const nativeId=z.string().min(1).max(200).refine(x=>x===x.trim());
+const physicalLookup=z.object({vehicle_id:uuid,registration_key:registrationKey,native_vehicle_id:nativeId.nullable(),identity_id:uuid.nullable(),state:z.enum(["independent_candidate","native_match","ambiguous","conflict","recorded_current","recorded_stale"])}).strict().refine(r=>(r.state==="recorded_current"||r.state==="recorded_stale")===!!r.identity_id&&((r.state==="native_match")?!!r.native_vehicle_id:r.state==="recorded_current"||r.native_vehicle_id===null));
+const digest=z.string().regex(/^[a-f0-9]{64}$/);
+const preselectionRoute=z.object({route_ordinal:count.min(1).max(50),vehicle_id:uuid.nullable(),vehicle_code:z.string().min(1).max(40).nullable(),identity_id:uuid.nullable(),physical_ready:z.boolean()}).strict();
+const preselectionDriver=z.object({driver_id:uuid,label:z.string().email().max(254),activated_at:z.string().refine(x=>Number.isFinite(Date.parse(x)))}).strict();
+const preselectionAssignment=z.object({route_ordinal:count.min(1).max(50),driver_id:uuid}).strict();
+const preselectionSelected=preselectionAssignment.extend({vehicle_id:uuid,identity_id:uuid}).strict();
+const preselectionInput=z.object({draft_id:uuid,journey_id:uuid.nullable(),journey_digest:digest.nullable(),load_review_id:uuid.nullable(),proof_id:uuid.nullable(),departure:z.string().nullable(),routes:z.array(preselectionRoute).min(1).max(50),drivers:z.array(preselectionDriver).max(2000),state:z.enum(["departure_pending","journey_pending","load_pending","segment_evidence_pending","physical_identity_pending","drivers_pending","preselection_ready","preselected_only"]),source_digest:digest,preselection_id:uuid.nullable(),selection:z.array(preselectionSelected).min(1).max(50).nullable()}).strict();
+export type FleetPhysicalLookup=z.infer<typeof physicalLookup>;
+export type FleetPreselectionInput=z.infer<typeof preselectionInput>;
+export type FleetPreselectionAssignment=z.infer<typeof preselectionAssignment>;
+function validPreselection(x:FleetPreselectionInput,d:FleetDraft){
+ const ready=x.state==="preselection_ready"||x.state==="preselected_only";const drivers=new Set(x.drivers.map(v=>v.driver_id));
+ if(x.draft_id!==d.id||x.routes.length!==d.routes.length||new Set(x.routes.flatMap(r=>r.vehicle_id?[r.vehicle_id]:[])).size!==x.routes.filter(r=>r.vehicle_id!==null).length||drivers.size!==x.drivers.length||x.routes.some((r,i)=>r.route_ordinal!==i+1||r.route_ordinal!==d.routes[i].ordinal||r.vehicle_id!==d.routes[i].vehicle_id||r.physical_ready&&(!r.vehicle_id||!r.identity_id||!r.vehicle_code)))throw Error("FLEET_SCOPE");
+ if(ready&&(!x.departure||!d.depart_local||x.departure.slice(0,16)!==d.depart_local.slice(0,16)||!x.journey_id||!x.journey_digest||!x.load_review_id||!x.proof_id||x.routes.some(r=>!r.physical_ready)||drivers.size<x.routes.length))throw Error("FLEET_SCOPE");
+ if(x.state==="preselected_only"){
+  if(!x.preselection_id||!x.selection||x.selection.length!==x.routes.length||new Set(x.selection.map(v=>v.driver_id)).size!==x.selection.length||x.selection.some((v,i)=>v.route_ordinal!==i+1||v.vehicle_id!==x.routes[i].vehicle_id||v.identity_id!==x.routes[i].identity_id||!drivers.has(v.driver_id)))throw Error("FLEET_SCOPE");
+ }else if(x.preselection_id||x.selection)throw Error("FLEET_SCOPE");
+ return x;
+}
+
 export type FleetLoadInput=z.infer<typeof loadInput>;
 export type FleetFullMeasures=z.infer<typeof fullMeasures>;
 export type FleetNullableMeasures=z.infer<typeof nullableMeasures>;
@@ -59,7 +83,10 @@ export function fleetEnabled(flag:string|undefined,url:string|undefined,ref:stri
 }
 export function createFleetAdminAPI(client:RPC,authorize:()=>Promise<void>){
  const call=async<T>(method:string,args:Record<string,unknown>,schema:z.ZodType<T>)=>{await authorize();const result=await rpc(client,method,args,schema);await authorize();return result};
+ const lookup=async(id:string,v:string,registration:string)=>{const reg=normalizeFleetRegistration(registration);if(!reg)throw Error("REGISTRATION");const r=await call("physical_lookup",{p_org:uuid.parse(id),p_vehicle:uuid.parse(v),p_registration:reg},physicalLookup);if(r.vehicle_id!==v||r.registration_key!==reg)throw Error("FLEET_SCOPE");return r};
  return {
+  physicalLookup:lookup,
+  async preparePhysicalIdentity(id:string,v:string,key:string,expected:FleetPhysicalLookup,attested:boolean){if(!attested||expected.vehicle_id!==v||!["native_match","independent_candidate"].includes(expected.state))throw Error("REGISTRATION");const before=await lookup(id,v,expected.registration_key);if(JSON.stringify(before)!==JSON.stringify(expected))throw Error("FLEET_STALE");const saved=await call("prepare_physical_identity",{p_org:uuid.parse(id),p_vehicle:uuid.parse(v),p_key:uuid.parse(key),p_registration:expected.registration_key,p_native_id:expected.native_vehicle_id,p_attested:true},uuid);const after=await lookup(id,v,expected.registration_key);if(after.state!=="recorded_current"||after.identity_id!==saved||after.native_vehicle_id!==expected.native_vehicle_id)throw Error("FLEET_VERIFY");return after},
   orgs:()=>call("admin_orgs",{p_limit:100},z.array(org).max(100)),
   transportChoices:()=>call("transport_choices",{},z.array(z.object({id:uuid,name})).max(200)),
   detail:async(id:string)=>{const r=await call("admin_detail",{p_org:uuid.parse(id)},adminDetail);if(r.org_id!==id)throw Error("FLEET_SCOPE");return r},
@@ -78,7 +105,13 @@ export function createFleetDataAPI(client:RPC,currentActor:()=>Promise<Actor|nul
  }
  const call=async<T>(c:FleetContext,method:string,args:Record<string,unknown>,schema:z.ZodType<T>,version:"v1"|"v2"="v1")=>{const actor=await currentActor();if(!actor)throw Error("AUTH");await authorize(c,actor.id);const r=await rpc(client,method,{p_org:c.org_id,...args},schema,version);await authorize(c,actor.id);return r};
  async function evidence(c:FleetContext,id:string){const r=await call(c,"evidence_status",{p_draft:uuid.parse(id)},evidenceStatus);if(r.draft_id!==id)throw Error("FLEET_SCOPE");return r}
+ async function selectionInput(c:FleetContext,d:FleetDraft){return validPreselection(await call(c,"preselection_input",{p_draft:uuid.parse(d.id)},preselectionInput),d)}
  return {
+  preselectionInput:selectionInput,
+  async preparePreselection(c:FleetContext,d:FleetDraft,key:string,expected:FleetPreselectionInput,assignments:FleetPreselectionAssignment[],confirmed:boolean){
+   const actor=await currentActor();if(!actor||!confirmed)throw Error("FLEET_SELECTION");const before=await selectionInput(c,d);await authorize(c,actor.id);if(!["preselection_ready","preselected_only"].includes(before.state)||before.source_digest!==expected.source_digest||JSON.stringify(before)!==JSON.stringify(expected))throw Error("FLEET_STALE");const rs=z.array(preselectionAssignment).min(1).max(50).parse(assignments);if(rs.length!==before.routes.length||new Set(rs.map(r=>r.driver_id)).size!==rs.length||rs.some((r,i)=>r.route_ordinal!==i+1||!before.drivers.some(x=>x.driver_id===r.driver_id)))throw Error("FLEET_SELECTION");
+   const id=await call(c,"prepare_preselection",{p_draft:uuid.parse(d.id),p_key:uuid.parse(key),p_source:before.source_digest,p_assignments:rs,p_confirmed:true},uuid);await authorize(c,actor.id);const after=await selectionInput(c,d);await authorize(c,actor.id);if(after.state!=="preselected_only"||after.preselection_id!==id||after.source_digest!==before.source_digest||after.selection?.some((r,i)=>r.driver_id!==rs[i].driver_id))throw Error("FLEET_VERIFY");return after;
+  },
   contexts,
   evidence,
   loadInput:async(c:FleetContext,id:string)=>{const r=await call(c,"load_input",{p_draft:uuid.parse(id)},loadInput);if(r.draft_id!==id)throw Error("FLEET_SCOPE");return r},

@@ -127,3 +127,37 @@ test("forty-order staged network checks eight segments sequentially then finaliz
  expect(result.proof_id).toBe(proof);expect(calls).toHaveLength(9);expect(progress.at(-1)).toEqual([8,8]);expect(calls[4].route).toBe(2);expect(calls[4].segment).toBe(1);
  await api.verifySegmentedNetwork!(c,draft,review);expect(calls).toHaveLength(9);
 });
+
+test("physical lookup normalizes exact registration and confirms readback; no speculative native link",async()=>{
+ const vehicle="00000000-0000-0000-0000-000000000501",identity="00000000-0000-0000-0000-000000000999";
+ let state="native_match",writes=0;const api=createFleetAdminAPI({rpc(name,args){
+  expect(args.p_org).toBe(a);expect(args.p_vehicle).toBe(vehicle);expect(args.p_registration).toBe("P12345");
+  if(name.includes("physical_lookup"))return Promise.resolve({data:{vehicle_id:vehicle,registration_key:"P12345",native_vehicle_id:state==="native_match"||state==="recorded_current"?"native-a":null,identity_id:state==="recorded_current"?identity:null,state},error:null});
+  if(name.includes("prepare_physical_identity")){writes++;expect(args.p_native_id).toBe("native-a");expect(args.p_attested).toBe(true);state="recorded_current";return Promise.resolve({data:identity,error:null})}
+  throw Error("unexpected");
+ }},async()=>{});
+ const match=await api.physicalLookup(a,vehicle,"p-12345");
+ await expect(api.preparePhysicalIdentity(a,vehicle,batch,match,false)).rejects.toThrow();expect(writes).toBe(0);
+ state="ambiguous";await expect(api.preparePhysicalIdentity(a,vehicle,batch,match,true)).rejects.toThrow();expect(writes).toBe(0);
+ state="native_match";expect((await api.preparePhysicalIdentity(a,vehicle,batch,match,true)).identity_id).toBe(identity);expect(writes).toBe(1);
+ await expect(api.physicalLookup(a,vehicle,"???")).rejects.toThrow();
+});
+test("preselection requires distinct current own drivers and reads exact immutable selection",async()=>{
+ const rev="00000000-0000-0000-0000-000000000701",v1="00000000-0000-0000-0000-000000000501",v2="00000000-0000-0000-0000-000000000502",d1="00000000-0000-0000-0000-000000000204",d2="00000000-0000-0000-0000-000000000206";
+ const draft={id:rev,batch_id:batch,revision:1,pickup:"Ficticio",depart_local:"2026-12-31T08:00",state:"draft_unverified" as const,routes:[v1,v2].map((vehicle_id,i)=>({ordinal:i+1,category:"triciclo" as const,vehicle_id,parcel_keys:["F"+i]}))};
+ const routes=draft.routes.map((r,i)=>({route_ordinal:r.ordinal,vehicle_id:r.vehicle_id,vehicle_code:"V"+i,identity_id:r.vehicle_id,physical_ready:true}));
+ let snapshot:any={draft_id:rev,journey_id:rev,journey_digest:"a".repeat(64),load_review_id:rev,proof_id:rev,departure:draft.depart_local,routes,drivers:[d1,d2].map((driver_id,i)=>({driver_id,label:"fixture"+i+"@example.test",activated_at:"2026-12-30T12:00:00Z"})),state:"preselection_ready",source_digest:"b".repeat(64),preselection_id:null,selection:null};
+ let writes=0,live=true;
+ const api=createFleetDataAPI({rpc(name,args){if(name.includes("context"))return Promise.resolve({data:live&&args.p_org===a?c:null,error:null});
+  if(name.includes("preselection_input"))return Promise.resolve({data:snapshot,error:null});
+  if(name.includes("prepare_preselection")){writes++;expect(args.p_confirmed).toBe(true);expect(args.p_source).toBe(snapshot.source_digest);snapshot={...snapshot,state:"preselected_only",preselection_id:batch,selection:(args.p_assignments as {route_ordinal:number;driver_id:string}[]).map((x,i)=>({...x,vehicle_id:routes[i].vehicle_id,identity_id:routes[i].identity_id}))};return Promise.resolve({data:batch,error:null})}
+  throw Error("unexpected");
+ }},async()=>actor);
+ const original=await api.preselectionInput(c,draft);
+ const selected=[{route_ordinal:1,driver_id:d1},{route_ordinal:2,driver_id:d2}];
+ await expect(api.preparePreselection(c,draft,batch,original,selected,false)).rejects.toThrow();
+ await expect(api.preparePreselection(c,draft,batch,original,[selected[0],{...selected[1],driver_id:d1}],true)).rejects.toThrow();expect(writes).toBe(0);
+ snapshot={...snapshot,source_digest:"c".repeat(64)};await expect(api.preparePreselection(c,draft,batch,original,selected,true)).rejects.toThrow();expect(writes).toBe(0);
+ const current=await api.preselectionInput(c,draft);const actual=await api.preparePreselection(c,draft,batch,current,selected,true);expect(actual.state).toBe("preselected_only");expect(actual.selection?.map(x=>x.driver_id)).toEqual([d1,d2]);expect(writes).toBe(1);
+ live=false;await expect(api.preselectionInput(c,draft)).rejects.toThrow();
+});

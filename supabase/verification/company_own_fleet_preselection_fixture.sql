@@ -17,19 +17,21 @@ do $$declare t text;r text;f record;begin
   end loop;
  end loop;
  for f in select p.oid from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','app_private') and p.proname in
- ('tuktuk_own_fleet_registration_key_v1','tuktuk_own_fleet_prepare_physical_identity_v1','tuktuk_own_fleet_physical_ready_v1','tuktuk_own_fleet_active_driver_v1','tuktuk_own_fleet_preselection_segments_ready_v1','tuktuk_own_fleet_preselection_input_v1','tuktuk_own_fleet_prepare_preselection_v1','tuktuk_fleet_prepare_physical_identity_v1','tuktuk_fleet_preselection_input_v1','tuktuk_fleet_prepare_preselection_v1') loop
+ ('tuktuk_own_fleet_registration_key_v1','tuktuk_own_fleet_prepare_physical_identity_v1','tuktuk_own_fleet_physical_ready_v1','tuktuk_own_fleet_active_driver_v1','tuktuk_own_fleet_preselection_segments_ready_v1','tuktuk_own_fleet_preselection_input_v1','tuktuk_own_fleet_prepare_preselection_v1','tuktuk_fleet_prepare_physical_identity_v1','tuktuk_fleet_preselection_input_v1','tuktuk_fleet_prepare_preselection_v1','tuktuk_fleet_physical_lookup_v1','tuktuk_own_fleet_physical_lookup_v1') loop
   foreach r in array array['anon','authenticated','service_role'] loop if has_function_privilege(r,f.oid,'EXECUTE') then raise exception 'function grant';end if;end loop;
  end loop;
 end $$;
-grant execute on function public.tuktuk_fleet_prepare_physical_identity_v1(uuid,uuid,uuid,uuid,text,text,boolean),app_private.tuktuk_own_fleet_prepare_physical_identity_v1(uuid,uuid,uuid,uuid,text,text,boolean),public.tuktuk_fleet_preselection_input_v1(uuid,uuid,uuid),app_private.tuktuk_own_fleet_preselection_input_v1(uuid,uuid,uuid),public.tuktuk_fleet_prepare_preselection_v1(uuid,uuid,uuid,uuid,text,jsonb,boolean),app_private.tuktuk_own_fleet_prepare_preselection_v1(uuid,uuid,uuid,uuid,text,jsonb,boolean) to authenticated;
+grant execute on function public.tuktuk_fleet_prepare_physical_identity_v1(uuid,uuid,uuid,uuid,text,text,boolean),app_private.tuktuk_own_fleet_prepare_physical_identity_v1(uuid,uuid,uuid,uuid,text,text,boolean),public.tuktuk_fleet_preselection_input_v1(uuid,uuid,uuid),app_private.tuktuk_own_fleet_preselection_input_v1(uuid,uuid,uuid),public.tuktuk_fleet_prepare_preselection_v1(uuid,uuid,uuid,uuid,text,jsonb,boolean),app_private.tuktuk_own_fleet_prepare_preselection_v1(uuid,uuid,uuid,uuid,text,jsonb,boolean),public.tuktuk_fleet_physical_lookup_v1(uuid,uuid,uuid,text),app_private.tuktuk_own_fleet_physical_lookup_v1(uuid,uuid,uuid,text) to authenticated;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000202',false);
 do $$declare p uuid:=current_setting('fixture.p')::uuid;a uuid:=current_setting('fixture.a')::uuid;d uuid:=current_setting('fixture.day2')::uuid;begin
+ begin perform public.tuktuk_fleet_physical_lookup_v1(p,a,'00000000-0000-0000-0000-000000000501','P12345');raise exception 'manager lookup';exception when insufficient_privilege then null;end;
  if public.tuktuk_fleet_preselection_input_v1(p,a,d)->>'state'<>'physical_identity_pending' then raise exception 'physical readiness skipped';end if;
  begin perform public.tuktuk_fleet_prepare_physical_identity_v1(p,a,'00000000-0000-0000-0000-000000000501',gen_random_uuid(),'P12345','native-A1',true);raise exception 'manager physical registration';exception when insufficient_privilege then null;end;
 end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
 do $$declare p uuid:=current_setting('fixture.p')::uuid;a uuid:=current_setting('fixture.a')::uuid;v uuid:='00000000-0000-0000-0000-000000000501';begin
+ if public.tuktuk_fleet_physical_lookup_v1(p,a,v,'P12345')->>'state'<>'ambiguous' then raise exception 'lookup ambiguity';end if;
  begin perform public.tuktuk_fleet_prepare_physical_identity_v1(p,a,v,gen_random_uuid(),'P12345','native-A1',true);raise exception 'ambiguous native registration';exception when invalid_parameter_value then null;end;
  begin perform public.tuktuk_fleet_prepare_physical_identity_v1(p,a,v,gen_random_uuid(),'???',null,true);raise exception 'unknown registration guessed';exception when invalid_parameter_value then null;end;
 end $$;
@@ -39,9 +41,13 @@ set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
 do $$declare p uuid:=current_setting('fixture.p')::uuid;a uuid:=current_setting('fixture.a')::uuid;b uuid:=current_setting('fixture.b')::uuid;
  v uuid:='00000000-0000-0000-0000-000000000501';v2 uuid:='00000000-0000-0000-0000-000000000503';key_id uuid:=gen_random_uuid();id uuid;begin
+ if public.tuktuk_fleet_physical_lookup_v1(p,a,v,'p-12345')->>'native_vehicle_id'<>'native-A1' then raise exception 'lookup exact native';end if;
+ if public.tuktuk_fleet_physical_lookup_v1(p,a,v2,'C67890')->>'state'<>'independent_candidate' then raise exception 'lookup independent';end if;
  begin perform public.tuktuk_fleet_prepare_physical_identity_v1(p,a,v,gen_random_uuid(),'P12345',null,true);raise exception 'native exact match silently ignored';exception when invalid_parameter_value then null;end;
  begin perform public.tuktuk_fleet_prepare_physical_identity_v1(p,a,v,gen_random_uuid(),'P12345','native-A1',false);raise exception 'unattested physical link';exception when invalid_parameter_value then null;end;
  id:=public.tuktuk_fleet_prepare_physical_identity_v1(p,a,v,key_id,'P-12345','native-A1',true);
+ if public.tuktuk_fleet_physical_lookup_v1(p,a,v,'P12345')->>'identity_id'<>id::text or public.tuktuk_fleet_physical_lookup_v1(p,a,v,'P12345')->>'state'<>'recorded_current' then raise exception 'lookup readback';end if;
+ if public.tuktuk_fleet_physical_lookup_v1(p,b,'00000000-0000-0000-0000-000000000502','P12345')->>'state'<>'conflict' then raise exception 'lookup duplicate';end if;
  if public.tuktuk_fleet_prepare_physical_identity_v1(p,a,v,key_id,'p 12345','native-A1',true)<>id then raise exception 'idempotency normalization';end if;
  begin perform public.tuktuk_fleet_prepare_physical_identity_v1(p,b,'00000000-0000-0000-0000-000000000502',gen_random_uuid(),'P12345','native-A1',true);raise exception 'global physical duplicate';exception when unique_violation then null;end;
  perform public.tuktuk_fleet_prepare_physical_identity_v1(p,a,v2,gen_random_uuid(),'C67890',null,true);
