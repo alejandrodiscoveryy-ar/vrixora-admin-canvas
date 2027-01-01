@@ -44,7 +44,7 @@ jobs:
       - name: Browser fixture isolated from production
         run: |
           mkdir -p "$RUNNER_TEMP/intake" "$RUNNER_TEMP/intake-pw"
-          bun build tests/company_intake_admin_only_fixture.tsx --target browser --outfile "$RUNNER_TEMP/intake/app.js"
+          bun build tests/company_intake_admin_only_fixture.tsx --target browser --define 'import.meta.env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED="true"' --outfile "$RUNNER_TEMP/intake/app.js"
           printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/intake/index.html"
           npm install --prefix "$RUNNER_TEMP/intake-pw" playwright@1.51.1
           "$RUNNER_TEMP/intake-pw/node_modules/.bin/playwright" install --with-deps chromium
