@@ -8,8 +8,9 @@ try{
  await page.goto("http://127.0.0.1:8938");
  await page.getByRole("button",{name:/Conductor 1/}).waitFor();
  await page.getByText("Vehículo: Vehículo propio fixture",{exact:true}).waitFor();
- await page.getByText("Paradas confirmadas · trazado vial aún no guardado",{exact:true}).waitFor();
- assert.equal(await page.locator("svg polyline").evaluateAll(nodes=>nodes.filter(n=>n.getAttribute("points")?.trim()).length),1,"own line must not be invented");
+ await page.getByText("Paradas confirmadas · trazado vial aún no guardado · línea discontinua = secuencia",{exact:true}).waitFor();
+ assert.equal(await page.locator("svg polyline").evaluateAll(nodes=>nodes.filter(n=>n.getAttribute("points")?.trim()).length),1,"own road geometry must not be invented");
+ assert.equal(await page.locator("svg path[aria-label='Secuencia de paradas, no trazado vial']").count(),1,"configured stop order is visible without inventing roads");
  const counts=()=>page.evaluate(()=>({lists:window.trackingFixture.lists,positions:[...window.trackingFixture.positions]}));
  assert.equal((await counts()).lists,1);assert.equal((await counts()).positions.length,0);
  await page.getByRole("button",{name:/Conductor 1/}).click();
@@ -29,5 +30,17 @@ try{
  await page.getByRole("button",{name:"Salir de seguimiento"}).click();
  const end=await counts();await page.clock.runFor(40000);
  assert.deepEqual(await counts(),end);
- console.log("PASS mixed fleet, eight-second single route, thirty-second global, stop after unmount");
+ await page.getByRole("button",{name:"Abrir historial"}).click();
+ await page.getByText("15 asignadas · 11 realizadas · 4 no realizadas",{exact:true}).waitFor();
+ const ref=page.getByRole("region",{name:"Referencia privada del recorrido"});await ref.waitFor();
+ assert.equal(await ref.locator("svg[aria-label*='Secuencia referencial'] g").count(),16);
+ await ref.getByRole("button",{name:"Bloque 4"}).click();
+ assert.equal(await ref.locator("svg[aria-label*='Secuencia referencial'] g").count(),4);
+ await ref.getByRole("button",{name:"Jornada"}).click();
+ await page.setViewportSize({width:1345,height:630});
+ assert.ok(await ref.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"desktop historical reference fits");
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await ref.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"mobile historical reference fits");
+ const historical=await counts();await page.clock.runFor(40000);assert.deepEqual(await counts(),historical,"historical map does not poll");
+ console.log("PASS mixed fleet, eight-second single route, thirty-second global, stop after unmount, historical results and route reference");
 }finally{await browser.close()}

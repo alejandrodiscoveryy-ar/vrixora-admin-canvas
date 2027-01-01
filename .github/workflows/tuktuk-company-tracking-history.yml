@@ -1,0 +1,37 @@
+name: Empresas ordered historical route map candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-tracking-history-v1-candidate.sql'
+      - 'supabase/verification/company_tracking_history*'
+      - 'src/features/admin/CompanyAdminTrackingMap.tsx'
+      - 'src/features/admin/CompanyManualRegister.tsx'
+      - 'src/features/empresas-candidate/CompanyTrackingMap.tsx'
+      - '.github/workflows/tuktuk-company-tracking-history.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    strategy:
+      matrix:
+        fixture: [company_tracking_history_fixture,company_tracking_history_own_fixture]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: tracking_history
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Historical scope and plan/outcome projection
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: tracking_history
+          PGPASSWORD: fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/${{ matrix.fixture }}.sql

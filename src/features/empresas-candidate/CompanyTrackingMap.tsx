@@ -10,7 +10,9 @@ const colors={pending:"#2563eb",delivered:"#16a34a",incident:"#ea580c",cancelled
 type Load=()=>Promise<TrackingSnapshot>;
 type LoadPosition=(route:TrackingRoute)=>Promise<TrackingGPS|null>;
 function projection(routes:TrackingRoute[]){
- const points=routes.flatMap(r=>[...(r.pickup?[r.pickup]:[]),...r.geometry,...r.stops,...(r.gps?[r.gps]:[])]);
+ return projectionPoints(routes.flatMap(r=>[...(r.pickup?[r.pickup]:[]),...r.geometry,...r.stops,...(r.gps?[r.gps]:[])]));
+}
+function projectionPoints(points:TrackingPoint[]){
  if(!points.length)return null;
  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
  for(const p of points){minX=Math.min(minX,p.lon);maxX=Math.max(maxX,p.lon);minY=Math.min(minY,p.lat);maxY=Math.max(maxY,p.lat)}
@@ -29,18 +31,18 @@ function Basemap({project}:{project:NonNullable<ReturnType<typeof projection>>})
  ctx.stroke();setReady(true);
  }).catch(()=>{/* explicit fallback label */});return()=>{cancelled=true};
  },[project.minX,project.maxX,project.minY,project.maxY]);
- return <><canvas ref={canvas} width={W} height={H} className="absolute inset-0 w-full h-full opacity-55" aria-hidden="true"/><span className="absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">{ready?"© OpenStreetMap contributors":"Trazado sin fondo vial"}</span></>;
+ return <><canvas ref={canvas} width={W} height={H} className="absolute inset-0 w-full h-full opacity-55" style={{width:"100%",maxWidth:"100%"}} aria-hidden="true"/><span className="absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">{ready?"© OpenStreetMap contributors":"Trazado sin fondo vial"}</span></>;
 }
-export function TrackingMapView({snapshot,selected,onSelect}:{snapshot:TrackingSnapshot;selected:string|null;onSelect:(id:string|null)=>void}){
+export function TrackingMapView({snapshot,selected,onSelect,history=false}:{snapshot:TrackingSnapshot;selected:string|null;onSelect:(id:string|null)=>void;history?:boolean}){
  const visible=selected?snapshot.routes.filter(r=>r.id===selected):snapshot.routes;
  const project=useMemo(()=>projection(visible),[snapshot,selected]);
  return <div className="space-y-2">
  {project&&<div className="relative overflow-hidden rounded-xl border border-border bg-muted/50 aspect-[640/420] max-h-[460px]">
  <Basemap project={project}/>
- <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" role="img" aria-label="Mapa de rutas previstas y entregas confirmadas; GPS solo cuando se comparte durante el servicio">
+ <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" style={{width:"100%",maxWidth:"100%"}} role="img" aria-label="Mapa de rutas previstas y entregas confirmadas; GPS solo cuando se comparte durante el servicio">
  {visible.map((r,i)=>{
  const xy=project.xy,p=r.pickup?xy(r.pickup):null,color=colors[r.state];
- return <g key={r.id}><polyline points={r.geometry.map(v=>xy(v).join(",")).join(" ")} stroke={color} fill="none" strokeWidth="4" strokeLinejoin="round" opacity=".95" strokeDasharray={i%3===1?"12 5":i%3===2?"3 5":undefined}/>
+ return <g key={r.id}><polyline points={r.geometry.map(v=>xy(v).join(",")).join(" ")} stroke={color} fill="none" strokeWidth="4" strokeLinejoin="round" opacity=".95" strokeDasharray={i%3===1?"12 5":i%3===2?"3 5":undefined}/>{!r.geometry.length&&r.pickup&&r.stops.length>0&&<path aria-label="Secuencia de paradas, no trazado vial" d={[r.pickup,...r.stops].map((v,n)=>`${n===0?"M":"L"}${xy(v).join(" ")}`).join(" ")} stroke={color} strokeWidth="3" strokeDasharray="4 6" fill="none"/>}
  {p&&<g><circle cx={p[0]} cy={p[1]} r="10" fill="#334155" stroke="white"/><text x={p[0]} y={p[1]+4} textAnchor="middle" fontSize="12" fill="white">A</text></g>}
  {r.stops.map(s=>{const [x,y]=xy(s);return <g key={s.ordinal}><circle cx={x} cy={y} r="10" fill={colors[s.status]} stroke="white" strokeWidth="1.5"/><text x={x} y={y+3.8} textAnchor="middle" fontSize="11" fill="white">{snapshot.routes.indexOf(r)+1}.{s.ordinal}</text><title>{r.driver_name} · parada {s.ordinal} · {stopText[s.status]}</title></g>})}
  {gpsCurrentlyVisible(r.gps)&&(()=>{const [x,y]=xy(r.gps);return <g><circle cx={x} cy={y} r="15" fill="#0f172a" stroke="white" strokeWidth="2.4"/><path d={`M${x} ${y-9} L${x-7} ${y+7} L${x} ${y+3} L${x+7} ${y+7} Z`} fill="#38bdf8"/><title>{r.driver_name} · GPS ±{Math.round(r.gps.accuracy_m)} m</title></g>})()}
@@ -52,25 +54,49 @@ export function TrackingMapView({snapshot,selected,onSelect}:{snapshot:TrackingS
  <div className="grid gap-2 sm:grid-cols-2">{visible.map(r=><button key={r.id} onClick={()=>onSelect(selected===r.id?null:r.id)} className="rounded-lg border border-border bg-card p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-pressed={selected===r.id}>
  <div className="flex flex-wrap items-center justify-between gap-1"><strong className="text-sm">{r.driver_name}</strong><span className="text-xs font-semibold" style={{color:colors[r.state]}}>{routeText[r.state]}</span></div>
  <p className="text-xs text-muted-foreground">{snapshot.routes.indexOf(r)+1} · {r.company_name} · {r.mode==="own"?"Flota propia":"TukTuk"} · {r.manual?"Jornada manual":`Ruta ${r.route_ordinal}`}</p>{r.mode==="own"&&r.vehicle_name&&<p className="text-xs text-muted-foreground">Vehículo: {r.vehicle_name}</p>}
- {r.manual?<div className="mt-1 text-xs text-muted-foreground">{r.service_date} · {r.vehicle_name??"Vehículo por confirmar"} · Sin manifiesto geolocalizado</div>:<div className="mt-1 flex items-center gap-2 text-xs"><MapPin size={13}/>{r.stops.filter(s=>s.status==="delivered").length}/{r.stops.length} entregadas · {((r.distance_m??0)/1000).toLocaleString("es-CU",{maximumFractionDigits:1})} km · {Math.round((r.duration_s??0)/60)} min previstos</div>}
- <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Navigation size={13}/>{gpsCurrentlyVisible(r.gps)?`GPS ${new Date(r.gps.captured_at).toLocaleTimeString("es-CU",{hour:"2-digit",minute:"2-digit",timeZone:"America/Havana"})} · ±${Math.round(r.gps.accuracy_m)} m`:"GPS no disponible"}</div>
- {!r.manual&&!r.geometry.length&&<p className="text-xs text-muted-foreground">Paradas confirmadas · trazado vial aún no guardado</p>}<div className="mt-2 flex flex-wrap gap-1">{r.stops.map(s=><span key={s.ordinal} title={stopText[s.status]} aria-label={`Parada ${s.ordinal}: ${stopText[s.status]}`} className="rounded px-1.5 py-1 text-[11px] text-white" style={{background:colors[s.status]}}>{s.ordinal}</span>)}</div>
+ {r.manual?<div className="mt-1 text-xs text-muted-foreground">{r.service_date} · {r.vehicle_name??"Vehículo por confirmar"} · Sin manifiesto geolocalizado{history&&r.assigned!==undefined&&<p className="mt-1">{r.assigned} asignadas · {r.delivered??"—"} realizadas · {r.not_performed??"—"} no realizadas</p>}</div>:<div className="mt-1 flex items-center gap-2 text-xs"><MapPin size={13}/>{r.stops.filter(s=>s.status==="delivered").length}/{r.stops.length} entregadas · {((r.distance_m??0)/1000).toLocaleString("es-CU",{maximumFractionDigits:1})} km · {Math.round((r.duration_s??0)/60)} min previstos</div>}
+ <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground"><Navigation size={13}/>{gpsCurrentlyVisible(r.gps)?`GPS ${new Date(r.gps.captured_at).toLocaleTimeString("es-CU",{hour:"2-digit",minute:"2-digit",timeZone:"America/Havana"})} · ±${Math.round(r.gps.accuracy_m)} m`:history?"Sin GPS histórico guardado":"GPS no disponible"}</div>
+ {!r.manual&&!r.geometry.length&&<p className="text-xs text-muted-foreground">Paradas confirmadas · trazado vial aún no guardado · línea discontinua = secuencia</p>}<div className="mt-2 flex flex-wrap gap-1">{r.stops.map(s=><span key={s.ordinal} title={stopText[s.status]} aria-label={`Parada ${s.ordinal}: ${stopText[s.status]}`} className="rounded px-1.5 py-1 text-[11px] text-white" style={{background:colors[s.status]}}>{s.ordinal}</span>)}</div>
  </button>)}</div>
  </div>;
 }
-export function CompanyTrackingMap({load,loadPosition}:{load:Load;loadPosition?:LoadPosition}){
- const [snapshot,setSnapshot]=useState<TrackingSnapshot|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false),[selected,setSelected]=useState<string|null>(null);
+
+// Public intersection reference already shipped in the owner Conductor preview.
+// No private delivery entrances, recipient records, or reconstructed GPS.
+const ownerReferencePoints:TrackingPoint[]=[[23.122526,-82.4057],[23.139854,-82.396049],[23.133564,-82.376429],[23.131634,-82.372084],[23.127183,-82.371172],[23.122994,-82.367695],[23.129171,-82.350534],[23.105003,-82.355451],[23.102179,-82.371916],[23.097989,-82.354805],[23.077945,-82.330562],[23.058146,-82.350761],[23.056766,-82.375266],[23.055749,-82.379287],[23.079702,-82.382279],[23.066643,-82.38851]].map(([lat,lon])=>({lat,lon}));
+function OwnerReferenceMap(){
+ const [block,setBlock]=useState<number|null>(null);
+ const ranges=[[0,4],[4,8],[8,12],[12,15]],blockColors=["#0284c7","#7c3aed","#b45309","#64748b"];
+ const from=block===null?0:ranges[block][0],to=block===null?15:ranges[block][1];
+ const shown=ownerReferencePoints.slice(from,to+1);
+ const project=useMemo(()=>projectionPoints(ownerReferencePoints.slice(from,to+1))!,[from,to]);
+ return <section className="space-y-2 rounded-xl border border-border bg-card p-3" aria-label="Referencia privada del recorrido">
+  <h3 className="font-semibold">Referencia previa del recorrido · 30/12/2026</h3>
+  <p className="text-xs text-muted-foreground">Plan de 15 paradas en cuatro bloques, recuperado de la vista privada del propietario. Cruces públicos aproximados, no entradas exactas ni GPS. No está vinculado formalmente a una jornada en la base de datos.</p>
+  <p className="text-sm font-semibold">11 realizadas · 4 no realizadas <span className="font-normal text-xs text-muted-foreground">(cierre reportado; estado referencial por orden, no comprobante individual)</span></p>
+  <div className="flex flex-wrap gap-1"><Button size="sm" variant={block===null?"default":"outline"} onClick={()=>setBlock(null)}>Jornada</Button>{ranges.map((_,i)=><Button key={i} size="sm" variant={block===i?"default":"outline"} onClick={()=>setBlock(i)}><span className="size-2 rounded-full" style={{background:blockColors[i]}}/>Bloque {i+1}</Button>)}</div>
+  {block!==null&&<p className="text-xs font-semibold">Bloque {block+1} · desde {from===0?"almacén A":`parada ${from}`} hasta parada {to}</p>}
+  <div className="relative overflow-hidden rounded-xl border border-border bg-muted/50 aspect-[640/420] max-h-[460px]">
+  <Basemap project={project}/><svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" role="img" aria-label="Secuencia referencial de 15 paradas, almacén A, 4 bloques">
+  {shown.slice(1).map((pt,i)=>{const [x,y]=project.xy(shown[i]),[u,v]=project.xy(pt),ordinal=from+i+1;return <path key={ordinal} d={`M${x} ${y} L${u} ${v}`} stroke={blockColors[ranges.findIndex(([a,b])=>ordinal>a&&ordinal<=b)]} strokeWidth="3.5" strokeDasharray="5 3" fill="none"/>})}
+  {shown.map((pt,i)=>{const ordinal=from+i,[x,y]=project.xy(pt);return <g key={ordinal}><circle cx={x} cy={y} r="10" fill={ordinal===0?"#334155":ordinal<=11?"#16a34a":"#737373"} stroke="white" strokeWidth="1.5"/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill="white">{ordinal===0?"A":ordinal}</text></g>})}
+  </svg></div><p className="text-xs text-muted-foreground">A = almacén · 1–15 = orden previsto · Verde: realizada según cierre · Gris: no realizada · Color de línea = bloque · Las líneas incluyen las paradas no realizadas del plan; no representan el viaje efectivo.</p>
+ </section>
+}
+
+export function CompanyTrackingMap({load,loadPosition,historyDay,initialSelected}:{load:Load;loadPosition?:LoadPosition;historyDay?:string;initialSelected?:string}){
+ const [snapshot,setSnapshot]=useState<TrackingSnapshot|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false),[selected,setSelected]=useState<string|null>(initialSelected??null);
  const [refresh,setRefresh]=useState(0),[focused,setFocused]=useState<{id:string;gps:TrackingGPS|null}|null>(null);
  const focusRoute=activeFocusedRoute(snapshot,selected);
  useEffect(()=>{let stopped=false,pending=false,serial=0,timer:number|undefined;
  const clear=()=>{serial++;pending=false;setSnapshot(null);setLoading(false)};
  async function read(){if(stopped||pending||document.visibilityState!=="visible")return;pending=true;const n=++serial;setLoading(true);try{const s=await load();if(!stopped&&serial===n&&document.visibilityState==="visible"){setSnapshot(s);setError(false);setSelected(old=>s.routes.some(r=>r.id===old)?old:null)}}catch{if(!stopped&&serial===n){setSnapshot(null);setError(true)}}finally{if(!stopped&&serial===n){pending=false;setLoading(false)}}}
  const visible=()=>{clear();if(document.visibilityState==="visible")void read()};
- void read();timer=window.setInterval(()=>void read(),TRACKING_LIST_MS);
+ void read();if(!historyDay)timer=window.setInterval(()=>void read(),TRACKING_LIST_MS);
  const expiry=window.setInterval(()=>setSnapshot(old=>old&&old.routes.some(r=>r.gps&&!gpsCurrentlyVisible(r.gps))?{...old,routes:old.routes.map(r=>r.gps&&!gpsCurrentlyVisible(r.gps)?{...r,gps:null}:r)}:old),10000);
  document.addEventListener("visibilitychange",visible);
  return()=>{stopped=true;window.clearInterval(timer);window.clearInterval(expiry);document.removeEventListener("visibilitychange",visible)};
- },[load,refresh]);
+ },[load,refresh,historyDay]);
  // Use a route ID only in the focused effect dependency, not entire refreshed lists.
  // Global snapshots may refresh independently without resetting the 8-second cadence.
  const focusRef=useRef<TrackingRoute|null>(null);focusRef.current=focusRoute;
@@ -96,9 +122,9 @@ export function CompanyTrackingMap({load,loadPosition}:{load:Load;loadPosition?:
  },[focusId,loadPosition,refresh]);
  const rendered=useMemo(()=>snapshot&&selected&&loadPosition?{...snapshot,routes:snapshot.routes.map(r=>r.id===selected?{...r,gps:r.state==="in_service"&&focused?.id===selected&&gpsCurrentlyVisible(focused.gps)?focused.gps:null}:r)}:snapshot,[snapshot,selected,focused,loadPosition]);
  return <section className="space-y-3" aria-label="Seguimiento de entregas">
- <div className="flex justify-between items-center"><h2 className="font-semibold">Seguimiento de hoy</h2><Button variant="outline" size="sm" disabled={loading} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={14}/>Actualizar</Button></div>
+ <div className="flex justify-between items-center"><h2 className="font-semibold">{historyDay?`Recorridos del ${historyDay}`:"Seguimiento de hoy"}</h2><Button variant="outline" size="sm" disabled={loading} onClick={()=>setRefresh(n=>n+1)}><RefreshCw size={14}/>Actualizar</Button></div>
  {error?<p role="alert" className="text-sm text-destructive">No se pudo comprobar el acceso o actualizar el seguimiento.</p>:!snapshot?<p role="status" className="text-sm text-muted-foreground">Cargando seguimiento…</p>:<>
- {snapshot.routes.length?<TrackingMapView snapshot={rendered!} selected={selected} onSelect={setSelected}/>:<p className="text-sm text-muted-foreground">No hay recorridos asignados y confirmados para hoy.</p>}
+ {historyDay&&<p className="text-xs text-muted-foreground">Orden y puntos guardados de las entregas. El trazado previsto no es un registro de calles recorridas.</p>}{snapshot.routes.length?<TrackingMapView snapshot={rendered!} selected={selected} onSelect={setSelected} history={!!historyDay}/>:<p className="text-sm text-muted-foreground">{historyDay?"Sin recorridos registrados para esa fecha.":"No hay recorridos asignados y confirmados para hoy."}</p>}{historyDay&&snapshot.owner_reference_available&&<OwnerReferenceMap/>}
  {!snapshot.own_fleet_enabled&&<p className="text-xs text-muted-foreground">Seguimiento de flota propia aún no habilitado.</p>}{snapshot.truncated&&<p className="text-xs text-muted-foreground">Se muestran hasta 100 rutas.</p>}</>}
  </section>;
 }
