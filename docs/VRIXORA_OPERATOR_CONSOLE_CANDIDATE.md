@@ -736,3 +736,41 @@ nuevas: el algoritmo de liquidación y cancelación privada no cambian.
 Postflight: 46 scopes liberados, cero support leases, ACL exacta,
 liquidación y piloto intactos. Requerirá aprobación de propietario
 separada antes de operar, no la crea este despliegue.
+
+### Candidato financiero independiente (no instalar ni liberar sin aprobación)
+El lote de 40 permanece intacto y soporte liberado 46 no concede
+automáticamente las acciones nuevas. La preparación financiera requiere
+primero el candidato native bank-reference uniqueness (PR #674 ya
+integrado source-only, NO desplegado). El renderer finance-install
+comprueba hash esperado de confirmación nativa endurecida
+942446bdb7a2a52f094d2f26fb6ab77d (verificado en PGlite) y helper de
+referencia exacto/ACL, índice, recibo y ledger. La ausencia de protección
+en producción debe dar rechazo, no permitir un atajo.
+
+Tres scopes separados: finance-topup-list (máximo 50 solicitudes pendientes
+y cursor, sin datos de tarjeta o teléfono), finance-topup-state (ID exacto,
+titular, importe, estado, recibo y referencia), finance-confirm-verified-topup
+(única transferencia CUP solicitada, titular/importe exactos comprobados
+bajo lock; evidencia real bancaria verificada por Alejandro y autorización
+específica por operación, nunca inferidas de captura). El servidor no
+consulta al banco; la verificación se realiza por propietario/fuente
+autorizada antes de la acción. No incluye efectivo, reversión, rechazo,
+traslado de saldo, emisión de transferencia, permisos o cambios de tarifas.
+
+La UI revisa estado, importe, titular y referencia; escribe una sola vez,
+reconsulta estado y ledger, no reintenta ante incertidumbre. No hay lote
+de concesión financiera; una escritura financiera exige prueba y orden
+específica además de permiso vigente. Los tests PGlite ejecutan las
+definiciones nativas exactas sobre ledger y recibos sintéticos, con
+rechazo de otro titular, importe discrepante, efectivo, falta de orden
+o prueba, referencia reutilizada y llamada directa sin scope. No
+representan una verificación bancaria real ni autoriza desplegar.
+
+**Efectivo (fase futura separada):** la confirmación nativa genérica
+admite recargas no-transferencia, pero el scope actual las rechaza.
+Preparar acción específica de efectivo solo con solicitud de método
+cash, titular/importe CUP y estado exactos, recibo físico/folio real
+verificado por el propietario y orden explícita. Debe comprobarse la
+unicidad de ese recibo (diferente del número de transferencia), respetar
+idempotencia y ledger, y nunca simular un número bancario para efectivo.
+No se activa ni se concede esta acción con el candidato actual.

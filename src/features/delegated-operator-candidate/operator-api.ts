@@ -1,6 +1,6 @@
 import {createClient,type SupabaseClient} from '@supabase/supabase-js';
 import {createBrowserWorkflow,TRANSPORT_GRANTS,type WorkflowCall} from './browser-workflow-api';
-import {ACTIONS,PROJECT_ID,setupOriginAllowed,OPERATIONAL_READ_ACTIONS,SUPPORT_ACTIONS} from './console-model.mjs';
+import {ACTIONS,PROJECT_ID,setupOriginAllowed,OPERATIONAL_READ_ACTIONS,SUPPORT_ACTIONS,FINANCE_ACTIONS} from './console-model.mjs';
 type Args=Readonly<Record<string,string|number|boolean|null>>;
 export interface OperatorAPI {
  actor():Promise<string|null>;
@@ -49,7 +49,7 @@ export function createOperatorAPI():OperatorAPI|null{
    const {data:user,error:authError}=await client.auth.getUser();
    if(authError||user.user?.id!==actor)throw Error('SESIÓN_NO_VERIFICADA');
    // No direct/legacy fallback; candidate gateway is the sole operational entry.
-   const {data,error}=await client.rpc(SUPPORT_ACTIONS.includes(action)?'vrixora_delegated_support_call_v1':OPERATIONAL_READ_ACTIONS.includes(action)?'vrixora_delegated_read_call_v1':'vrixora_delegated_operator_call_v1',{p_project:PROJECT_ID,p_action:action,p_request:requestId,p_args:args,...(ACTIONS[action].write?{p_authorization_ref:authorizationReference}:{})});
+   const {data,error}=await client.rpc(FINANCE_ACTIONS.includes(action)?'vrixora_delegated_finance_call_v1':SUPPORT_ACTIONS.includes(action)?'vrixora_delegated_support_call_v1':OPERATIONAL_READ_ACTIONS.includes(action)?'vrixora_delegated_read_call_v1':'vrixora_delegated_operator_call_v1',{p_project:PROJECT_ID,p_action:action,p_request:requestId,p_args:args,...(ACTIONS[action].write?{p_authorization_ref:authorizationReference}:{})});
    if(error)throw Error('OPERACIÓN_NO_CONFIRMADA');
    return data;
   },

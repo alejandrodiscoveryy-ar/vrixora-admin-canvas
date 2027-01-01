@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS,SUPPORT_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
+import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS,SUPPORT_ACTIONS,FINANCE_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
 const c='00000000-0000-4000-8000-000000000001',d='00000000-0000-4000-8000-000000000002',k='00000000-0000-4000-8000-000000000003';
 test('only exact action and typed fields, no SQL or project override, authorization required on writes',()=>{
- assert.equal(Object.keys(ACTIONS).length,24);
+ assert.equal(Object.keys(ACTIONS).length,27);
  assert.throws(()=>prepare('SELECT * FROM auth.users',{}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-profile',{p_company:c,p_project:c}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-rename',{p_company:c,p_expected:'2',p_name:'Empresa'}),/AUTORIZACIÓN/);
@@ -63,4 +63,15 @@ test('support validates exact state/version/driver/price and evidence; 40 grant 
  assert.throws(()=>validateBefore(plan,{...before,driver_id:k}),/CONDUCTOR_CAMBIÓ/);
  assert.equal(verifyAfter(plan,before,{job_id:c,status:'settled'},{...before,status:'settled',state_version:5}),true);
  assert.equal(verifyAfter(plan,before,{job_id:c,status:'settled'},{...before,status:'settled',state_version:5,price_cup:999}),false);
+});
+
+test('finance requires explicit owner verified bank reference, exact transfer and ledger readback, no grant batch widening',()=>{
+ assert.equal(BATCH_ASSIGNMENT_ACTIONS.length,40);assert.ok(FINANCE_ACTIONS.every(x=>!BATCH_ASSIGNMENT_ACTIONS.includes(x)));
+ const f={target_topup_id:c,target_user_id:d,target_amount_cup:'2350',target_bank_reference:'BANK-FIXTURE-456',target_evidence_reference:'Owner verified bank message',target_bank_verified_by_owner:'true',target_idempotency_key:k};
+ assert.throws(()=>prepare('finance-confirm-verified-topup',{...f,target_bank_verified_by_owner:'false'},'Orden 123'),/EVIDENCIA_BANCARIA/);
+ const p=prepare('finance-confirm-verified-topup',f,'Orden 123');
+ const before={topup_id:c,user_id:d,amount:2350,currency:'CUP',status:'requested',method:'transfer',ledger_id:null};validateBefore(p,before);
+ assert.throws(()=>validateBefore(p,{...before,amount:2300}),/RECARGA_CAMBIÓ/);assert.equal(preflightCall(p).action,'finance-topup-state');
+ const receipt={topup_id:c,user_id:d,status:'confirmed',ledger_id:k},after={...before,status:'confirmed',ledger_id:k,received_bank_reference:f.target_bank_reference};
+ assert.equal(verifyAfter(p,before,receipt,after),true);assert.equal(verifyAfter(p,before,receipt,{...after,ledger_id:d}),false);
 });

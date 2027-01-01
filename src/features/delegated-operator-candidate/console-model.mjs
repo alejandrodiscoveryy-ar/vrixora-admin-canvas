@@ -18,6 +18,8 @@ const supportIdempotency=field('target_idempotency_key','Clave única de operaci
 const supportDriver=field('target_driver_id','ID de conductor confirmado','uuid');
 const supportAttested=label=>field('target_attested',label,'boolean');
 export const SUPPORT_ACTIONS=Object.freeze(['support-job-state','support-reservation-state','support-cancel-customer','support-republish','support-finish','support-cancel-reservation']);
+export const FINANCE_ACTIONS=Object.freeze(['finance-topup-list','finance-topup-state','finance-confirm-verified-topup']);
+const topup=field('target_topup_id','ID de solicitud de recarga','uuid');
 export const ACTIONS=Object.freeze({
  'company-profile':def('Consultar ficha de empresa',false,[company]),
  'company-contract-history':def('Consultar historial de contrato',false,[company]),
@@ -42,6 +44,9 @@ export const ACTIONS=Object.freeze({
  'support-cancel-customer':def('Cancelar carrera por solicitud real del cliente',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente solicitó realmente cancelar esta carrera'),supportIdempotency]),
  'support-republish':def('Republicar carrera existente con consentimiento actual',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente reconfirmó ruta e importe y quiere republicar'),supportIdempotency]),
  'support-finish':def('Finalizar y liquidar servicio realmente concluido',true,[job,supportState,supportVersion,supportPrice,supportDriver,supportReason,supportEvidence,supportAttested('Existe evidencia real de que el servicio terminó'),supportIdempotency]),
+ 'finance-topup-list':def('Consultar solicitudes de recarga pendientes',false,[field('target_limit','Cantidad máxima (1–50)','integer',1,50),field('target_before_requested_at','Fecha cursor ISO (opcional)','timestamp',20,40,true),field('target_before_topup_id','ID cursor (opcional)','uuid',0,36,true)]),
+ 'finance-topup-state':def('Consultar estado exacto de recarga',false,[topup]),
+ 'finance-confirm-verified-topup':def('Confirmar transferencia bancaria verificada por Alejandro',true,[topup,field('target_user_id','ID del conductor titular','uuid'),field('target_amount_cup','Importe exacto CUP','decimal',0.01,100000000),field('target_bank_reference','Número de transacción bancaria (no tarjeta)','text',6,80),field('target_evidence_reference','Referencia a evidencia bancaria verificada','text',8,100),field('target_bank_verified_by_owner','Alejandro verificó el banco y autorizó este importe exacto','boolean'),supportIdempotency]),
  'support-cancel-reservation':def('Cancelar reserva privada futura',true,[field('target_reservation_id','ID de reserva','uuid'),supportState,supportPrice,field('target_expected_pickup_at','Recogida exacta ISO con zona horaria','timestamp',20,40),supportDriver,supportReason,supportEvidence,supportAttested('Se autorizó cancelar esta reserva exacta')]),
 
 });
@@ -67,6 +72,8 @@ export function prepare(action, values, evidence=''){
  }
  if(action==='ride-list'&&args.target_status!==null&&!['published','accepted','en_route','pickup','in_progress','completed','settled','expired','cancelled_by_customer','cancelled_by_driver','cancelled','incident','requested'].includes(args.target_status))throw Error('ESTADO_NO_PERMITIDO');
  if(d.write&&(typeof evidence!=='string'||evidence!==evidence.trim()||evidence.length<5||evidence.length>240||/[\x00-\x1f\x7f]/.test(evidence)))throw Error('REFERENCIA_DE_AUTORIZACIÓN_REQUERIDA');
+ if(action==='finance-topup-list'&&((args.target_before_requested_at===null)!==(args.target_before_topup_id===null)))throw Error('CURSOR_INCOMPLETO');
+ if(action==='finance-confirm-verified-topup'&&(args.target_bank_verified_by_owner!==true||evidence.length>100||! /^[A-Za-z0-9 -]{6,80}$/.test(args.target_bank_reference)||args.target_bank_reference.replace(/[^A-Za-z0-9]/g,'').length<6||evidence.length+String(args.target_evidence_reference).length+35>240))throw Error('EVIDENCIA_BANCARIA_REQUERIDA');
  if(action.startsWith('support-')&&d.write){
   if(args.target_attested!==true||evidence.length>100||evidence.length+String(args.target_reason).length+String(args.target_evidence).length+23>240)throw Error('EVIDENCIA_REAL_REQUERIDA');
   const statuses=action==='support-cancel-customer'?['published','accepted','en_route','pickup']:action==='support-republish'?['published','expired']:action==='support-finish'?['in_progress']:['pending','accepted'];
@@ -79,6 +86,10 @@ export function prepare(action, values, evidence=''){
 export function validateBefore(plan,before){
  const {action,args}=plan;
  if(!plan.write)return;
+ if(action==='finance-confirm-verified-topup'){
+  if(before?.topup_id!==args.target_topup_id||before.user_id!==args.target_user_id||Number(before.amount)!==args.target_amount_cup||before.currency!=='CUP'||before.status!=='requested'||before.method!=='transfer'||before.ledger_id!==null)throw Error('RECARGA_CAMBIÓ');
+  return;
+ }
  if(action.startsWith('support-')){
   if(action==='support-cancel-reservation'){
    if(before?.reservation_id!==args.target_reservation_id||before.status!==args.target_expected_status||Number(before.price_cup)!==args.target_expected_price||before.driver_id!==args.target_driver_id||Date.parse(before.pickup_at)!==Date.parse(args.target_expected_pickup_at))throw Error('RESERVA_CAMBIÓ');
@@ -104,9 +115,11 @@ export function validateBefore(plan,before){
   if(action==='company-contract-terms'&&(before.manual_terms||before.access?.enabled))throw Error('ACUERDO_AUTOMÁTICO_O_MANUAL');
  }
 }
-export const preflightCall=plan=>plan.action==='support-cancel-reservation'?{action:'support-reservation-state',args:{target_reservation_id:plan.args.target_reservation_id}}:plan.action.startsWith('support-')?{action:'support-job-state',args:{target_job_id:plan.args.target_job_id}}:plan.action==='company-adjust-journal'||plan.action==='company-record-journal'?{action:'company-journals',args:{p_company:plan.args.p_company}}:{action:'company-profile',args:{p_company:plan.args.p_company}};
+export const preflightCall=plan=>plan.action==='finance-confirm-verified-topup'?{action:'finance-topup-state',args:{target_topup_id:plan.args.target_topup_id}}:plan.action==='support-cancel-reservation'?{action:'support-reservation-state',args:{target_reservation_id:plan.args.target_reservation_id}}:plan.action.startsWith('support-')?{action:'support-job-state',args:{target_job_id:plan.args.target_job_id}}:plan.action==='company-adjust-journal'||plan.action==='company-record-journal'?{action:'company-journals',args:{p_company:plan.args.p_company}}:{action:'company-profile',args:{p_company:plan.args.p_company}};
 export function verifyAfter(plan,before,receipt,after,history){
  const {action,args}=plan;
+ if(action==='finance-confirm-verified-topup')return receipt?.topup_id===args.target_topup_id&&receipt.user_id===args.target_user_id&&receipt.status==='confirmed'&&typeof receipt.ledger_id==='string'&&after?.topup_id===args.target_topup_id&&after.user_id===args.target_user_id&&after.currency==='CUP'&&Number(after.amount)===args.target_amount_cup&&after.status==='confirmed'&&after.ledger_id===receipt.ledger_id&&after.received_bank_reference===args.target_bank_reference;
+
  if(action.startsWith('support-')){
   if(action==='support-cancel-reservation')return receipt?.id===args.target_reservation_id&&receipt.status==='cancelled'&&after?.reservation_id===args.target_reservation_id&&after.status==='cancelled'&&Number(after.price_cup)===args.target_expected_price&&after.driver_id===args.target_driver_id&&Date.parse(after.pickup_at)===Date.parse(args.target_expected_pickup_at);
   const expected=action==='support-cancel-customer'?'cancelled_by_customer':action==='support-finish'?'settled':'published';
