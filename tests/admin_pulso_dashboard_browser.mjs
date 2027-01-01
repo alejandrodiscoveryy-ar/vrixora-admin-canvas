@@ -27,6 +27,9 @@ try {
     assert.match(await collections.innerText(),/Total cobrado · equivalente CUP/);
     assert.match(await collections.innerText(),/15\.211,00 CUP|15211,00 CUP/);
     assert.match(await collections.innerText(),/elTOQUE/);
+    const topupsInflow=collections.getByRole("region",{name:"Recargas recibidas · saldo aportado"});
+    assert.match(await topupsInflow.innerText(),/35\.000,00 CUP|35000,00 CUP/);
+    assert.match(await topupsInflow.innerText(),/No es ingreso por comisión/);
     assert.match(await collections.getByRole("region",{name:"Comisiones de carreras"}).innerText(),/9876,00 CUP|9\.876,00 CUP|9,876\.00 CUP/);
 
     assert.equal(await page.locator("[data-pulse-block]").count(),3);
