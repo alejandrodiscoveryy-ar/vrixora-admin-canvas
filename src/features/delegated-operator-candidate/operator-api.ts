@@ -29,7 +29,7 @@ export const operatorBuildEnabled=()=>!operatorSetupBuildEnabled()&&import.meta.
 export function createDedicatedOperatorClient():SupabaseClient|null{
  if(!operatorBuildEnabled()&&!operatorSetupBuildEnabled())return null;
  if(typeof window==='undefined'||window.location.pathname!==CALLBACK)return null;
- if(operatorSetupBuildEnabled()&&!setupOriginAllowed(window.location.origin))return null;
+ if(!setupOriginAllowed(window.location.origin))return null;
  const configured=import.meta.env.VITE_SUPABASE_URL;
  const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
  if(configured!==URL||typeof key!=='string'||!publicKey(key))return null;

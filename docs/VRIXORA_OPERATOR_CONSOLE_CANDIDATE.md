@@ -463,3 +463,27 @@ La configuración de compilación de producción únicamente habilita
 origen exacto https://admin.vrixora.com. Se usa Workers Builds automático
 existente, sin cambios de infraestructura ni allowlist OAuth. Las etapas
 núcleo, lectura y transporte no se han instalado.
+
+### Instalación autorizada, etapas 1 y 2 (1 de enero de 2027)
+
+Alejandro autorizó pasar a la primera consulta con identidad independiente.
+Se instalaron desde main `4e117774e0ba7b4546519e85fec7670f30348150`
+los SQL exactos del renderer después de verificar hashes completos, dueño,
+ACL, volatilidad y configuración:
+
+- `20270101161255_vrixora_delegated_operator_core_default_off_v1`,
+  SHA-256 generado `222f0ee35354c083bf8d8b285769e1c531c426bf043994285442fe03493cd2fa`; postflight comprobado: 0 acciones liberadas,
+  0 concesiones, política apagada, 0 scopes, núcleo solamente.
+- `20270101161307_vrixora_delegated_first_company_profile_read_release_v1`,
+  SHA-256 generado `a1fcbe3ed6bfa6c8a6c0701abd361cda9f084d243eb757723ae398657e94b7c5`; postflight comprobado: 1 acción
+  (`company-profile`), las demás sin liberar, 0 concesiones, política
+  apagada, 0 scopes y sin gateways de transporte/asignación.
+
+La WebApp se publica por la ruta existente con preparación=false y
+consola=true. Ambos formularios operativos quedan restringidos al origen
+exacto https://admin.vrixora.com. El servidor bloquea cualquier acción
+sin liberación y sin concesión vigente. No se han creado usuarios, cambiado
+membresías, concedido leases, habilitado política ni mutado registros
+comerciales como parte de estas migraciones. La conversión de la cuenta
+designada y su primera concesión se gestionan exclusivamente desde la
+interfaz del propietario, con autorización explícita de Alejandro.
