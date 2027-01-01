@@ -2,7 +2,7 @@ import { createPortalTenantScope } from "./portal-tenant-scope";
 import {havanaTrackingDay,parseTrackingSnapshot,parseTrackingPosition,type TrackingSnapshot,type TrackingGPS,type TrackingRoute} from "./company-tracking-model";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, neutralAccessEnabled, familiarizationReady, portalOptionalFeatures, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
-import {parseIntake,intakePayload,intakeContentsPayload,parseCompanyReceipts,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
+import {parseIntake,intakePayload,intakeContentsPayload,parseCompanyReceipts,parseIntakeDetail,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
 export interface PortalAPI {
   readonly realIntake?: IntakeAPI;
   tracking?(company:Company):Promise<TrackingSnapshot>;
@@ -30,7 +30,7 @@ async function stableRequest(parts:string[]){
  const h=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
  return h.slice(0,8)+"-"+h.slice(8,12)+"-8"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
 }
-function createCompanyIntakeAPI(client:SupabaseClient,requireAccess:(company:Company,expectedActor?:string)=>Promise<string>,operations:boolean,mediaConfig?:{url:string;key:string},contentsEnabled=false):IntakeAPI {
+function createCompanyIntakeAPI(client:SupabaseClient,requireAccess:(company:Company,expectedActor?:string)=>Promise<string>,operations:boolean,mediaConfig?:{url:string;key:string},contentsEnabled=false,detailEnabled=false):IntakeAPI {
  const list=async(company:Company,expectedActor?:string):Promise<IntakeSummary[]>=>{const actor=await requireAccess(company,expectedActor);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25});if(error||!Array.isArray(data)||data.length>50)throw Error("INTAKE");await requireAccess(company,actor);return data.map((x:unknown)=>parseIntake(x,company))};
  const action=async(company:Company,row:IntakeSummary,action:string,target:string,expectedActor:string)=>{
    const actor=await requireAccess(company,expectedActor);
@@ -51,6 +51,7 @@ function createCompanyIntakeAPI(client:SupabaseClient,requireAccess:(company:Com
  };
  return {list,async submit(company,deliveries,key){const actor=await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");await requireAccess(company,actor);return parseIntake(data,company)},
  ...(contentsEnabled?{async submitContents(company,deliveries,key,contents,preferredVehicles){const actor=await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v4",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries),p_contents:intakeContentsPayload(deliveries,contents,preferredVehicles),p_preferred_vehicles:preferredVehicles});if(error)throw Error("INTAKE");await requireAccess(company,actor);return parseIntake(data,company)}}:{}),
+ ...(detailEnabled?{async intakeDetail(company,row){const actor=await requireAccess(company);const current=(await list(company,actor)).find(x=>x.id===row.id);if(!current||current.company_id!==company.id||current.deliveries!==row.deliveries)throw Error("DETAIL_SCOPE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_detail_v4",{p_company:company.id,p_intake:uuid(row.id)});if(error)throw Error("DETAIL");await requireAccess(company,actor);const latest=(await list(company,actor)).find(x=>x.id===row.id);if(!latest||latest.company_id!==company.id||latest.deliveries!==current.deliveries)throw Error("DETAIL_SCOPE");return parseIntakeDetail(data,company,latest)}}:{}),
  ...(operations?{
  listReceipts,
  async receiptMedia(company:Company,row:IntakeSummary,receipt:string,kind:"signature"|"photo"){
@@ -153,7 +154,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
     if(error||!after.session||after.session.user.id!==before.session.user.id||!inScope(company,after.session.user.id)||scope.epoch()!==epoch)throw Error("TRACKING_SCOPE");
     return parseTrackingPosition(data,company.id,route.id);
   }}:{}),
-  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true")}:{}),
+  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true",env.VITE_EMPRESAS_INTAKE_DETAIL_ENABLED==="true")}:{}),
   ...(reviewEnabled?{async reviewList(company:Company){const actor=await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");await requireAccess(company,actor);return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){const actor=await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");await requireAccess(company,actor);return reviewSummary(data,company.id)}}:{}),
   currentActor,
   subscribe(fn){let timer:ReturnType<typeof setTimeout>|undefined;const {data}=client.auth.onAuthStateChange(()=>{invalidate();clearTimeout(timer);timer=setTimeout(fn,0)});return()=>{clearTimeout(timer);data.subscription.unsubscribe()}},

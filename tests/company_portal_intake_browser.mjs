@@ -23,6 +23,12 @@ await mixed.getByRole("button",{name:"Revisar pedidos"}).click();await mixed.get
 await mixed.getByRole("button",{name:"Agregar 2 pedido(s) al borrador"}).click();
 await p.getByText("Proveedor A · IGUAL · Bultos por confirmar",{exact:true}).waitFor();await p.getByText("Proveedor B · IGUAL · Bultos por confirmar",{exact:true}).waitFor();
 await p.getByLabel("Preferencia de triciclos para revisar",{exact:false}).selectOption("1");await p.getByRole("button",{name:"Enviar solicitud"}).click();await p.getByText("2 paquete(s) · Pendiente de revisión de TukTuk",{exact:true}).waitFor();assert.deepEqual(errors,[]);
+await p.goto("http://127.0.0.1:8920/?history=1");
+await p.getByRole("button",{name:"Mis solicitudes"}).click();
+const detailButtons=p.getByRole("button",{name:"Ver detalle registrado"});await detailButtons.first().waitFor();assert.equal(await p.getByText("Proveedor reservado",{exact:false}).count(),0);
+await detailButtons.first().click();const historyCard=p.locator("article").filter({hasText:"Solicitud 11111111"});await historyCard.getByText("En reparto · 1 entrega(s)",{exact:true}).waitFor();await historyCard.getByText("1. Receptor privado · Proveedor reservado · FICTICIO",{exact:true}).click();await historyCard.getByText("2 kg · Producto reservado",{exact:true}).waitFor();await historyCard.getByText("Observaciones: Observación reservada",{exact:true}).waitFor();await historyCard.getByRole("button",{name:"Cerrar detalle"}).click();assert.equal(await p.getByText("Producto reservado",{exact:false}).count(),0);
+const legacyCard=p.locator("article").filter({hasText:"Solicitud 22222222"});await legacyCard.getByRole("button",{name:"Ver detalle registrado"}).click();await legacyCard.getByText("1. Receptor histórico",{exact:true}).click();await legacyCard.getByText("Contenido comercial no registrado en esta solicitud histórica.",{exact:true}).waitFor();await legacyCard.getByRole("button",{name:"Cerrar detalle"}).click();
+const invalidCard=p.locator("article").filter({hasText:"Solicitud 33333333"});await invalidCard.getByRole("button",{name:"Ver detalle registrado"}).click();await invalidCard.getByText("No se pudo verificar el detalle de esta solicitud. Vuelve a intentarlo.",{exact:true}).waitFor();assert.equal(await p.getByText("Proveedor reservado",{exact:false}).count(),0);
 await p.goto("http://127.0.0.1:8920/?recovery=admin");
 await p.getByRole("button",{name:"Consultar solicitudes"}).click();
 await p.getByRole("button",{name:/Empresa ficticia.*1 entregas/}).click();
