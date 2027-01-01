@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { driverFulfillment } from "@/lib/driver-activity.mjs";
 import { getSupabaseClient } from "@/lib/supabase";
 import {
   ArrowUpRight,
@@ -152,7 +153,7 @@ function RecordMetric({
   note?: string;
   tone?: "cyan" | "emerald" | "amber";
 }) {
-  const Icon = label === "Valoración" ? Star : label === "Incidencias" ? AlertCircle : label === "Completadas" || label === "Completados" ? CheckCircle2 : Route;
+  const Icon = label === "Valoración" ? Star : label.startsWith("Incidencias") ? AlertCircle : label === "Completadas" || label === "Completados" || label === "Cumplimiento" ? CheckCircle2 : Route;
   return <div className={cn("flex min-w-0 items-start gap-2 rounded-xl border p-2.5", premiumColumnHeaderSurface, "shadow-none")}>
     <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-lg border", tone === "emerald" ? "border-emerald-500/20 bg-emerald-500/[0.06] marketplace-value-available" : tone === "amber" ? "border-amber-500/20 bg-amber-500/[0.06] marketplace-value-reserved" : "border-border-default marketplace-360-link")}><Icon className="h-4 w-4" aria-hidden="true" /></span>
     <div className="min-w-0">
@@ -211,6 +212,10 @@ export default function MarketplaceDriver360Record({
     initialPageParam: null as null | { at: string; id: string },
     getNextPageParam: (page) => page.nextCursor,
     retry: 1,
+    enabled: activeTab === "activity" || activeTab === "overview",
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => activeTab === "activity" && !query.state.error && (query.state.data?.pages.length ?? 0) <= 1 ? 60_000 : false,
   });
 
   const cancellations = useQuery({
@@ -223,6 +228,10 @@ export default function MarketplaceDriver360Record({
       return data as unknown as { driver_cancelled: number; customer_cancelled: number; verified_wait: number; reported_justified: number; review_required: number; customer_reported_driver_request: number };
     },
     retry: 1,
+    enabled: activeTab === "activity",
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: (query) => activeTab === "activity" && !query.state.error ? 60_000 : false,
   });
   const summary: MarketplaceDriverRecordSummary | null = record.data?.pages[0]?.summary ?? null;
   const history = record.data?.pages.flatMap((page) => page.items) ?? [];
@@ -231,10 +240,13 @@ export default function MarketplaceDriver360Record({
   const availableBalance = financial
     ? financial.wallet.realAvailableBalance + financial.wallet.promotionalAvailableBalance
     : null;
-  const completionRate =
-    summary && summary.services > 0
-      ? `${Math.round((summary.completed / summary.services) * 100)} %`
-      : "—";
+  const fulfillment = driverFulfillment(summary);
+  const cancellationReasons = cancellations.data ? [
+    ["Espera comprobada", cancellations.data.verified_wait],
+    ["Causas justificadas declaradas", cancellations.data.reported_justified],
+    ["Pendientes de revisión", cancellations.data.review_required],
+    ["Pidió cancelar al cliente", cancellations.data.customer_reported_driver_request],
+  ] as const : [];
   const rating =
     summary && summary.ratingCount > 0 && summary.ratingAverage != null
       ? `${summary.ratingAverage.toFixed(1)} / 5`
@@ -532,9 +544,13 @@ export default function MarketplaceDriver360Record({
               Récord profesional
             </h3>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Solo servicios reales, sin pruebas eliminadas
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Servicios reales · excluye pruebas</span>
+            <button type="button" className="rounded-lg border px-2 py-1 text-xs" disabled={record.isFetching || cancellations.isFetching}
+              onClick={() => { void record.refetch(); void cancellations.refetch(); }}>
+              {record.isFetching || cancellations.isFetching ? "Actualizando…" : "Actualizar"}
+            </button>
+          </div>
         </div>
         {record.isError ? (
           <div
@@ -547,26 +563,26 @@ export default function MarketplaceDriver360Record({
         ) : null}
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
           <RecordMetric
-            label="Servicios realizados"
+            label="Servicios asignados"
             value={summary?.services ?? "—"}
             note="Sin carreras de prueba"
           />
           <RecordMetric
             label="Completados"
             value={summary?.completed ?? "—"}
-            note={summary ? `${completionRate} finalizados` : "Consultando…"}
+            note="Finalizados o liquidados"
             tone="emerald"
           />
           <RecordMetric
             label="Valoración"
             value={rating}
-            note={summary?.ratingCount ? `${summary.ratingCount} evaluaciones` : "Sin evaluaciones"}
+            note={!summary ? "Sin datos" : summary.ratingCount ? `${summary.ratingCount} evaluaciones` : "Sin evaluaciones"}
             tone="amber"
           />
           <RecordMetric
-            label="Incidencias"
-            value={summary?.incidents ?? "—"}
-            note={summary ? `${summary.cancelled} cancelaciones` : "Consultando…"}
+            label="Activos"
+            value={summary?.active ?? "—"}
+            note="Aceptados o en curso"
           />
         </div>
         <section className="rounded-xl border border-border/60 bg-card/60 p-3 space-y-2">
@@ -574,14 +590,22 @@ export default function MarketplaceDriver360Record({
             <h3 className="text-sm font-semibold">Cancelaciones y cumplimiento</h3>
             <span className="text-xs text-muted-foreground">Sin multas automáticas</span>
           </div>
-          {cancellations.isError ? <p className="text-xs text-muted-foreground">No se pudo consultar el detalle de cancelaciones.</p> : <div className="grid grid-cols-2 gap-2 lg:grid-cols-3">
-            <RecordMetric label="Por conductor" value={cancellations.data?.driver_cancelled ?? "—"} />
-            <RecordMetric label="Por cliente" value={cancellations.data?.customer_cancelled ?? "—"} />
-            <RecordMetric label="Espera comprobada" value={cancellations.data?.verified_wait ?? "—"} />
-            <RecordMetric label="Causas justificadas declaradas" value={cancellations.data?.reported_justified ?? "—"} />
-            <RecordMetric label="Pendientes de revisión" value={cancellations.data?.review_required ?? "—"} />
-            <RecordMetric label="Pidió cancelar al cliente" value={cancellations.data?.customer_reported_driver_request ?? "—"} />
-          </div>}
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+            <RecordMetric label="Cumplimiento" tone="emerald"
+              value={fulfillment?.percent == null ? "—" : `${fulfillment.percent}%`}
+              note={fulfillment ? fulfillment.resolved ? `${fulfillment.completed} de ${fulfillment.resolved} servicios resueltos atribuibles` : "Sin servicios resueltos atribuibles" : "Sin datos suficientes"} />
+            <RecordMetric label="Por conductor" value={summary?.cancelledByDriver ?? "—"} />
+            <RecordMetric label="Por cliente" value={summary?.cancelledByCustomer ?? "—"} />
+            <RecordMetric label="Otras cancelaciones" value={summary?.cancelledOther ?? "—"} />
+          </div>
+          <p className="text-xs text-muted-foreground">El cumplimiento excluye servicios activos, cancelaciones del cliente y otras cancelaciones sin atribución. Una cancelación por conductor no determina responsabilidad.</p>
+          <p className="text-xs text-muted-foreground">Incidencias abiertas: {summary?.incidents ?? "—"}</p>
+          {cancellations.isError ? <p className="text-xs text-muted-foreground">No se pudo consultar el detalle de motivos.</p>
+            : !cancellations.data ? <p className="text-xs text-muted-foreground">Consultando motivos…</p>
+            : cancellationReasons.some(([, value]) => value > 0) ? <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                {cancellationReasons.filter(([, value]) => value > 0).map(([label, value]) => <RecordMetric key={label} label={label} value={value} />)}
+              </div>
+            : <p className="text-xs text-muted-foreground">{summary?.cancelled === 0 ? "Sin cancelaciones registradas." : "Sin motivos registrados."}</p>}
           <p className="text-xs text-muted-foreground">Los motivos declarados no son una decisión de responsabilidad. Las incidencias requieren revisión de la agencia.</p>
         </section>
         {summary && summary.testServices > 0 ? (
