@@ -515,6 +515,14 @@ Deno.serve(async (request: Request) => {
       throw new Error("MAP_ADMIN_OPERATION_INVALID");
     }
 
+    const delegatedRequestId = body?.delegated_request_id;
+    const delegatedReference = body?.delegated_authorization_reference;
+    const delegated = delegatedRequestId != null || delegatedReference != null;
+    if (delegated && (!["care_route_verify_v2","care_scheduled_route_verify_v1"].includes(operation)
+      || typeof delegatedRequestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(delegatedRequestId)
+      || typeof delegatedReference !== "string" || delegatedReference.trim().length < 5 || delegatedReference.length > 240))
+      throw new Error("DELEGATED_ROUTE_ARGUMENTS_INVALID");
+
     const projectId = String(body?.project_id ?? "").trim();
     if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new Error("PROJECT_ID_INVALID");
 
@@ -957,10 +965,13 @@ Deno.serve(async (request: Request) => {
 
       // Read the immutable saved geometry through the caller's permissions.
       // Do not accept caller-provided points, distance, duration, or fare.
-      const { data: points, error: routeError } = await userClient.rpc(
-        "admin_marketplace_scheduled_route_points",
-        { p_project_id: projectId, p_reservation_id: reservationId },
-      );
+      const { data: points, error: routeError } = delegated
+        ? await userClient.rpc("vrixora_delegated_transport_call_v1", {
+          p_project: projectId, p_action: "reservation-proof-points", p_request: delegatedRequestId,
+          p_args: { p_reservation_id: reservationId }, p_authorization_ref: delegatedReference,
+        })
+        : await userClient.rpc("admin_marketplace_scheduled_route_points",
+          { p_project_id: projectId, p_reservation_id: reservationId });
       if (routeError || !points) throw routeError ?? new Error("SCHEDULED_ROUTE_NOT_FOUND");
       if (points.verified_route_id)
         return reply({ data: { verified_route_id: points.verified_route_id } });
@@ -1009,20 +1020,17 @@ Deno.serve(async (request: Request) => {
       if (authError || !authData?.user?.id)
         throw new Error("CARE_AUTH_REQUIRED");
 
-      const { data: allowed, error: permissionError } =
-        await userClient.rpc(
-          "admin_assert_marketplace_care_publish_access",
-          { target_project_id: projectId },
+      if (!delegated) {
+        const { data: allowed, error: permissionError } = await userClient.rpc(
+          "admin_assert_marketplace_care_publish_access", { target_project_id: projectId },
         );
-
-      if (permissionError || allowed !== true)
-        throw new Error("CARE_PERMISSION_DENIED");
-
-      if (careV2) {
-        const { data: ready, error: readinessError } = await userClient.rpc(
-          "admin_marketplace_care_attested_confirmation_ready", { target_project_id: projectId },
-        );
-        if (readinessError || ready !== true) throw new Error("CARE_IMMEDIATE_V2_DISABLED");
+        if (permissionError || allowed !== true) throw new Error("CARE_PERMISSION_DENIED");
+        if (careV2) {
+          const { data: ready, error: readinessError } = await userClient.rpc(
+            "admin_marketplace_care_attested_confirmation_ready", { target_project_id: projectId },
+          );
+          if (readinessError || ready !== true) throw new Error("CARE_IMMEDIATE_V2_DISABLED");
+        }
       }
 
       const readPoint = (raw: any) => {
@@ -1059,6 +1067,21 @@ Deno.serve(async (request: Request) => {
         (serviceCode !== "passenger" && requestedPassengers != null)))
         throw new Error("CARE_PASSENGER_COUNT_INVALID");
       const passengers = serviceCode === "passenger" ? (careV2 ? requestedPassengers as number : 1) : null;
+      if (delegated) {
+        if (!careV2 || serviceCode !== "passenger" || comfort
+          || !["motorcycle","bicitaxi","tricycle","light_car"].includes(vehicleCode))
+          throw new Error("DELEGATED_CARE_MODALITY_UNAVAILABLE");
+        // The ticket is scoped to this authenticated actor, exact route and
+        // short expiry. Its insert guard rechecks grant/revocation after Mapbox.
+        const { data: ticket, error: ticketError } = await userClient.rpc(
+          "vrixora_delegated_transport_call_v1", {
+            p_project: projectId, p_action: "care-proof-ticket", p_request: delegatedRequestId,
+            p_args: {target_origin_point:origin,target_destination_point:destination,target_vehicle_category_code:vehicleCode,target_passenger_count:passengers},
+            p_authorization_ref: delegatedReference,
+          }
+        );
+        if (ticketError || ticket?.proof_ticket !== delegatedRequestId) throw new Error("DELEGATED_CARE_TICKET_DENIED");
+      }
       if (comfort) {
         const { data: settings, error: settingsError } = await userClient.rpc(
           "admin_get_marketplace_comfort_settings", { target_project_id: projectId },
@@ -1158,6 +1181,7 @@ Deno.serve(async (request: Request) => {
           recommended_price: price,
           cargo_weight_kg: cargoWeight,
           ...(careV2 ? { care_immediate_v2: true, passenger_count: passengers } : {}),
+          ...(delegated ? { delegated_request_id: delegatedRequestId } : {}),
         })
         .select("id")
         .single();

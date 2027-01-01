@@ -1,0 +1,130 @@
+// Disposable PGlite with canonical Care/scheduled source functions, synthetic
+// prerequisite relations, deterministic pricing/native dispatch fixtures (not
+// production). Never uses a network or a real identity/session.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const p=process.env.DELEGATED_PGLITE_MODULE;if(!p)throw Error('DELEGATED_PGLITE_MODULE required');
+const {PGlite}=await import(p);
+const {pgcrypto}=await import(new URL('./contrib/pgcrypto.js',pathToFileURL(p)));
+const read=path=>fs.readFile(new URL('../'+path,import.meta.url),'utf8');
+const ids=Array.from({length:12},(_,i)=>'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
+const [owner,delegate,driver,project,customer,ordinary,req1,req2,req3,req4]=ids;
+test('actual Care and private reservation canonical functions from source use scoped actor, proof tickets, exact price and consent',async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});try{
+ const fixture=await read('supabase/verification/marketplace_care_manual_price_fixture.sql');
+ await db.exec(fixture.slice(fixture.indexOf('create role'),fixture.indexOf('\\ir')).replace('create extension pgcrypto schema extensions;','create extension pgcrypto schema extensions;')+'\ncreate role service_role;');
+ await db.exec(await read('supabase/migrations/20261109233324_marketplace_care_whatsapp_manual_quote.sql'));
+ await db.exec(await read('supabase/migrations/20261226140000_marketplace_care_manual_price.sql'));
+ const immediate=await read('supabase/verification/marketplace_care_immediate_v2_fixture.sql');
+ await db.exec(immediate.slice(immediate.indexOf('alter table public.jobs add column'),immediate.indexOf('\\ir ../migrations/20261226163000')));
+ await db.exec(await read('supabase/migrations/20261226163000_marketplace_care_immediate_passengers_attestation.sql'));
+ await db.exec(await read('supabase/migrations/20261226170000_marketplace_care_natural_acceptance.sql'));
+ await db.exec(`
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,deleted_at timestamptz,is_anonymous boolean,banned_until timestamptz);
+ grant usage on schema auth,app_private to authenticated;
+ alter table public.projects add column owner_id uuid;
+ alter table public.customers add column created_at timestamptz default now();
+ alter table public.customers alter column id set default gen_random_uuid();
+ create table public.profiles(id uuid primary key,display_name text not null,phone text);
+ create table public.driver_profiles(project_id uuid references public.projects(id),user_id uuid references public.profiles(id),status text,activated_at timestamptz,suspended_at timestamptz,primary key(project_id,user_id));
+ create table public.vehicle_categories(project_id uuid,code text,active boolean,primary key(project_id,code));
+ create table public.vehicles(project_id uuid,id text,category_code text,marketplace_status text,deleted_at timestamptz,primary key(project_id,id));
+ create table public.driver_vehicle_assignments(project_id uuid,driver_user_id uuid,vehicle_id text,is_active boolean,is_available boolean,accepting_jobs boolean);
+ create table public.vehicle_services(project_id uuid,vehicle_id text,service_code text,enabled boolean);
+ create function app_private.has_project_permission(pid uuid,p text) returns boolean language sql stable security definer set search_path='' as $$select exists(select 1 from public.project_members m where m.project_id=pid and m.user_id=auth.uid() and m.role in ('owner','admin','support'))$$;
+ create function app_private.tuktuk_company_actor() returns uuid language sql stable security definer set search_path='' as $$select id from auth.users where id=auth.uid() and email_confirmed_at is not null$$;
+ create function app_private.tuktuk_company_manager(p_project uuid) returns boolean language sql stable security definer set search_path='' as $$select app_private.has_project_permission(p_project,'members.manage')$$;
+ create table public.tuktuk_company_accounts(id uuid primary key,project_id uuid,active boolean);
+ -- Core v1 company/driver branches are not tested in this fixture; exact
+ -- driver guard anchors are prerequisite-only stubs (actual tested in #657).
+ create function public.admin_get_marketplace_driver_360(target_project_id uuid,target_driver_user_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
+  perform app_private.require_project_permission(target_project_id,'marketplace.view');return '{}'::jsonb;
+ end$$;
+ create function public.admin_get_marketplace_driver_record(target_project_id uuid,target_driver_user_id uuid,target_limit integer,target_before_created_at timestamptz,target_before_job_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
+  perform app_private.require_project_permission(target_project_id, 'marketplace.view');return '{}'::jsonb;
+ end$$;
+ create function public.admin_get_marketplace_driver_financial_360(target_project_id uuid,target_driver_user_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
+  perform app_private.require_project_permission(
+    target_project_id,
+    'payments.manage'
+  );return '{}'::jsonb;
+ end$$;
+ insert into public.projects values ('${project}','tuktuk-control','${owner}');
+ insert into auth.users values ('${owner}','owner@example.test',now(),null,false,null),('${delegate}','delegate@example.test',now(),null,false,null),('${driver}','driver@example.test',now(),null,false,null);
+ insert into public.project_members values('${project}','${owner}','owner');
+ insert into public.profiles values('${owner}','Owner',null),('${delegate}','Delegate',null),('${driver}','Driver',null);
+ insert into public.customers(project_id,id,display_name,whatsapp_phone) values('${project}','${customer}','Fixture','+5355555555');
+ insert into public.driver_profiles values('${project}','${driver}','active',now(),null);
+ insert into public.vehicle_categories values('${project}','tricycle',true);
+ insert into public.vehicles values('${project}','vehicle-fixture','tricycle','active',null);
+ insert into public.driver_vehicle_assignments values('${project}','${driver}','vehicle-fixture',true,true,true);
+ insert into public.vehicle_services values('${project}','vehicle-fixture','passenger',true);
+ `);
+ await db.exec(await read('supabase/migrations/20261217183619_marketplace_private_scheduled_assignments.sql'));
+ await db.exec(await read('docs/security/marketplace-scheduled-route-proof-candidate.sql'));
+ await db.exec(await read('docs/security/marketplace-scheduled-customer-confirmation-candidate.sql'));
+ // Actual augmented reservation list contract, with fixture empty native
+ // commercial link tables; no commercial acceptance in this test.
+ await db.exec("create table app_private.marketplace_scheduled_commercial_links(project_id uuid,assignment_id uuid,job_id uuid,driver_id uuid);create table app_private.marketplace_scheduled_commercial_policy(project_id uuid,enabled boolean)");
+ await db.exec(await read('docs/security/marketplace-scheduled-real-job-views-candidate.sql'));
+ const extract=async(file,name,delimiter='\\$fn\\$')=>{const text=await read('supabase/migrations/'+file);const match=text.match(new RegExp('create or replace function public\\.'+name+'\\([\\s\\S]+?'+delimiter+';','i'));if(!match)throw Error('source missing '+name);await db.exec(match[0]);};
+ await extract('20261031002958_marketplace_care_phase2_verified_20261030.sql','admin_lookup_marketplace_care_customer');
+ await extract('20261031002958_marketplace_care_phase2_verified_20261030.sql','admin_register_marketplace_care_customer');
+ // Load exact job-detail guard from source; full incident/payment detail
+ // schema is absent and this particular read is not exercised.
+ const detail=await read('supabase/migrations/20260914190000_tuktuk_marketplace_admin_operations.sql');
+ const match=detail.match(/create or replace function public\.admin_get_marketplace_job_detail\([\s\S]+?\$\$;/i);
+ await db.exec('set check_function_bodies=off;'+match[0]+';set check_function_bodies=on;');
+ await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
+ await db.exec(await read('docs/security/vrixora-delegated-transport-v1-candidate.sql'));
+ await db.query('insert into app_private.marketplace_scheduled_assignment_policy values($1,true)',[project]);
+ await db.query('insert into app_private.marketplace_care_immediate_v2_policy(project_id,enabled) values($1,true)',[project]);
+ const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[v]);};
+ await actor(owner);
+ for(const action of ['customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-proof-ticket']){
+  await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,action]);
+ }
+ await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
+ const write=['customer-register','reservation-create','reservation-proof-points','reservation-confirm','care-prepare','care-prepare-manual','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-proof-ticket'];
+ const invoke=(action,args)=>db.query('select public.vrixora_delegated_transport_call_v1($1,$2,gen_random_uuid(),$3::jsonb,$4) as r',[project,action,JSON.stringify(args),write.includes(action)?'Orden fixture':null]).then(r=>r.rows[0].r);
+ await actor(delegate);
+ assert.equal((await invoke('customer-lookup',{target_phone:'55555555'})).customer.id,customer);
+ assert.equal((await invoke('customer-register',{target_phone:'55555556',target_display_name:'Nuevo fixture'})).created,true);
+ assert.equal((await invoke('customer-register',{target_phone:'55555556',target_display_name:'Nuevo fixture'})).created,false);
+ assert.equal(await invoke('reservation-ready',{}),true);
+ assert.equal((await invoke('reservation-drivers',{p_vehicle_code:'tricycle'}))[0].id,driver);
+ const pickup=(await db.query("select now()+interval '2 hours' as t")).rows[0].t;
+ const reservationArgs={p_customer_id:customer,p_driver_id:driver,p_origin_text:'Origen',p_origin_lat:23.11,p_origin_lng:-82.36,p_destination_text:'Destino',p_destination_lat:23.12,p_destination_lng:-82.37,p_vehicle_code:'tricycle',p_pickup_at:new Date(pickup).toISOString(),p_duration_minutes:30,p_price_cup:3500,p_notes:'Dos pasajeros',p_idempotency_key:req1};
+ const reservation=await invoke('reservation-create',reservationArgs);assert.equal(reservation.status,'pending');
+ assert.equal((await invoke('reservation-create',reservationArgs)).id,reservation.id);
+ await assert.rejects(invoke('reservation-confirm',{p_reservation_id:reservation.id,p_price_cup:3500,p_pickup_at:reservationArgs.p_pickup_at,p_channel:'phone'}),/SCHEDULED_PROOF_REQUIRED/);
+ await invoke('reservation-proof-points',{p_reservation_id:reservation.id});
+ // Emulate already-trusted provider inserting its receipt in the disposable
+ // database as fixture owner, never grant or use a real service-role secret.
+ await db.exec('reset role');await db.query('select public.service_record_marketplace_scheduled_route($1,$2,$3,23.11,-82.36,23.12,-82.37,5900,1200)',[project,reservation.id,delegate]);
+ await actor(delegate);assert.equal((await invoke('reservation-confirm',{p_reservation_id:reservation.id,p_price_cup:3500,p_pickup_at:reservationArgs.p_pickup_at,p_channel:'phone'})).reservation_id,reservation.id);
+ const row=(await invoke('reservation-list',{})).find(r=>r.id===reservation.id);assert.equal(row.route_verified,true);assert.equal(row.customer_confirmed,true);assert.equal(row.price_cup,3500);
+ assert.equal(await invoke('care-ready',{}),true);
+ const facts={target_origin_point:{lat:23.11,lon:-82.36},target_destination_point:{lat:23.12,lon:-82.37},target_vehicle_category_code:'tricycle',target_passenger_count:2};
+ const ticket=await invoke('care-proof-ticket',facts);
+ await db.exec('reset role');
+ const proof=await db.query("insert into public.marketplace_admin_care_verified_routes(project_id,actor_user_id,service_code,vehicle_category_code,origin_point,destination_point,distance_km,duration_seconds,recommended_price,care_immediate_v2,passenger_count,delegated_request_id) values($1,$2,'passenger','tricycle',$3,$4,5.9,1200,1975,true,2,$5) returning id",[project,delegate,JSON.stringify(facts.target_origin_point),JSON.stringify(facts.target_destination_point),ticket.proof_ticket]);
+ await actor(delegate);
+ const prepared=await invoke('care-prepare',{target_customer_id:customer,target_request_key:req2,target_verified_route_id:proof.rows[0].id,target_expected_price:1975,target_origin_text:'Origen',target_destination_text:'Destino',target_notes:'Dos pasajeros'});
+ assert.equal(prepared.expected_price,1975);assert.equal(prepared.passenger_count,2);
+ await invoke('care-mark-sent',{target_quote_id:prepared.id});
+ const accepted=await invoke('care-confirm',{target_quote_id:prepared.id,target_confirmation_channel:'whatsapp',target_confirmation_evidence:'ACEPTO',target_confirmed_facts:true});
+ assert.equal(accepted.status,'accepted');
+ const nextTicket=await invoke('care-proof-ticket',facts);
+ await db.exec('reset role');
+ const p2=(await db.query("insert into public.marketplace_admin_care_verified_routes(project_id,actor_user_id,service_code,vehicle_category_code,origin_point,destination_point,distance_km,duration_seconds,recommended_price,care_immediate_v2,passenger_count,delegated_request_id) values($1,$2,'passenger','tricycle',$3,$4,5.9,1200,1975,true,2,$5) returning id",[project,delegate,JSON.stringify(facts.target_origin_point),JSON.stringify(facts.target_destination_point),nextTicket.proof_ticket])).rows[0].id;
+ await actor(delegate);
+ const published=await invoke('care-publish',{target_quote_id:prepared.id,target_verified_route_id:p2});assert.equal(published.status,'published');assert.equal(published.final_price,1975);
+ await assert.rejects(db.query('select public.admin_list_marketplace_whatsapp_quotes($1)',[project]),/PERMISSION_DENIED/);
+ const lostTicket=await invoke('care-proof-ticket',facts);
+ await actor(owner);await db.query('select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,false,null)',[project,delegate,'care-proof-ticket']);
+ await db.exec('reset role');await assert.rejects(db.query("insert into public.marketplace_admin_care_verified_routes(project_id,actor_user_id,service_code,vehicle_category_code,origin_point,destination_point,distance_km,duration_seconds,recommended_price,care_immediate_v2,passenger_count,delegated_request_id) values($1,$2,'passenger','tricycle',$3,$4,5.9,1200,1975,true,2,$5)",[project,delegate,JSON.stringify(facts.target_origin_point),JSON.stringify(facts.target_destination_point),lostTicket.proof_ticket]),/DELEGATED_PROOF_GRANT_DENIED/);
+ }finally{await db.close();}
+});

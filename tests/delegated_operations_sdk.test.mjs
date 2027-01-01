@@ -170,7 +170,7 @@ test('driver summary strips private profile details, wallet uses existing financ
   const w=await x.client.execute('driver-wallet',{driver_id:customer});assert.equal(w.wallet.real_available_balance,321.95);assert.equal(w.credit_debt_not_available_in_projection,true);assert.ok(!JSON.stringify(w).includes('secret'));
 });
 test('scheduled reservation uses server UTC and Havana civil time, exact price and route readback; no radar or duplicate',async()=>{
-  const f={customer_id:customer,driver_id:actor,vehicle:'tricycle',pickup_at:'2027-01-02T16:00:00Z',pickup_local:'2027-01-02T12:00',price_cup:6799,origin:route.origin,destination:route.destination,duration_minutes:32,notes:'Dos pasajeros',points_reviewed:true};
+  const f={customer_id:customer,driver_id:actor,vehicle:'tricycle',pickup_at:'2027-01-02T16:00:00.000Z',pickup_local:'2027-01-02T12:00',price_cup:6799,origin:route.origin,destination:route.destination,duration_minutes:32,notes:'Dos pasajeros',points_reviewed:true};
   let r;
   const x=fixture({
     marketplace_server_time_v1:({body})=>{assert.deepEqual(body,{});return makeResponse('2027-01-01T12:00:00Z');},
@@ -189,11 +189,16 @@ test('scheduled reservation uses server UTC and Havana civil time, exact price a
   await reject(x.client.execute('admin_cancel_assisted_marketplace_job',{}),'OPERATION_NOT_ALLOWLISTED');
 });
 
-test('delegated transport uses only exact static gateway and refuses unimplemented Care, reservations, or maps with no fallback',async()=>{
+test('delegated transport uses exact static gateways and refuses unmapped operations without fallback',async()=>{
   const calls=[];
   const fetchImpl=async(url,opts)=>{
     const endpoint=new URL(url).pathname.split('/').at(-1),body=opts.body?JSON.parse(opts.body):null;calls.push({endpoint,body});
     if(endpoint==='user')return makeResponse({id:actor,role:'authenticated'});
+    if(endpoint==='vrixora_delegated_transport_call_v1'){
+      if(body.p_action==='customer-lookup')return makeResponse({found:false,phone:body.p_args.target_phone});
+      if(body.p_action==='care-ready')return makeResponse(false);
+      if(body.p_action==='reservation-ready')return makeResponse(false);
+    }
     if(endpoint==='vrixora_delegated_operator_call_v1'){
       assert.equal(body.p_project,PROJECT_ID);assert.equal(body.p_action,'company-profile');assert.deepEqual(body.p_args,{p_company:customer});
       assert.match(body.p_request,/^[0-9a-f-]{36}$/);
@@ -203,10 +208,11 @@ test('delegated transport uses only exact static gateway and refuses unimplement
   };
   const client=createOpsClient({...config,transportMode:'delegated-v1'},fetchImpl);
   assert.equal((await client.execute('company-profile',{company_id:customer})).name,'Empresa');
-  await reject(client.execute('lookup-customer',{phone:'55555555'}),'DELEGATED_ACTION_NOT_AVAILABLE');
-  await reject(client.execute('geocode',{query:'direccion'}),'DELEGATED_MAP_NOT_AVAILABLE');
-  await reject(client.execute('reservation-status',{reservation_id:reservation}),'DELEGATED_ACTION_NOT_AVAILABLE');
-  assert.equal(calls.filter(c=>c.endpoint!=='user').length,1);
+  assert.equal((await client.execute('lookup-customer',{phone:'55555555'})).found,false);
+  await reject(client.execute('geocode',{query:'direccion'}),'CARE_IMMEDIATE_V2_NOT_READY');
+  await reject(client.execute('reservation-status',{reservation_id:reservation}),'SCHEDULED_ASSIGNMENTS_NOT_READY');
+  await reject(client.execute('overview',{}),'DELEGATED_ACTION_NOT_AVAILABLE');
+  assert.equal(calls.filter(c=>c.endpoint!=='user').length,4);
 });
 
 test('delegated write persists only authorization reference on gateway receipt, not owner credentials',async()=>{

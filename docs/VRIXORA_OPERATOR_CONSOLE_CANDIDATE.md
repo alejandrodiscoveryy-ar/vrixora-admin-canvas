@@ -188,3 +188,67 @@ instaladas, construir una réplica mínima con dependencias reales y después
 ejecutar preproducción completa sin registros personales, casos negativos,
 lectura posterior y pruebas de carreras concurrentes. No se activan
 acciones no validadas, no se solicitan credenciales para módulos pendientes.
+
+### Fase transporte: candidato compilable (no instalado)
+
+El candidato amplía las 11 acciones existentes con un gateway estático de 20
+acciones de Atención al cliente/reserva privada y otro de 3 acciones de
+asignación directa. Los identificadores son scopes exactos, no permisos
+administrativos globales. Se mantienen sin registrar los SQL bajo
+`docs/security/`: requieren revisión, staging y decisión de activación
+independiente, en orden núcleo → transporte → asignación directa. Ninguna
+acción se concede ni se activa por integrar el código fuente.
+
+En la misma consola autenticada, las tres vistas tipadas permiten buscar o
+registrar cliente, buscar ubicaciones por el proveedor oficial, cotizar,
+preparar o corregir y recuperar una oferta, marcar su envío, documentar la
+aceptación real y publicar una vez; programar reserva privada usando reloj
+servidor y consentimiento; o dirigir **la misma carrera publicada** a un
+conductor elegible con prueba de su aceptación real e importe exacto. El
+operador necesita los scopes de lectura y preparación asociados además de la
+acción final. La acción directa aún requiere UUID de carrera obtenido de una
+consulta autorizada; no hay buscador delegado por referencia ni se sustituye
+por crear otra carrera. Las reservas abiertas y cancelaciones no están
+cubiertas en esta fase. La confirmación de una reserva privada por el
+conductor sigue siendo una acción en su app. En caso de respuesta incierta,
+consultar el estado antes de repetir; nunca repetir una escritura
+automáticamente. No se usa JSON libre, SQL, ni un prompt de navegador por
+acción. No se exporta la sesión de Supabase del navegador.
+
+La prueba corta de ruta tiene un ticket de 45 segundos ligado al actor,
+proyecto, puntos, vehículo y pasajeros. La adaptación del Edge gateway
+existente reconoce únicamente las dos operaciones de verificación registradas,
+valida el ticket con el cliente autenticado y el servidor vuelve a comprobar
+permiso y alcance al guardar la prueba. Se conserva el servicio interno
+existente; no se entrega su credencial al operador. Después se consume el
+ticket y se exige la prueba exacta para la escritura.
+
+Comprobado en catálogo de producción **solo metadatos `pg_proc`**:
+las 25 firmas canónicas consultadas existen; los 11 anclajes exactos de
+las guardas propuestos aparecen una sola vez; los helpers privados de
+aceptación nativa y registro de ruta programada no son ejecutables por
+`authenticated`; los nuevos gateways delegados siguen ausentes. Esta
+comprobación no incluye datos de clientes ni cambios reales, y no sustituye
+una comparación de definiciones completas ni una prueba del esquema desplegado.
+Las pruebas PGlite usan las funciones Care/reserva y asignación directa reales
+del repositorio y dependencias sintéticas (precio/proveedor/despacho en
+fixture); no reproducen todos los servicios externos ni el esquema íntegro de
+producción. El detalle nativo de job se carga para validar la guarda pero no se
+prueba íntegramente en ese fixture. La consola se prueba en Chromium con un
+backend sintético y el mismo motor de flujo que el SDK. Antes de habilitar:
+validar el conjunto completo de dependencias, revisión de seguridad y RLS,
+competencia de aceptaciones, verificación de ruta oficial end-to-end,
+revocación, auditabilidad y actor real en staging separado. La ruta de
+consola permanece deshabilitada por defecto y no existe todavía una identidad
+operadora delegada efectiva ni accesos concedidos; no se han creado cuentas,
+secretos, carreras, reservas ni operaciones de dinero en producción.
+
+La alternativa Plus sigue siendo una única consola en navegador cloud con
+sesión autorizada; puede caducar. No concede una integración API persistente
+ni acceso autónomo a todos los módulos. Persisten los límites de credenciales
+seguras y de acceso Connector/runtime documentados arriba. Siguientes fases:
+Empresa pedidos/rutas/paquetería, administración de conductor/vehículo y
+verificación, conciliación recargas/transferencias con evidencia real,
+reportes incidencias y cancelaciones, tarifas y demás ámbitos según catálogo.
+No habilitar funciones sensibles por equivalencia de nombres ni permisos
+amplios; cada operación requiere contrato estrecho y pruebas propias.

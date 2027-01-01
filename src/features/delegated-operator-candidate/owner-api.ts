@@ -1,4 +1,5 @@
 import {getSupabaseClient} from '@/lib/supabase';
+import {TRANSPORT_GRANTS} from './browser-workflow-api';
 import {ACTIONS,PROJECT_ID} from './console-model.mjs';
 export type Grant={actor_id:string;action:string;expires_at:string;revoked_at:string|null;approved_by:string};
 export type OwnerState={server_time:string;enabled:boolean;grants:Grant[];recent_audit:Record<string,unknown>[]};
@@ -26,7 +27,7 @@ export function createOwnerAPI():OwnerAPI{
    if(error)throw Error('ESTADO_NO_CONFIRMADO');const observed=await status();if(observed.enabled!==value)throw Error('ESTADO_NO_CONFIRMADO');return observed;
   },
   async grant(actor,action,days){
-   if(!id.test(actor)||!Object.hasOwn(ACTIONS,action)||(days!==null&&(!Number.isInteger(days)||days<1||days>29)))throw Error('DATOS_DE_CONCESIÓN_INVÁLIDOS');
+   if(!id.test(actor)||(!Object.hasOwn(ACTIONS,action)&&!Object.hasOwn(TRANSPORT_GRANTS,action))||(days!==null&&(!Number.isInteger(days)||days<1||days>29)))throw Error('DATOS_DE_CONCESIÓN_INVÁLIDOS');
    const current=await status();
    // Server checks real owner, identity, expiry and exact action. 29-day UI
    // limit leaves time tolerance under the server's 30-day maximum.

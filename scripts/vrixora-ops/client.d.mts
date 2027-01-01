@@ -9,7 +9,7 @@ export type PriceFacts = {customer_id:UUID;request_key:UUID;route:PassengerRoute
 export type Authorization = {approved_by:string;source_reference:string;intent_sha256:string};
 export type DelegatedSession = {actorId:UUID;projectId:typeof PROJECT_ID;accessToken:string;publishableKey:string;transportMode?:'canonical'|'delegated-v1'};
 export type QuoteSummary = {id:UUID;request_key:UUID;customer_id:UUID;status:'quoted'|'sent'|'accepted'|'published'|'superseded';from:string;to:string;vehicle:Vehicle;passenger_count:number;price_mode:'platform'|'manual';platform_price:number|null;agreed_price:number;origin_point:Omit<GeoPoint,'label'>;destination_point:Omit<GeoPoint,'label'>;manual_reason:string|null;notes:string|null;expires_at:string;care_immediate_v2:boolean};
-export type JobSummary = {job_id:UUID;status:string;final_price:number;currency:string;expires_at:string|null;driver_user_id:UUID|null;scheduled_for:string|null;passenger_count:number|null;origin:string|null;destination:string|null;commission_reserved:number|null;commission_status:string|null};
+export type JobSummary = {job_id:UUID;status:string;final_price:number;currency:string;expires_at:string|null;driver_user_id:UUID|null;vehicle_id?:string|null;scheduled_for:string|null;passenger_count:number|null;origin:string|null;destination:string|null;commission_reserved:number|null;commission_status:string|null};
 export type EntityKind = 'quote'|'open_offer'|'assignment'|'job'|'request';
 export type ReferenceResult = {reference:Reference;entity_kind:EntityKind;entity_id:UUID;job_id:UUID|null};
 export type Customer = {id:UUID;display_name:string;whatsapp_phone:string};
@@ -17,6 +17,8 @@ export type ScheduledFacts = {customer_id:UUID;driver_id:UUID;vehicle:Exclude<Ve
 export type CompanyRevision={company_id:UUID;expected_version:number};
 export type JournalRevision=CompanyRevision&{journal_id:UUID;request_key:UUID};
 export interface OperationInputs {
+  'direct-drivers':{job_id:UUID};
+  'direct-assign':{job_id:UUID;driver_id:UUID;vehicle_id:string;expected_price:number;channel:'phone'|'whatsapp'|'in_person';driver_confirmation_evidence:string;driver_confirmed:true;request_key:UUID};
   'server-time':Record<string,never>;
   'driver-summary':{driver_id:UUID};
   'driver-wallet':{driver_id:UUID};
@@ -54,6 +56,8 @@ export interface OperationInputs {
   'company-profile':{company_id:UUID};
 }
 export interface OperationResults {
+  'direct-drivers':{job:JobSummary;candidates:Array<{driver_id:UUID;vehicle_id:string;display_name:string;vehicle_label:string|null}>};
+  'direct-assign':JobSummary;
   'server-time':{server_time:string;havana_local:string};
   'driver-summary':{driver_id:UUID;display_name:string;status:string;jobs_summary:unknown;ratings:unknown;incidents:number};
   'driver-wallet':{driver_id:UUID;currency:'CUP';wallet:Record<string,number>;credit_debt_not_available_in_projection:true};
@@ -91,7 +95,7 @@ export interface OperationResults {
   'company-profile':unknown;
 }
 export type Operation = keyof OperationInputs;
-export type WriteOperation = 'company-rename'|'company-contact'|'company-contract-terms'|'company-manual-terms'|'company-adjust-journal'|'company-record-journal'|'reservation-create'|'reservation-verify-route'|'reservation-confirm-customer'| 'register-customer'|'prepare-quote'|'correct-quote'|'mark-sent'|'confirm-quote'|'publish-quote'|'ensure-reference';
+export type WriteOperation = 'direct-assign'| 'company-rename'|'company-contact'|'company-contract-terms'|'company-manual-terms'|'company-adjust-journal'|'company-record-journal'|'reservation-create'|'reservation-verify-route'|'reservation-confirm-customer'| 'register-customer'|'prepare-quote'|'correct-quote'|'mark-sent'|'confirm-quote'|'publish-quote'|'ensure-reference';
 export type ReadOperation = Exclude<Operation,WriteOperation>;
 export interface OpsClient {
   execute<K extends WriteOperation>(operation:K,input:OperationInputs[K],authorization:Authorization):Promise<OperationResults[K]>;
