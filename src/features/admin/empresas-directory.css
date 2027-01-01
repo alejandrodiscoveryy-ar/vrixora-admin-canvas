@@ -261,3 +261,12 @@
 .empresas-directory.company-360 .company-360-nav button[aria-pressed=true]{background:#e5a84e;color:#21170a;border-color:#e5a84e;font-weight:750}
 .empresas-directory.company-360 .company-360-nav button:focus-visible{outline:2px solid #ffe6a1;outline-offset:2px}
 .dark .empresas-directory.company-360 .company-360-nav,[data-theme=dark] .empresas-directory.company-360 .company-360-nav{background:#303b49;border-color:#475366}
+
+/* Honest segment proportions, discrete separators, visual depth without distortion. */
+.empresas-directory .company-outcome-donut{position:relative;isolation:isolate;background:var(--co-card);filter:drop-shadow(0 3px 4px #15243c15)}
+.empresas-directory .company-outcome-ring{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible}
+.empresas-directory .company-outcome-donut>div{width:63%;background:var(--co-card);border:1px solid var(--co-edge);box-shadow:inset 0 2px 5px #15243c0b;gap:2px}
+.empresas-directory .company-outcome-donut strong{font-size:27px;font-weight:800;letter-spacing:-1px;color:var(--co-ink)}
+.empresas-directory .company-outcome-donut small{font-size:10px;font-weight:600}
+.empresas-directory .company-outcome-line i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px var(--co-surface)}
+.empresas-directory .company-outcome-line b{min-width:24px;text-align:center;border-radius:5px;background:var(--co-surface);padding:2px 5px;font-size:12px;color:var(--co-ink)}
