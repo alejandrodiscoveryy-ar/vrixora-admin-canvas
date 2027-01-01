@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { MetricCard } from "@/components/admin/MetricCard";
 import PulseFinanceLayout from "./PulseFinanceLayout";
+import AgencyCommissionCollections from "./AgencyCommissionCollections";
 import { PulseBlock, PulseDashboardLayout, PULSE_KPI_GRID } from "./PulseDashboardLayout";
 import { Link } from "@tanstack/react-router";
 import {
@@ -234,7 +235,7 @@ export default function MarketplacePulseDecisions({
               </PulseMetricLink>
             </>}
           />
-          {!canAnalytics ? <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p> : null}
+          {canAnalytics ? <AgencyCommissionCollections projectId={projectId} marketplace={commissions}/> : <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p>}
         </PulseBlock>
       ) : null}
       </PulseDashboardLayout>
