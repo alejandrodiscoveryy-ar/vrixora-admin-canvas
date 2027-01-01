@@ -10,6 +10,7 @@ const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
 const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
 const operationalReads=src('vrixora-delegated-operational-reads-v1-candidate.sql');
 const transport=src('vrixora-delegated-transport-v1-candidate.sql');
+const assignmentRelease=src('vrixora-delegated-release-assignment-v1-candidate.sql');
 const direct=src('vrixora-delegated-direct-assignment-v1-candidate.sql');
 const careRelease=src('vrixora-delegated-release-care-v1-candidate.sql');
 const companyWrites=src('vrixora-delegated-release-company-writes-v1-candidate.sql');
@@ -179,6 +180,16 @@ const directDependencies=[
  ["public.admin_marketplace_direct_assignment_ready_v1(uuid)","7524b75b56f890e31837c5d815e06cf5",true,"s",true,false],
  ["app_private.guard_marketplace_direct_assignment_notice_v1()","fa6598d047a6060c3e4e574710b7076f",true,"v",false,false]
 ];
+const installedDirectDependencies=[
+ ["app_private.accept_job_with_attested_actor_v1(uuid,text,uuid,boolean,uuid,uuid,numeric,text,text,boolean)","c1d01eff8dc8b3994993b95313471dc3",true,"v",false,false],
+ ["app_private.guard_marketplace_direct_assignment_notice_v1()","fa6598d047a6060c3e4e574710b7076f",true,"v",false,false],
+ ["public.admin_assign_marketplace_job_attested_v1(uuid,uuid,uuid,text,numeric,text,text,boolean,uuid)","66503c70741028d610481ddc03a0be44",true,"v",true,false],
+ ["public.admin_list_marketplace_direct_assignment_drivers_v1(uuid,uuid)","782558e789f89254fd7846b93b14ac1c",true,"s",true,false],
+ ["public.admin_marketplace_direct_assignment_ready_v1(uuid)","33b87055aa4c0696ea62296c984a4680",true,"s",true,false],
+ ["public.vrixora_delegated_direct_call_v1(uuid,text,uuid,jsonb,text)","5c06c66566440309351227c9992ae42d",true,"v",true,false],
+ ["public.vrixora_owner_grant_reviewed_operations_v1(uuid,uuid,text[],timestamp with time zone)","3719edf73f888e68921fca139b98845f",true,"v",true,false],
+ ["public.vrixora_owner_set_delegated_action_v1(uuid,uuid,text,boolean,timestamp with time zone)","4ae3de93ee669a07522fb82b930e5215",true,"v",true,false]
+];
 function guard(expected){
  const values=expected.map(([signature,md5,definer,volatility,auth,service=false])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+","+service+")").join(',\n');
  return `do $rollout_guard$
@@ -211,6 +222,7 @@ const stages={
  'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies]),
  'operational-reads':()=>render(operationalReads,[...installedCore,...nextReadDependencies,...operationalReadDependencies]),
  'company-writes':()=>render(companyWrites,[...installedReadCore,...companyWriteDependencies]),
+ 'assignment-release':()=>render(assignmentRelease,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedDirectDependencies]),
  'direct-install':()=>render(direct,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies,...directDependencies,['public.vrixora_owner_grant_reviewed_operations_v1(uuid,uuid,text[],timestamptz)',body(careRelease,'public.vrixora_owner_grant_reviewed_operations_v1'),true,'v',true]]).replace('end $rollout_guard$;',`end $rollout_guard$;
  do $direct_stage$
  begin
@@ -236,5 +248,5 @@ const stages={
  end $transport_stage$;`)
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install|assignment-release\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());

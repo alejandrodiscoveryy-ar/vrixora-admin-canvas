@@ -33,6 +33,7 @@ export const ACTIONS=Object.freeze({
 export const OPERATIONAL_READ_ACTIONS=Object.freeze(['driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','care-job-detail']);
 export const BATCH_READ_ACTIONS=Object.freeze(['company-profile','company-contract-history','company-journals','driver-summary','driver-wallet',...OPERATIONAL_READ_ACTIONS]);
 export const BATCH_CARE_ACTIONS=Object.freeze([...BATCH_READ_ACTIONS, ...Object.keys(ACTIONS).filter(x=>ACTIONS[x].write), 'customer-lookup','customer-register','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-proof-ticket']);
+export const BATCH_ASSIGNMENT_ACTIONS=Object.freeze([...BATCH_CARE_ACTIONS,'reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','direct-ready','direct-drivers','direct-assign']);
 export function prepare(action, values, evidence=''){
  const d=Object.hasOwn(ACTIONS,action)?ACTIONS[action]:null;
  if(!d||!values||typeof values!=='object'||Object.keys(values).some(k=>!d.fields.some(f=>f.key===k)))throw Error('ACCIÓN_O_CAMPOS_NO_PERMITIDOS');

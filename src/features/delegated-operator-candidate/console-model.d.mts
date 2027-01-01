@@ -4,6 +4,7 @@ export type Plan={action:string;args:Readonly<Record<string,string|number|boolea
 export const OPERATIONAL_READ_ACTIONS:readonly string[];
 export const BATCH_READ_ACTIONS:readonly string[];
 export const BATCH_CARE_ACTIONS:readonly string[];
+export const BATCH_ASSIGNMENT_ACTIONS:readonly string[];
 export const ACTIONS:Readonly<Record<string,{label:string;write:boolean;fields:readonly Field[]}>>;
 export function prepare(action:string,values:Record<string,string>,evidence?:string):Plan;
 export function validateBefore(plan:Plan,before:any):void;

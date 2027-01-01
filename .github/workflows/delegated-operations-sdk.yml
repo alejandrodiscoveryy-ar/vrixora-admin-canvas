@@ -19,6 +19,7 @@ on:
       - 'docs/security/vrixora-delegated-operational-reads-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-release-company-writes-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-release-care-v1-candidate.sql'
+      - 'docs/security/vrixora-delegated-release-assignment-v1-candidate.sql'
       - 'src/routes/operador.tsx'
       - 'src/routes/admin.operador.tsx'
       - 'docs/security/vrixora-delegated-transport-v1-candidate.sql'
