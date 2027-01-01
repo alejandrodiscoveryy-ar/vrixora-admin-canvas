@@ -56,4 +56,9 @@ try{
  assert.equal((await ops.evaluate(()=>globalThis.testCalls)).length,0);
  await ops.getByRole('button',{name:'Confirmar cambio'}).click();await ops.getByText('Cambio verificado mediante nueva consulta.').waitFor();
  const o=await ops.evaluate(()=>globalThis.testCalls);assert.equal(o.length,1);assert.equal(o[0].op,'grantReviewedOperations');assert.equal(o[0].actions.length,31);assert.ok(!o[0].actions.includes('reservation-confirm'));await ops.close();
+
+ const assign=await browser.newPage({viewport:{width:390,height:850}});await assign.goto(url+'?mode=owner-assignment');await assign.getByRole('heading',{name:'Operación revisada (40)'}).waitFor();
+ await assign.getByLabel('UUID de la cuenta operativa').fill('00000000-0000-4000-8000-000000000002');await assign.getByRole('button',{name:'Revisar 40 operaciones'}).click();
+ const all=assign.getByRole('region',{name:'Confirmar cambio'});await all.waitFor();assert.equal(await all.locator('li').count(),40);assert.ok((await all.innerText()).includes('Asignar carrera existente'));assert.ok((await all.innerText()).includes('Registrar aceptación de reserva'));assert.equal((await assign.evaluate(()=>globalThis.testCalls)).length,0);
+ await assign.getByRole('button',{name:'Confirmar cambio'}).click();await assign.getByText('Cambio verificado mediante nueva consulta.').waitFor();const allCalls=await assign.evaluate(()=>globalThis.testCalls);assert.equal(allCalls.length,1);assert.equal(allCalls[0].actions.length,40);assert.ok(!allCalls[0].actions.includes('wallet-credit'));await assign.close();
 }finally{await browser.close();}

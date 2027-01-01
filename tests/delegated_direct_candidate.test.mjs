@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {PGlite} from './delegated-db-fixture.mjs';
+import {BATCH_CARE_ACTIONS,BATCH_ASSIGNMENT_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
 const read=path=>fs.readFile(new URL('../'+path,import.meta.url),'utf8');
 const project='00000000-0000-4000-8000-000000000001',driver='00000000-0000-4000-8000-000000000002',owner='00000000-0000-4000-8000-000000000004',delegate='00000000-0000-4000-8000-000000000099';
 test('delegated direct assignment invokes actual native acceptance and preserves actor, job, financial reservation and outbox',async()=>{
@@ -48,12 +49,21 @@ test('delegated direct assignment invokes actual native acceptance and preserves
  assert.equal((await db.query("select count(*)::int as n from app_private.vrixora_delegated_release_actions_v1")).rows[0].n,0);
  assert.equal((await db.query("select count(*)::int as n from app_private.vrixora_delegated_operator_grants_v1")).rows[0].n,0);
 
- // Synthetic reviewed releases for this isolated fixture only.
- await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('direct-ready','fixture only'),('direct-drivers','fixture only'),('direct-assign','fixture only')");
+ // Prior 31 scopes simulated; exact owner batch definition from Care
+ // candidate, then exact assignment release. No Care table stubs required.
+ await db.query("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) select unnest($1::text[]),'fixture only'",[BATCH_CARE_ACTIONS]);
+ const care=await read('docs/security/vrixora-delegated-release-care-v1-candidate.sql');
+ await db.exec(care.slice(care.indexOf('create function public.vrixora_owner_grant_reviewed_operations_v1'),care.lastIndexOf('commit;')));
+ await db.exec(await read('docs/security/vrixora-delegated-release-assignment-v1-candidate.sql'));
+ assert.equal((await db.query('select count(*)::int as n from app_private.vrixora_delegated_release_actions_v1')).rows[0].n,40);
+ assert.equal((await db.query('select count(*)::int as n from app_private.vrixora_delegated_operator_grants_v1')).rows[0].n,0);
  const job=(await db.query('select public.direct_fixture_job(31) as j')).rows[0].j;
  await db.query("insert into public.notification_outbox(project_id,user_id,kind,notification_date,dedupe_key,title,body,data) values($1,$2,'marketplace_job_available',current_date,'offer-test','Offer','Offer',jsonb_build_object('job_id',$3::text))",[project,driver,job]);
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('app.test_actor',$1,false)",[v]);};
- await actor(owner);for(const a of ['direct-ready','direct-drivers','direct-assign'])await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,a]);
+ await actor(owner);
+ await assert.rejects(db.query("select public.vrixora_owner_grant_reviewed_operations_v1($1,$2,array['direct-assign','wallet-credit'],now()+interval '1 day')",[project,delegate]),/DELEGATED_BATCH_OPERATIONS_INVALID/);
+ const granted=(await db.query("select public.vrixora_owner_grant_reviewed_operations_v1($1,$2,$3::text[],now()+interval '1 day') as r",[project,delegate,BATCH_ASSIGNMENT_ACTIONS])).rows[0].r;
+ assert.equal(granted.granted_actions.length,40);
  await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);await actor(delegate);
  const call=(action,args)=>db.query('select public.vrixora_delegated_direct_call_v1($1,$2,gen_random_uuid(),$3::jsonb,$4) as r',[project,action,JSON.stringify(args),action==='direct-assign'?'Orden delegada 123':null]).then(r=>r.rows[0].r);
  assert.equal(await call('direct-ready',{}),true);

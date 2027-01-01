@@ -1,6 +1,6 @@
 import {getSupabaseClient} from '@/lib/supabase';
 import {TRANSPORT_GRANTS} from './browser-workflow-api';
-import {ACTIONS,PROJECT_ID,setupOriginAllowed,BATCH_READ_ACTIONS,BATCH_CARE_ACTIONS} from './console-model.mjs';
+import {ACTIONS,PROJECT_ID,setupOriginAllowed,BATCH_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS} from './console-model.mjs';
 export type Grant={actor_id:string;action:string;expires_at:string;revoked_at:string|null;approved_by:string};
 export type OwnerState={server_time:string;enabled:boolean;released_actions:string[];grants:Grant[];recent_audit:Record<string,unknown>[]};
 export interface OwnerAPI{
@@ -40,7 +40,7 @@ export function createOwnerAPI():OwnerAPI{
    return observed;
   },
   async grantReviewedOperations(actor,actions,days){
-   if(!id.test(actor)||!Number.isInteger(days)||days<1||days>29||!Array.isArray(actions)||actions.length<1||actions.length>31||new Set(actions).size!==actions.length||actions.some(x=>!BATCH_CARE_ACTIONS.includes(x)))throw Error('DATOS_DE_CONCESIÓN_INVÁLIDOS');
+   if(!id.test(actor)||!Number.isInteger(days)||days<1||days>29||!Array.isArray(actions)||actions.length<1||actions.length>40||new Set(actions).size!==actions.length||actions.some(x=>!BATCH_ASSIGNMENT_ACTIONS.includes(x)))throw Error('DATOS_DE_CONCESIÓN_INVÁLIDOS');
    const current=await status();if(actions.some(x=>!current.released_actions.includes(x)))throw Error('ACCIÓN_NO_LIBERADA');
    const expiry=new Date(Date.parse(current.server_time)+days*86400000).toISOString();
    const {data,error}=await client.rpc('vrixora_owner_grant_reviewed_operations_v1',{p_project:PROJECT_ID,p_actor:actor,p_actions:actions,p_expires_at:expiry});

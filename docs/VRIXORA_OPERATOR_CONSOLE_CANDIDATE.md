@@ -672,3 +672,29 @@ una sola asignación, una reserva de 150 CUP, evento con actor delegado
 y notificación única; rechaza precio cambiado y falta de consentimiento.
 El piloto programado existente no se cambia. El postflight comprueba
 31 acciones, 0 grants nuevos, 0 scopes, ACL exacta y trigger intacto.
+
+### Promoción de nueve scopes de asignación y reserva; lote 40
+Directa dormida instalada mediante 20270101175148. La promoción
+assignment-release exige 31 acciones previas, ninguna concesión de
+asignación/reserva, transporte y directa revisados, ausencia de scopes
+activos, hashes nativos exactos. La comparación de cuerpos reales
+confirmó exclusivamente las dos ramas scoped nuevas de readiness y
+aceptación; las funciones de asignación, candidatos y trigger de
+notificación conservaron sus hashes. La política programada y la
+admisión existente del actor/driver piloto no se modifican.
+Este lote agrega seis scopes de reserva privada y tres de directa.
+No incluye reservas abiertas ni cancelaciones, cobros, acreditaciones,
+permisos, credenciales o publicación de versiones. Requiere evidencia
+del cliente y, para directa, del conductor real; el servidor mantiene
+la disponibilidad, balance, comisión y exclusión de aceptación doble.
+La UI muestra una única revisión de 40 operaciones cuando todas están
+liberadas; conserva la opción previa 31 mientras falten. El propietario
+ve cada acción, UUID y vigencia de 1–29 días; confirma una vez, el
+servidor concede por transacción atómica y audita individualmente.
+Prueba PostgreSQL aislada ejecuta la promoción exacta y lote de 40,
+rechaza un scope de saldo, ejecuta directa con el actor real de fixture,
+una sola comisión/aviso. La prueba de reservas independiente conserva
+piloto y geografía exacta. Postflight exige 40 scopes liberados, ningún
+lease nuevo de reservas/directa, zero tickets/scopes, ACL y triggers
+nativos exactos. La primera operación real debe ser una petición real
+de Alejandro; no se publican viajes ni reservas de prueba.
