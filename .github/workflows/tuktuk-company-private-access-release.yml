@@ -79,8 +79,8 @@ jobs:
       - name: Compile fixture and run browser UI without external services
         run: |
           mkdir -p "$RUNNER_TEMP/empresa-fixture"
-          bun build tests/empresas_portal_fixture.tsx --target browser --outfile "$RUNNER_TEMP/empresa-fixture/app.js"
-          printf '%s' '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>' > "$RUNNER_TEMP/empresa-fixture/index.html"
+          ./node_modules/.bin/esbuild tests/empresas_portal_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/empresa-fixture/app.js" --jsx=automatic --define:import.meta.env='{}'
+          printf '%s' '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>' > "$RUNNER_TEMP/empresa-fixture/index.html"
           npm install --prefix "$RUNNER_TEMP/empresa-browser" --no-audit --no-fund --ignore-scripts playwright@1.51.1
           "$RUNNER_TEMP/empresa-browser/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m http.server 8917 --bind 127.0.0.1 --directory "$RUNNER_TEMP/empresa-fixture" > "$RUNNER_TEMP/empresa-server.log" 2>&1 &
