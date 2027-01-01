@@ -29,7 +29,7 @@ try{
  assert.equal(await profile.locator(".company-terms-group").count(),3);
  assert.equal(await profile.locator('.company-summary-terms [data-kpi-tone="primary"]').count(),0);
  const chart=page.locator(".company-operation-chart");
- assert.match(await chart.innerText(),/44%[\s\S]*25 entregas asignadas[\s\S]*Entregadas confirmadas\s+11[\s\S]*No realizadas\s+4[\s\S]*Pendientes de registro\s+10/);
+ assert.match(await chart.innerText(),/44%[\s\S]*25 entregas asignadas[\s\S]*Entregadas confirmadas\s+11[\s\S]*No realizadas\s+4[\s\S]*Por confirmar\s+10/);
  assert.equal(await page.getByRole("button",{name:"Acceso",exact:true}).count(),0);
  const access=page.getByRole("button",{name:"Gestionar acceso"});
  await access.waitFor();
@@ -46,8 +46,10 @@ try{
  await profile.getByRole("button",{name:"Cancelar",exact:true}).click();
  await profile.getByRole("button",{name:"Editar acuerdo"}).click();
  await profile.getByRole("button",{name:"Cancelar",exact:true}).click();
- const bounds=await page.locator(".company-summary-layout").evaluate(e=>{const p=e.querySelector(".company-summary-profile"),a=e.querySelector(".company-summary-activity");const x=p.getBoundingClientRect(),y=a.getBoundingClientRect();return {w:e.clientWidth,px:x.x,py:x.y,pRight:x.right,pBottom:x.bottom,ax:y.x,ay:y.y,aw:y.width}});
- if(bounds.w>=850){assert.ok(bounds.ax>=bounds.pRight&&Math.abs(bounds.py-bounds.ay)<2,"activity must sit alongside agreement");assert.ok(bounds.aw<bounds.w*.36,"activity must remain compact")}else assert.ok(bounds.ay>=bounds.pBottom,"activity stacks on small screens");
+ const bounds=await page.locator(".company-summary-layout").evaluate(e=>{const rect=s=>e.querySelector(s).getBoundingClientRect().toJSON();return {w:e.clientWidth,identity:rect(".company-summary-identity"),commercial:rect(".company-summary-commercial"),results:rect(".company-summary-results"),activity:rect(".company-summary-activity"),access:rect(".company-summary-access")}});
+ assert.ok(bounds.identity.top>=bounds.activity.bottom&&bounds.identity.top>=bounds.access.bottom,"identity and agreement below activity and access");
+ if(bounds.w>=850){assert.ok(Math.abs(bounds.identity.top-bounds.commercial.top)<2&&Math.abs(bounds.commercial.top-bounds.results.top)<2,"three cards align on one row");assert.ok(bounds.identity.right<bounds.commercial.left&&bounds.commercial.right<bounds.results.left,"cards do not overlap")}else{assert.ok(bounds.commercial.top>=bounds.identity.bottom&&bounds.results.top>=bounds.commercial.bottom,"cards stack without overlap")}
+ assert.ok((await chart.innerText()).includes("Asignadas en jornadas abiertas, aún sin resultado confirmado."));
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"summary overflow");
  assert.equal(await page.evaluate(()=>window.journalWrites.length+window.commissionWrites.length),0);
  if(process.env.EMPRESAS_SCREENSHOTS)await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/summary-"+width+"-"+theme+".png"});
@@ -176,7 +178,7 @@ try{
  await adjust.getByRole("button",{name:/Jornada de Conductor fixture B.*Cerrada, 8\/8/}).click();
  assert.equal(await adjust.locator('[data-payment-state="settled"]').count(),3);
  await adjust.getByRole("button",{name:"Resumen",exact:true}).click();
- assert.match(await adjust.locator(".company-operation-chart").innerText(),/83%[\s\S]*23 entregas asignadas[\s\S]*Entregadas confirmadas\s+19[\s\S]*No realizadas\s+4[\s\S]*Pendientes de registro\s+0/);
+ assert.match(await adjust.locator(".company-operation-chart").innerText(),/83%[\s\S]*23 entregas asignadas[\s\S]*Entregadas confirmadas\s+19[\s\S]*No realizadas\s+4[\s\S]*Por confirmar\s+0/);
  await adjust.close();
  const many=await browser.newPage({viewport:{width:390,height:844}});
  await many.goto((process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937")+"?many=1");
