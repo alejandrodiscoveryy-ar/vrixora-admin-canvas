@@ -199,6 +199,13 @@ test('delegated transport uses exact static gateways and refuses unmapped operat
       if(body.p_action==='care-ready')return makeResponse(false);
       if(body.p_action==='reservation-ready')return makeResponse(false);
     }
+    if(endpoint==='vrixora_delegated_read_call_v1'){
+      assert.equal(body.p_project,PROJECT_ID);assert.equal(body.p_authorization_ref,undefined);
+      if(body.p_action==='ride-overview')return makeResponse({drivers_active:3});
+      if(body.p_action==='ride-radar')return makeResponse({status:'yes',impacts:[]});
+      if(body.p_action==='ride-reference-ready')return makeResponse(true);
+      if(body.p_action==='ride-reference')return makeResponse({reference:'TUK-ABCDE',entity_kind:'job',entity_id:job,job_id:job});
+    }
     if(endpoint==='vrixora_delegated_operator_call_v1'){
       assert.equal(body.p_project,PROJECT_ID);assert.equal(body.p_action,'company-profile');assert.deepEqual(body.p_args,{p_company:customer});
       assert.match(body.p_request,/^[0-9a-f-]{36}$/);
@@ -211,8 +218,11 @@ test('delegated transport uses exact static gateways and refuses unmapped operat
   assert.equal((await client.execute('lookup-customer',{phone:'55555555'})).found,false);
   await reject(client.execute('geocode',{query:'direccion'}),'CARE_IMMEDIATE_V2_NOT_READY');
   await reject(client.execute('reservation-status',{reservation_id:reservation}),'SCHEDULED_ASSIGNMENTS_NOT_READY');
-  await reject(client.execute('overview',{}),'DELEGATED_ACTION_NOT_AVAILABLE');
-  assert.equal(calls.filter(c=>c.endpoint!=='user').length,4);
+  assert.equal((await client.execute('overview',{})).drivers_active,3);
+  assert.equal((await client.execute('radar',{job_id:job})).status,'yes');
+  assert.equal((await client.execute('reference-status',{reference:'TUK-ABCDE'})).job_id,job);
+  await reject(client.execute('reservation-cancel',{}),'OPERATION_NOT_ALLOWLISTED');
+  assert.equal(calls.filter(c=>c.endpoint!=='user').length,8);
 });
 
 test('delegated write persists only authorization reference on gateway receipt, not owner credentials',async()=>{

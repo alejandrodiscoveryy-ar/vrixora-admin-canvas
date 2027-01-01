@@ -107,6 +107,78 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  assert.deepEqual((await db.query('select public.vrixora_delegated_console_status_v1($1) as r',[project])).rows[0].r.actions,['company-profile']);
  await assert.rejects(db.query("select public.vrixora_delegated_operator_call_v1($1,'driver-wallet',gen_random_uuid(),jsonb_build_object('target_driver_user_id',$2::text),null)",[project,driver]),/DELEGATED_ACTION_DENIED/);
  await db.exec('reset role');
+ // Load exact installed read bodies, with synthetic additional relations.
+ await db.exec(await read('supabase/verification/delegated_operational_reads_fixture_extra.sql'));
+ await db.exec(await read('supabase/verification/delegated_native_operational_reads_metadata_fixture.sql'));
+ for(const sig of [
+ 'public.admin_list_marketplace_drivers(uuid,integer,timestamptz,uuid)',
+ 'public.admin_list_marketplace_jobs(uuid,text,text,integer,timestamptz,uuid)',
+ 'public.admin_get_marketplace_overview(uuid)','public.admin_get_marketplace_job_radar_analysis(uuid,uuid)',
+ 'public.admin_get_marketplace_job_detail(uuid,uuid)','public.admin_lookup_marketplace_dispatch_reference(uuid,text)',
+ 'public.admin_marketplace_dispatch_references_ready(uuid)'
+ ])await db.exec('revoke all on function '+sig+' from public,anon,authenticated,service_role;grant execute on function '+sig+' to authenticated');
+ for(const sig of ['app_private.dispatch_references_live(uuid)','app_private.resolve_marketplace_dispatch_reference(uuid,text,uuid)','app_private.require_marketplace_care_manual_admin(uuid)'])
+  await db.exec('revoke all on function '+sig+' from public,anon,authenticated,service_role');
+ await db.exec(rollout('operational-reads'));
+ const realJob='00000000-0000-4000-8000-000000000091',request='00000000-0000-4000-8000-000000000092',client='00000000-0000-4000-8000-000000000093',testJob='00000000-0000-4000-8000-000000000094',testRequest='00000000-0000-4000-8000-000000000095';
+ await db.exec(`
+ update public.profiles set phone='+5351111111' where id='${driver}';
+ update public.driver_profiles set activated_at=now() where user_id='${driver}';
+ insert into public.customers values('${client}','${project}','Client fixture','+5352222222');
+ insert into public.service_requests(id,project_id,origin_text,destination_text,customer_id,service_code,passenger_count,notes) values('${request}','${project}','Fixture pickup','Fixture destination','${client}','passenger',2,'Private test note'),('${testRequest}','${project}','Test pickup','Test destination','${client}','passenger',1,'Synthetic test');
+ insert into public.jobs(id,project_id,status,is_test,created_at,service_code,final_price,currency,service_request_id,expires_at) values
+ ('${realJob}','${project}','published',false,now(),'passenger',4089,'CUP','${request}',now()-interval '1 minute'),
+ ('${testJob}','${project}','published',true,now(),'passenger',1001,'CUP','${testRequest}',now()+interval '1 hour');
+ insert into public.job_assignments(project_id,job_id,driver_user_id,vehicle_id,billing_mode,commission_amount_snapshot) values('${project}','${realJob}','${driver}','fixture-vehicle','wallet_commission',613.35);
+ insert into public.marketplace_job_radar_trace values('${project}','${realJob}',true,now(),now(),2,1,'{"radius":5}');
+ insert into public.notification_outbox(project_id,user_id,kind,dedupe_key,data) values('${project}','${driver}','marketplace_job_available','marketplace-job:${realJob}','{"radar_stage":1,"radar_radius_km":5,"radar_distance_km_at_selection":2}');
+ insert into app_private.marketplace_dispatch_reference_policy values('${project}',true);
+ -- Canonical request resolves a single real job; test jobs are separate.
+ insert into app_private.marketplace_dispatch_references values('${project}','TUK-ABCDE','request','${request}');
+ `);
+ const readCall=(action,args={})=>db.query('select public.vrixora_delegated_read_call_v1($1,$2,gen_random_uuid(),$3::jsonb) as r',[project,action,JSON.stringify(args)]).then(r=>r.rows[0].r);
+ const reads=['company-profile','company-contract-history','company-journals','driver-summary','driver-wallet','driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','care-job-detail'];
+ await actor(delegate);
+ await assert.rejects(readCall('ride-overview'),/DELEGATED_ACTION_DENIED/);
+ await assert.rejects(db.query("select public.vrixora_owner_grant_released_reads_v1($1,$2,array['ride-overview'],now()+interval '1 day')",[project,delegate]),/DELEGATED_OWNER_REQUIRED/);
+ await actor(owner);
+ // Mixed read/write or duplicate inputs must not partially grant.
+ await assert.rejects(db.query("select public.vrixora_owner_grant_released_reads_v1($1,$2,array['ride-overview','company-rename'],now()+interval '1 day')",[project,delegate]),/DELEGATED_BATCH_READ_ACTIONS_INVALID/);
+ await assert.rejects(db.query("select public.vrixora_owner_grant_released_reads_v1($1,$2,array['ride-overview','ride-overview'],now()+interval '1 day')",[project,delegate]),/DELEGATED_BATCH_READ_ACTIONS_INVALID/);
+ const beforeBatch=(await db.query('select public.vrixora_owner_delegated_console_status_v1($1) as r',[project])).rows[0].r;
+ assert.equal(beforeBatch.grants.length,1);
+ // A synthetic failure in the SECOND canonical grant rolls back the first
+ // lease and audit entry too. This trigger exists only in the disposable DB.
+ await db.exec('reset role');
+ await db.exec("create function app_private.fixture_batch_failure() returns trigger language plpgsql as $$begin if new.action='driver-wallet' then raise exception 'FIXTURE_SECOND_GRANT_FAILED';end if;return new;end$$;create trigger fixture_batch_failure before insert on app_private.vrixora_delegated_operator_grants_v1 for each row execute function app_private.fixture_batch_failure()");
+ await actor(owner);
+ await assert.rejects(db.query("select public.vrixora_owner_grant_released_reads_v1($1,$2,array['driver-summary','driver-wallet'],now()+interval '1 day')",[project,delegate]),/FIXTURE_SECOND_GRANT_FAILED/);
+ const afterFailure=(await db.query('select public.vrixora_owner_delegated_console_status_v1($1) as r',[project])).rows[0].r;
+ assert.equal(afterFailure.grants.length,1);assert.deepEqual(afterFailure.recent_audit,beforeBatch.recent_audit);
+ await db.exec('reset role');await db.exec('drop trigger fixture_batch_failure on app_private.vrixora_delegated_operator_grants_v1;drop function app_private.fixture_batch_failure()');
+ await actor(owner);
+ const batch=(await db.query("select public.vrixora_owner_grant_released_reads_v1($1,$2,$3::text[],now()+interval '1 day') as r",[project,delegate,reads])).rows[0].r;
+ assert.deepEqual(batch.granted_actions,reads);
+ assert.equal((await db.query('select public.vrixora_owner_delegated_console_status_v1($1) as r',[project])).rows[0].r.grants.length,12);
+ await actor(delegate);
+ assert.equal((await readCall('ride-overview')).drivers_total,1);
+ assert.equal((await readCall('driver-find',{target_query:'Driver'})).items[0].driver_user_id,driver);
+ const found=await readCall('driver-find',{target_query:'51111111'});assert.equal(found.items[0].driver_user_id,driver);assert.ok(!JSON.stringify(found).includes('+5351111111'));
+ assert.equal((await readCall('ride-list',{target_status:'expired',target_limit:10})).items[0].job_id,realJob);
+ assert.deepEqual((await readCall('ride-list',{target_status:'published',target_limit:10})).items,[]);
+ await actor(owner);
+ assert.equal((await db.query("select job_id from public.admin_list_marketplace_jobs($1,'published','passenger',10,null,null)",[project])).rows[0].job_id,testJob);
+ await actor(delegate);
+ const radar=await readCall('ride-radar',{target_job_id:realJob});assert.equal(radar.impacts[0].driver_user_id,driver);assert.equal(radar.total_offers_enqueued,1);
+ assert.equal(await readCall('ride-reference-ready'),true);
+ const ref=await readCall('ride-reference',{target_reference:'TUK-ABCDE'});assert.equal(ref.job_id,realJob);
+ const detail=await readCall('care-job-detail',{target_job_id:realJob});assert.equal(detail.job.status,'expired');assert.equal(detail.job.final_price,4089);assert.equal(detail.assignment.billing_mode,null);assert.equal(detail.financial,null);
+ await assert.rejects(readCall('care-job-detail',{target_job_id:testJob}),/DELEGATED_REAL_JOB_REQUIRED/);
+ await assert.rejects(db.query('select public.admin_get_marketplace_job_detail($1,$2)',[project,realJob]),/DENIED/);
+ await assert.rejects(readCall('ride-reference',{target_reference:'TUK-ABCDE',target_project_id:project}),/DELEGATED_ARGUMENTS_INVALID/);
+ await db.exec('reset role');
+ assert.equal((await db.query('select count(*)::int n from app_private.marketplace_dispatch_references')).rows[0].n,1);
+ assert.equal((await db.query('select count(*)::int n from public.notification_outbox')).rows[0].n,1);
  // Synthetic reviewed releases for this isolated fixture only.
  await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('company-rename','fixture only'),('company-contact','fixture only'),('company-contract-terms','fixture only'),('company-manual-terms','fixture only'),('company-adjust-journal','fixture only'),('company-record-journal','fixture only')");
  await actor(owner);
@@ -143,5 +215,11 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  assert.equal((await db.query('select count(*)::int n from app_private.tuktuk_company_invitations')).rows[0].n,0);
  assert.equal((await db.query('select actor from app_private.tuktuk_company_manual_journal_revisions_v1 where journal_id=$1 order by version desc limit 1',[day])).rows[0].actor,delegate);
  assert.equal((await db.query('select count(*)::int n from app_private.vrixora_delegated_operator_scope_v1')).rows[0].n,0);
+ // Canonical directory pagination crosses 200 rows; exact name match on
+ // the second page is not falsely declared missing.
+ await db.exec(`insert into public.profiles(id,display_name) select md5('driver-fixture-'||n)::uuid,case when n=1 then 'Target on second page' else 'Synthetic '+n::text end from generate_series(1,205) n;
+ insert into public.driver_profiles(project_id,user_id,status,created_at) select '${project}',md5('driver-fixture-'||n)::uuid,'active',now()-make_interval(mins=>206-n) from generate_series(1,205) n;`.replace("'Synthetic '+n::text","'Synthetic '||n::text"));
+ await actor(delegate);const later=await readCall('driver-find',{target_query:'Target on second page'});assert.equal(later.items.length,1);assert.equal(later.items[0].display_name,'Target on second page');assert.ok(later.scanned>200);assert.equal(later.complete,true);
+
  }finally{await db.close();}
 });

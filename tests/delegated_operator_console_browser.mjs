@@ -36,4 +36,12 @@ try{
  await ownerSetup.getByLabel('UUID de la cuenta operativa').fill('00000000-0000-4000-8000-000000000002');await ownerSetup.getByRole('button',{name:'Comprobar identidad'}).click();await ownerSetup.getByText('Identidad apta. Ningún permiso concedido.').waitFor();
  assert.deepEqual((await ownerSetup.evaluate(()=>globalThis.testCalls)).map(c=>c.op),['identity-check','identity-check']);assert.equal(await ownerSetup.getByRole('button',{name:'Revisar habilitación'}).count(),0);await ownerSetup.close();
  const first=await browser.newPage();await first.goto(url+'?mode=owner-read-only');await first.getByRole('heading',{name:'Consola deshabilitada'}).waitFor();assert.equal(await first.getByRole('combobox').locator('option').count(),1);assert.equal(await first.getByRole('combobox').inputValue(),'company-profile');await first.close();
+ const batch=await browser.newPage({viewport:{width:390,height:850}});await batch.goto(url+'?mode=owner-batch');await batch.getByRole('heading',{name:'Lecturas liberadas (12)'}).waitFor();
+ await batch.getByLabel('UUID de la cuenta operativa').fill('00000000-0000-4000-8000-000000000002');
+ await batch.getByRole('button',{name:'Revisar 12 lecturas'}).click();
+ const review=batch.getByRole('region',{name:'Confirmar cambio'});await review.waitFor();
+ assert.equal(await review.locator('li').count(),12);assert.ok(!(await review.innerText()).includes('Cambiar nombre de empresa'));assert.ok((await review.innerText()).includes('7 días'));
+ assert.equal((await batch.evaluate(()=>globalThis.testCalls)).length,0);
+ await batch.getByRole('button',{name:'Confirmar cambio'}).click();await batch.getByText('Cambio verificado mediante nueva consulta.').waitFor();
+ const calls=await batch.evaluate(()=>globalThis.testCalls);assert.equal(calls.length,1);assert.equal(calls[0].op,'grantBatch');assert.equal(calls[0].actions.length,12);assert.ok(!calls[0].actions.includes('company-rename'));await batch.close();
 }finally{await browser.close();}

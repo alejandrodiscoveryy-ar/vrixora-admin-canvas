@@ -14,6 +14,7 @@ on:
       - 'docs/security/vrixora-delegated-bootstrap-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-release-profile-read-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-release-next-reads-v1-candidate.sql'
+      - 'docs/security/vrixora-delegated-operational-reads-v1-candidate.sql'
       - 'src/routes/operador.tsx'
       - 'src/routes/admin.operador.tsx'
       - 'docs/security/vrixora-delegated-transport-v1-candidate.sql'
@@ -64,3 +65,37 @@ jobs:
           DELEGATED_TEST_PG17=disposable-ci \
           DELEGATED_TEST_PG_MODULE="$RUNNER_TEMP/delegated-pg17/node_modules/pg/lib/index.js" \
           node --test --test-concurrency=1 tests/delegated_operator_candidate.test.mjs tests/delegated_operator_company_schema.test.mjs tests/delegated_transport_candidate.test.mjs tests/delegated_direct_candidate.test.mjs
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.4.2'
+      - run: bun install --frozen-lockfile
+      - name: Compile Admin without publishing
+        env:
+          VITE_SUPABASE_URL: https://vvxvnywzgtqhlaqpxyqh.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
+        run: bun run build:production-safe
+      - name: Install isolated Chromium fixture
+        run: |
+          npm install --prefix "$RUNNER_TEMP/delegated-browser" --no-audit --no-fund --ignore-scripts playwright@1.55.0
+          node "$RUNNER_TEMP/delegated-browser/node_modules/playwright/cli.js" install --with-deps chromium
+      - name: Test typed owner/operator and transport consoles, no live account
+        run: |
+          set -euo pipefail
+          export OPERATOR_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/delegated-browser/node_modules/playwright/package.json"
+          ./node_modules/.bin/vite --config tests/delegated_operator_console_vite.config.mjs > "$RUNNER_TEMP/delegated-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/delegated-vite.log"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8939/tests/delegated_operator_console_fixture.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8939/tests/delegated_operator_console_fixture.html >/dev/null
+          node tests/delegated_operator_console_browser.mjs
+          node tests/delegated_transport_console_browser.mjs

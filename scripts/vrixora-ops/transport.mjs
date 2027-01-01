@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {PROJECT_ID,UUID,OpsError,DELEGATED_RPC,DELEGATED_TRANSPORT_RPC,DELEGATED_DIRECT_RPC} from './contracts.mjs';
+import {PROJECT_ID,UUID,OpsError,DELEGATED_RPC,DELEGATED_READ_RPC,DELEGATED_TRANSPORT_RPC,DELEGATED_DIRECT_RPC} from './contracts.mjs';
 export {PROJECT_ID,UUID,OpsError};
 // No service-role, raw SQL, browser session, generic REST, or automatic retries.
 // The canonical authenticated server RPCs retain all RLS, permission, audit and ledger checks.
@@ -80,11 +80,11 @@ export function createTransport(config, fetchImpl = fetch) {
     if (!write && !READ_RPCS.has(name)) throw new OpsError('OPERATION_NOT_ALLOWLISTED');
     if (Object.hasOwn(args,'target_project_id') || Object.hasOwn(args,'p_project_id') || Object.hasOwn(args,'p_project') || Object.hasOwn(args,'target_project_slug')) throw new OpsError('PROJECT_OVERRIDE_FORBIDDEN');
     if(transportMode==='delegated-v1'&&name!=='marketplace_server_time_v1'){
-      const action=DELEGATED_RPC[name]??DELEGATED_TRANSPORT_RPC[name]??DELEGATED_DIRECT_RPC[name];if(!action)throw new OpsError('DELEGATED_ACTION_NOT_AVAILABLE');
+      const action=DELEGATED_RPC[name]??DELEGATED_READ_RPC[name]??DELEGATED_TRANSPORT_RPC[name]??DELEGATED_DIRECT_RPC[name];if(!action)throw new OpsError('DELEGATED_ACTION_NOT_AVAILABLE');
       // Gateway's audit receipt key is separate from business idempotency key.
       // Never retry ambiguous requests or fall back to canonical/admin session.
       const receipt=randomUUID();
-      return request('/rest/v1/rpc/'+(DELEGATED_DIRECT_RPC[name]?'vrixora_delegated_direct_call_v1':DELEGATED_TRANSPORT_RPC[name]?'vrixora_delegated_transport_call_v1':'vrixora_delegated_operator_call_v1'),'POST',{p_project:projectId,p_action:action,p_request:receipt,p_args:args,...(write?{p_authorization_ref:authorizationReference}: {})},{write,requestKey:requestKey??receipt});
+      return request('/rest/v1/rpc/'+(DELEGATED_DIRECT_RPC[name]?'vrixora_delegated_direct_call_v1':DELEGATED_READ_RPC[name]?'vrixora_delegated_read_call_v1':DELEGATED_TRANSPORT_RPC[name]?'vrixora_delegated_transport_call_v1':'vrixora_delegated_operator_call_v1'),'POST',{p_project:projectId,p_action:action,p_request:receipt,p_args:args,...(write?{p_authorization_ref:authorizationReference}: {})},{write,requestKey:requestKey??receipt});
     }
     const project = ['marketplace_server_time_v1','tuktuk_company_contract_history'].includes(name)?{} : name.includes('marketplace_scheduled_') ? {p_project_id:projectId} : name.includes('tuktuk_company_') ? {p_project:projectId} : name === 'list_marketplace_published_modalities_v2' ? {target_project_slug:'tuktuk-control'} : {target_project_id:projectId};
     return request(`/rest/v1/rpc/${name}`,'POST',{...project,...args},{write,requestKey});
