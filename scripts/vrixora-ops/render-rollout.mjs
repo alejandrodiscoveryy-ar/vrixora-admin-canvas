@@ -10,6 +10,7 @@ const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
 const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
 const operationalReads=src('vrixora-delegated-operational-reads-v1-candidate.sql');
 const transport=src('vrixora-delegated-transport-v1-candidate.sql');
+const directory=src('vrixora-delegated-directory-v1-candidate.sql');
 const finance=src('vrixora-delegated-finance-v1-candidate.sql');
 const bankSafety=src('marketplace-topup-bank-reference-uniqueness-v1-candidate.sql');
 const supportRelease=src('vrixora-delegated-release-support-v1-candidate.sql');
@@ -228,6 +229,13 @@ const financeDependencies=[
  ["public.admin_list_marketplace_topups(uuid,text,integer,timestamp with time zone,uuid)","e3954c4d142ec8224198d1b803d203f5",true,"v",true,false],
  ['app_private.marketplace_assert_unique_topup_bank_reference_v1(uuid,uuid,text)',body(bankSafety,'app_private.marketplace_assert_unique_topup_bank_reference_v1'),true,'v',false,false]
 ];
+const directoryDependencies=[
+ ["app_private.marketplace_driver_identity_verified_v1(uuid,uuid)","d99231cd18480f656e7d89cfa9ce371e",false,"s",false,false],
+ ["public.admin_get_marketplace_customer_360(uuid,uuid)","76b45bdee017c388b85a34caa2820cec",true,"v",true,false],
+ ["public.admin_get_marketplace_driver_verifications_v1(uuid,uuid[])","73b1af14323f80b6151b1f1fd1f32ab6",true,"s",true,false],
+ ["public.admin_list_marketplace_customers_v2(uuid,text,text,integer,timestamp with time zone,bigint,uuid)","2229e1b1e0f85189676708de3f7efa25",true,"v",true,false],
+ ["public.admin_update_marketplace_driver_contact_v1(uuid,uuid,text,text,text)","aa48c60e494b6137b1435d16c89982ec",true,"v",true,false]
+];
 function guard(expected){
  const values=expected.map(([signature,md5,definer,volatility,auth,service=false])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+","+service+")").join(',\n');
  return `do $rollout_guard$
@@ -260,6 +268,17 @@ const stages={
  'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies]),
  'operational-reads':()=>render(operationalReads,[...installedCore,...nextReadDependencies,...operationalReadDependencies]),
  'company-writes':()=>render(companyWrites,[...installedReadCore,...companyWriteDependencies]),
+ 'directory-install':()=>render(directory,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')&&!x[0].startsWith('app_private.marketplace_scheduled_admin_actor(')),...installedDirectDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_grant_reviewed_operations_v1(')&&!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedSupportDependencies,...directoryDependencies]).replace('end $rollout_guard$;',`end $rollout_guard$;
+ do $directory_stage$
+ begin
+ if (select count(*) from app_private.vrixora_delegated_release_actions_v1)<>46
+ or exists(select 1 from app_private.vrixora_delegated_release_actions_v1 where action like 'directory-%' or action like 'finance-%')
+ or exists(select 1 from app_private.vrixora_delegated_operator_grants_v1 where action like 'directory-%' or action like 'finance-%')
+ or exists(select 1 from app_private.vrixora_delegated_operator_scope_v1)
+ or to_regprocedure('public.vrixora_delegated_directory_call_v1(uuid,text,uuid,jsonb,text)') is not null
+ or to_regprocedure('public.vrixora_delegated_finance_call_v1(uuid,text,uuid,jsonb,text)') is not null
+ then raise exception 'DELEGATED_DIRECTORY_INSTALL_STAGE_INVALID';end if;
+ end $directory_stage$;`),
  'finance-install':()=>render(finance,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')&&!x[0].startsWith('app_private.marketplace_scheduled_admin_actor(')),...installedDirectDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_grant_reviewed_operations_v1(')&&!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedSupportDependencies,...financeDependencies]).replace('end $rollout_guard$;',`end $rollout_guard$;
  do $finance_stage$
  begin
@@ -307,5 +326,5 @@ const stages={
  end $transport_stage$;`)
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install|assignment-release|support-install|support-release|finance-install\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install|assignment-release|support-install|support-release|finance-install|directory-install\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());

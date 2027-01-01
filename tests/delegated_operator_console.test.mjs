@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS,SUPPORT_ACTIONS,FINANCE_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
+import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS,SUPPORT_ACTIONS,FINANCE_ACTIONS,DIRECTORY_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
 const c='00000000-0000-4000-8000-000000000001',d='00000000-0000-4000-8000-000000000002',k='00000000-0000-4000-8000-000000000003';
 test('only exact action and typed fields, no SQL or project override, authorization required on writes',()=>{
- assert.equal(Object.keys(ACTIONS).length,27);
+ assert.equal(Object.keys(ACTIONS).length,32);
  assert.throws(()=>prepare('SELECT * FROM auth.users',{}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-profile',{p_company:c,p_project:c}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-rename',{p_company:c,p_expected:'2',p_name:'Empresa'}),/AUTORIZACIÓN/);
@@ -74,4 +74,14 @@ test('finance requires explicit owner verified bank reference, exact transfer an
  assert.throws(()=>validateBefore(p,{...before,amount:2300}),/RECARGA_CAMBIÓ/);assert.equal(preflightCall(p).action,'finance-topup-state');
  const receipt={topup_id:c,user_id:d,status:'confirmed',ledger_id:k},after={...before,status:'confirmed',ledger_id:k,received_bank_reference:f.target_bank_reference};
  assert.equal(verifyAfter(p,before,receipt,after),true);assert.equal(verifyAfter(p,before,receipt,{...after,ledger_id:d}),false);
+});
+
+test('directory contact requires real identity, exact old contact and no cross-project effect',()=>{
+ assert.equal(BATCH_ASSIGNMENT_ACTIONS.length,40);assert.ok(DIRECTORY_ACTIONS.every(x=>!BATCH_ASSIGNMENT_ACTIONS.includes(x)));
+ const f={target_driver_id:c,target_expected_name:'Conductor anterior',target_expected_phone:'+5355555555',target_new_name:'Conductor corregido',target_new_phone:'+5355555557',target_reason:'Solicitud verificada',target_identity_confirmed:'true'};
+ assert.throws(()=>prepare('directory-driver-contact-update',{...f,target_identity_confirmed:'false'},'Orden 123'),/IDENTIDAD/);
+ const p=prepare('directory-driver-contact-update',f,'Orden 123'),before={driver_id:c,display_name:f.target_expected_name,phone:f.target_expected_phone,cross_project:false};
+ validateBefore(p,before);assert.equal(preflightCall(p).action,'directory-driver-contact-state');
+ assert.throws(()=>validateBefore(p,{...before,cross_project:true}),/PROYECTO_CAMBIÓ/);
+ assert.equal(verifyAfter(p,before,{display_name:f.target_new_name,phone:f.target_new_phone},{...before,display_name:f.target_new_name,phone:f.target_new_phone}),true);
 });

@@ -20,6 +20,8 @@ const supportAttested=label=>field('target_attested',label,'boolean');
 export const SUPPORT_ACTIONS=Object.freeze(['support-job-state','support-reservation-state','support-cancel-customer','support-republish','support-finish','support-cancel-reservation']);
 export const FINANCE_ACTIONS=Object.freeze(['finance-topup-list','finance-topup-state','finance-confirm-verified-topup']);
 const topup=field('target_topup_id','ID de solicitud de recarga','uuid');
+export const DIRECTORY_ACTIONS=Object.freeze(['directory-customer-find','directory-customer-summary','directory-driver-contact-state','directory-driver-contact-update','directory-driver-verification']);
+const directoryDriver=field('target_driver_id','ID de conductor','uuid');
 export const ACTIONS=Object.freeze({
  'company-profile':def('Consultar ficha de empresa',false,[company]),
  'company-contract-history':def('Consultar historial de contrato',false,[company]),
@@ -44,6 +46,11 @@ export const ACTIONS=Object.freeze({
  'support-cancel-customer':def('Cancelar carrera por solicitud real del cliente',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente solicitó realmente cancelar esta carrera'),supportIdempotency]),
  'support-republish':def('Republicar carrera existente con consentimiento actual',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente reconfirmó ruta e importe y quiere republicar'),supportIdempotency]),
  'support-finish':def('Finalizar y liquidar servicio realmente concluido',true,[job,supportState,supportVersion,supportPrice,supportDriver,supportReason,supportEvidence,supportAttested('Existe evidencia real de que el servicio terminó'),supportIdempotency]),
+ 'directory-customer-find':def('Buscar cliente por nombre o teléfono y ver actividad',false,[field('target_query','Nombre o teléfono','text',3,80),field('target_limit','Cantidad máxima (1–50)','integer',1,50),field('target_before_created_at','Fecha cursor ISO (opcional)','timestamp',20,40,true),field('target_before_customer_id','ID cursor (opcional)','uuid',0,36,true)]),
+ 'directory-customer-summary':def('Consultar ficha y actividad de cliente',false,[field('target_customer_id','ID de cliente','uuid')]),
+ 'directory-driver-contact-state':def('Consultar contacto exacto del conductor',false,[directoryDriver]),
+ 'directory-driver-contact-update':def('Corregir nombre y teléfono del conductor verificado',true,[directoryDriver,field('target_expected_name','Nombre actual comprobado','text',0,120,true),field('target_expected_phone','Teléfono actual comprobado','text',0,30,true),field('target_new_name','Nombre corregido','text',2,120),field('target_new_phone','Teléfono internacional corregido','phone',9,16),field('target_reason','Motivo y referencia real','text',5,300),field('target_identity_confirmed','Identidad del conductor y solicitud de corrección verificadas','boolean')]),
+ 'directory-driver-verification':def('Consultar verificación de conductor sin documentos',false,[directoryDriver]),
  'finance-topup-list':def('Consultar solicitudes de recarga pendientes',false,[field('target_limit','Cantidad máxima (1–50)','integer',1,50),field('target_before_requested_at','Fecha cursor ISO (opcional)','timestamp',20,40,true),field('target_before_topup_id','ID cursor (opcional)','uuid',0,36,true)]),
  'finance-topup-state':def('Consultar estado exacto de recarga',false,[topup]),
  'finance-confirm-verified-topup':def('Confirmar transferencia bancaria verificada por Alejandro',true,[topup,field('target_user_id','ID del conductor titular','uuid'),field('target_amount_cup','Importe exacto CUP','decimal',0.01,100000000),field('target_bank_reference','Número de transacción bancaria (no tarjeta)','text',6,80),field('target_evidence_reference','Referencia a evidencia bancaria verificada','text',8,100),field('target_bank_verified_by_owner','Alejandro verificó el banco y autorizó este importe exacto','boolean'),supportIdempotency]),
@@ -72,6 +79,8 @@ export function prepare(action, values, evidence=''){
  }
  if(action==='ride-list'&&args.target_status!==null&&!['published','accepted','en_route','pickup','in_progress','completed','settled','expired','cancelled_by_customer','cancelled_by_driver','cancelled','incident','requested'].includes(args.target_status))throw Error('ESTADO_NO_PERMITIDO');
  if(d.write&&(typeof evidence!=='string'||evidence!==evidence.trim()||evidence.length<5||evidence.length>240||/[\x00-\x1f\x7f]/.test(evidence)))throw Error('REFERENCIA_DE_AUTORIZACIÓN_REQUERIDA');
+ if(action==='directory-customer-find'&&((args.target_before_created_at===null)!==(args.target_before_customer_id===null)))throw Error('CURSOR_INCOMPLETO');
+ if(action==='directory-driver-contact-update'&&args.target_identity_confirmed!==true)throw Error('IDENTIDAD_VERIFICADA_REQUERIDA');
  if(action==='finance-topup-list'&&((args.target_before_requested_at===null)!==(args.target_before_topup_id===null)))throw Error('CURSOR_INCOMPLETO');
  if(action==='finance-confirm-verified-topup'&&(args.target_bank_verified_by_owner!==true||evidence.length>100||! /^[A-Za-z0-9 -]{6,80}$/.test(args.target_bank_reference)||args.target_bank_reference.replace(/[^A-Za-z0-9]/g,'').length<6||evidence.length+String(args.target_evidence_reference).length+35>240))throw Error('EVIDENCIA_BANCARIA_REQUERIDA');
  if(action.startsWith('support-')&&d.write){
@@ -86,6 +95,7 @@ export function prepare(action, values, evidence=''){
 export function validateBefore(plan,before){
  const {action,args}=plan;
  if(!plan.write)return;
+ if(action==='directory-driver-contact-update'){if(before?.driver_id!==args.target_driver_id||before.display_name!==args.target_expected_name||before.phone!==args.target_expected_phone||before.cross_project!==false)throw Error('CONTACTO_O_PROYECTO_CAMBIÓ');return;}
  if(action==='finance-confirm-verified-topup'){
   if(before?.topup_id!==args.target_topup_id||before.user_id!==args.target_user_id||Number(before.amount)!==args.target_amount_cup||before.currency!=='CUP'||before.status!=='requested'||before.method!=='transfer'||before.ledger_id!==null)throw Error('RECARGA_CAMBIÓ');
   return;
@@ -115,9 +125,10 @@ export function validateBefore(plan,before){
   if(action==='company-contract-terms'&&(before.manual_terms||before.access?.enabled))throw Error('ACUERDO_AUTOMÁTICO_O_MANUAL');
  }
 }
-export const preflightCall=plan=>plan.action==='finance-confirm-verified-topup'?{action:'finance-topup-state',args:{target_topup_id:plan.args.target_topup_id}}:plan.action==='support-cancel-reservation'?{action:'support-reservation-state',args:{target_reservation_id:plan.args.target_reservation_id}}:plan.action.startsWith('support-')?{action:'support-job-state',args:{target_job_id:plan.args.target_job_id}}:plan.action==='company-adjust-journal'||plan.action==='company-record-journal'?{action:'company-journals',args:{p_company:plan.args.p_company}}:{action:'company-profile',args:{p_company:plan.args.p_company}};
+export const preflightCall=plan=>plan.action==='directory-driver-contact-update'?{action:'directory-driver-contact-state',args:{target_driver_id:plan.args.target_driver_id}}:plan.action==='finance-confirm-verified-topup'?{action:'finance-topup-state',args:{target_topup_id:plan.args.target_topup_id}}:plan.action==='support-cancel-reservation'?{action:'support-reservation-state',args:{target_reservation_id:plan.args.target_reservation_id}}:plan.action.startsWith('support-')?{action:'support-job-state',args:{target_job_id:plan.args.target_job_id}}:plan.action==='company-adjust-journal'||plan.action==='company-record-journal'?{action:'company-journals',args:{p_company:plan.args.p_company}}:{action:'company-profile',args:{p_company:plan.args.p_company}};
 export function verifyAfter(plan,before,receipt,after,history){
  const {action,args}=plan;
+ if(action==='directory-driver-contact-update')return receipt?.display_name===args.target_new_name&&receipt.phone===args.target_new_phone&&after?.driver_id===args.target_driver_id&&after.display_name===args.target_new_name&&after.phone===args.target_new_phone&&after.cross_project===false;
  if(action==='finance-confirm-verified-topup')return receipt?.topup_id===args.target_topup_id&&receipt.user_id===args.target_user_id&&receipt.status==='confirmed'&&typeof receipt.ledger_id==='string'&&after?.topup_id===args.target_topup_id&&after.user_id===args.target_user_id&&after.currency==='CUP'&&Number(after.amount)===args.target_amount_cup&&after.status==='confirmed'&&after.ledger_id===receipt.ledger_id&&after.received_bank_reference===args.target_bank_reference;
 
  if(action.startsWith('support-')){

@@ -774,3 +774,23 @@ verificado por el propietario y orden explícita. Debe comprobarse la
 unicidad de ese recibo (diferente del número de transferencia), respetar
 idempotencia y ledger, y nunca simular un número bancario para efectivo.
 No se activa ni se concede esta acción con el candidato actual.
+
+### Directorio y datos de conductor (fase independiente)
+Candidato dormido directory-install requiere 46 scopes liberados y ninguna
+instalación financiera; la secuencia de futuras fases debe revalidarse al
+cambiar el guard de concesiones, no sobrescribir acciones previas. Cinco
+scopes: búsqueda de clientes con paginación acotada y sin pruebas;
+ficha de cliente con estadísticas/rating sin correo por defecto;
+consulta exacta de contacto de conductor; corrección de nombre/teléfono
+con identidad y solicitud reales verificadas por Alejandro; estado de
+verificación sin imágenes/documentos. No expone fotos, documentos, ni
+datos ajenos a la operación. El perfil de contacto es global: se bloquea
+si tiene conductor/membresía en otro proyecto o es propietario
+de un proyecto; no tocar cuenta owner, credenciales ni roles.
+Corrección verifica los datos anteriores bajo lock y usa únicamente RPC
+nativo, que registra actor real, razón y antes/después en auditoría.
+Las pruebas de metadatos fuente exacta PGlite usan clientes sintéticos,
+excluyen test, mantienen estadísticas reales del fixture, no muestran
+email, rechazan falta de identidad, estado desactualizado y cruce
+de proyecto, y verifican contacto actualizado, auditoría y estado
+de verificación. Permisos/leases/release permanecen intactos.
