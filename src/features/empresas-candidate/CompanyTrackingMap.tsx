@@ -80,7 +80,7 @@ function OwnerReferenceMap(){
   <Basemap project={project}/><svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" role="img" aria-label="Secuencia referencial de 15 paradas, almacén A, 4 bloques">
   {shown.slice(1).map((pt,i)=>{const [x,y]=project.xy(shown[i]),[u,v]=project.xy(pt),ordinal=from+i+1;return <path key={ordinal} d={`M${x} ${y} L${u} ${v}`} stroke={blockColors[ranges.findIndex(([a,b])=>ordinal>a&&ordinal<=b)]} strokeWidth="3.5" strokeDasharray="5 3" fill="none"/>})}
   {shown.map((pt,i)=>{const ordinal=from+i,[x,y]=project.xy(pt);return <g key={ordinal}><circle cx={x} cy={y} r="10" fill={ordinal===0?"#334155":ordinal<=11?"#16a34a":"#737373"} stroke="white" strokeWidth="1.5"/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill="white">{ordinal===0?"A":ordinal}</text></g>})}
-  </svg></div><p className="text-xs text-muted-foreground">A = almacén · 1–15 = orden previsto · Verde: realizada según cierre · Gris: no realizada · Color de línea = bloque · Línea = secuencia, no carretera.</p>
+  </svg></div><p className="text-xs text-muted-foreground">A = almacén · 1–15 = orden previsto · Verde: realizada según cierre · Gris: no realizada · Color de línea = bloque · Las líneas incluyen las paradas no realizadas del plan; no representan el viaje efectivo.</p>
  </section>
 }
 
