@@ -19,7 +19,7 @@ function parseDraft(x:unknown,parcels:Parcel[]):Draft|null{
  const seen=new Set<string>(),routes:Route[]=r.routes.map(v=>{if(!v||typeof v!=="object"||!variants.includes(v.vehicle_type)||!Array.isArray(v.parcel_keys)||!v.parcel_keys.length)throw Error("DRAFT");for(const k of v.parcel_keys){if(typeof k!=="string"||seen.has(k)||!parcels.some(p=>p.parcel_key===k))throw Error("DRAFT");seen.add(k)}return {vehicle_type:v.vehicle_type,parcel_keys:[...v.parcel_keys]}});
  if(seen.size!==parcels.length)throw Error("DRAFT");return {id:String(r.id),revision:Number(r.revision),pickup:r.pickup,depart_local:r.depart_local,routes}
 }
-type PanelProps={parcels:Parcel[];canReview:boolean;preferredVehicles?:number|null}&({mode?:"review";intakeId:string;rpc:(name:string,args:Record<string,unknown>)=>Promise<unknown>}|{mode:"example";examplePickup:string});
+type PanelProps={parcels:Parcel[];canReview:boolean;preferredVehicles?:number|null;contentsEnabled?:boolean}&({mode?:"review";intakeId:string;rpc:(name:string,args:Record<string,unknown>)=>Promise<unknown>}|{mode:"example";examplePickup:string});
 export function CompanyRouteDraftPanel(props:PanelProps){
  const {parcels,canReview}=props,example=props.mode==="example";
  const intakeId=example?null:props.intakeId,rpc=example?null:props.rpc;
@@ -30,7 +30,7 @@ export function CompanyRouteDraftPanel(props:PanelProps){
  const [fleetCount,setFleetCount]=useState(props.preferredVehicles??2),[fleetProgress,setFleetProgress]=useState("");
  const [capacity,setCapacity]=useState({kg:"",length:"",width:"",height:""}),[serviceMinutes,setServiceMinutes]=useState(5);
  const [cargoResult,setCargoResult]=useState<{elapsed:number;incomplete:number;weights:number[]} |null>(null);
- const cargoEnabled=!example&&import.meta.env?.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true";
+ const cargoEnabled=!example&&props.contentsEnabled===true;
  const [maxStops,setMaxStops]=useState(example?15:10),[geo,setGeo]=useState<{located:number;approx:number;pending:string[];groups:string[][]}|null>(null);
  async function load(g:number){if(example){if(g===gen.current){setDraft(null);setPickup(examplePickup);setDepart("");setRoutes([{vehicle_type:"triciclo",parcel_keys:parcels.map(x=>x.parcel_key)}]);setLoaded(true)}return null}if(!rpc||!intakeId)throw Error("NO_INTAKE");const v=parseDraft(await rpc("admin_tuktuk_company_route_draft_v4",{p_intake:intakeId}),parcels);if(g!==gen.current)return null;setDraft(v);if(v){setPickup(v.pickup);setDepart(v.depart_local);setRoutes(v.routes)}else{setPickup("");setDepart("");setRoutes([{vehicle_type:"triciclo",parcel_keys:parcels.map(x=>x.parcel_key)}])}setLoaded(true);return v}
  useEffect(()=>{const g=++gen.current;void load(g).catch(()=>{if(g===gen.current)setStatus("No se pudo comprobar el borrador.")});return()=>{++gen.current}},[intakeId,example,examplePickup]);
