@@ -47,8 +47,12 @@ try{
  await profile.getByRole("button",{name:"Editar acuerdo"}).click();
  await profile.getByRole("button",{name:"Cancelar",exact:true}).click();
  const bounds=await page.locator(".company-summary-layout").evaluate(e=>{const rect=s=>e.querySelector(s).getBoundingClientRect().toJSON();return {w:e.clientWidth,identity:rect(".company-summary-identity"),commercial:rect(".company-summary-commercial"),results:rect(".company-summary-results"),activity:rect(".company-summary-activity"),access:rect(".company-summary-access")}});
- assert.ok(bounds.identity.top>=bounds.activity.bottom&&bounds.identity.top>=bounds.access.bottom,"identity and agreement below activity and access");
- if(bounds.w>=850){assert.ok(Math.abs(bounds.identity.top-bounds.commercial.top)<2&&Math.abs(bounds.commercial.top-bounds.results.top)<2,"three cards align on one row");assert.ok(bounds.identity.right<bounds.commercial.left&&bounds.commercial.right<bounds.results.left,"cards do not overlap")}else{assert.ok(bounds.commercial.top>=bounds.identity.bottom&&bounds.results.top>=bounds.commercial.bottom,"cards stack without overlap")}
+ if(bounds.w>=850){
+ assert.ok(Math.abs(bounds.identity.top-bounds.commercial.top)<2&&Math.abs(bounds.commercial.top-bounds.activity.top)<2,"all three columns aligned");
+ assert.ok(bounds.identity.right<bounds.commercial.left&&bounds.commercial.right<bounds.activity.left,"agreement centered between identity and activity");
+ assert.ok(Math.abs(bounds.identity.left-bounds.access.left)<2&&bounds.access.top>=bounds.identity.bottom,"access below identity");
+ assert.ok(Math.abs(bounds.activity.left-bounds.results.left)<2&&bounds.results.top>=bounds.activity.bottom,"delivery chart below activity");
+ }else assert.ok(bounds.access.top>=bounds.identity.bottom&&bounds.commercial.top>=bounds.access.bottom&&bounds.activity.top>=bounds.commercial.bottom&&bounds.results.top>=bounds.activity.bottom,"mobile sections stack in logical order");
  assert.ok((await chart.innerText()).includes("Asignadas en jornadas abiertas, aún sin resultado confirmado."));
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"summary overflow");
  assert.equal(await page.evaluate(()=>window.journalWrites.length+window.commissionWrites.length),0);
