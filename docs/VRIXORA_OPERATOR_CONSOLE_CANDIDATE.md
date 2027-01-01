@@ -587,3 +587,20 @@ compilación WebApp y repetir preflight; postflight
 `delegated_operational_read_postflight_readonly.sql`: 12 lecturas, 0
 concesiones nuevas, 0 scopes, ACL correcta, sin transporte/directa.
 El propietario es quien valida el lote y lo concede, no el despliegue.
+
+### Siguiente promoción independiente: seis escrituras de Empresas
+
+La extensión de doce lecturas fue instalada en la migración
+`20270101172404_vrixora_delegated_operational_reads_and_owner_batch_v1`.
+El siguiente candidato `company-writes` libera exclusivamente las acciones
+company-rename, company-contact, company-contract-terms,
+company-manual-terms, company-adjust-journal y company-record-journal.
+No crea permisos, no cambia el interruptor ni modifica registros empresariales.
+El propietario debe revisar y conceder cada escritura explícitamente.
+El renderer compara los cuerpos y ACL de los procedimientos instalados de
+Empresas y de la frontera de autorización antes de permitir la promoción.
+El postflight exige exactamente 18 acciones, 0 concesiones de escritura, 0 scopes
+activos, y transporte/directa aún ausentes. Antes de promoción se requiere CI
+PG17, PGlite y revisión del diff. Los pagos reales conservan la obligación de
+referencia y la evidencia de autorización; una revisión de contrato no altera
+jornadas históricas. La concesión grupal de lecturas no admite escrituras.
