@@ -1,5 +1,5 @@
 import {test,expect} from "bun:test";
-import { accessPilotEnabled, neutralAccessEnabled, parsePilotCompanies, portalAccessReady, syntheticVisualPlan, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF, reviewSummary } from "../src/features/empresas-candidate/portal-model";
+import { accessPilotEnabled, neutralAccessEnabled, parsePilotCompanies, portalAccessReady, familiarizationReady, portalOptionalFeatures, PRINT_MARKET_FAMILIARIZATION_COMPANY_ID, syntheticVisualPlan, invitationId, ownCompanies, validDelivery, validPlan, customerQuote, validPhone, TUKTUK_PRODUCTION_REF, reviewSummary } from "../src/features/empresas-candidate/portal-model";
 import {createPortalTenantScope} from "../src/features/empresas-candidate/portal-tenant-scope";
 import {readFileSync} from "node:fs";
 const file=(p:string)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
@@ -61,7 +61,7 @@ test("synthetic route intentions and business contacts stay outside company proj
 
 test("real intake is independent, opt-in and restricted to baseline and independently gated contents/operations",()=>{
  const p=file("src/features/empresas-candidate/portal-api.ts"), [adapter,access]=p.split("export function createAccessPilotAPI");
- expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true")}:{}');
+ expect(access).toContain("portalOptionalFeatures(env)");expect(portalOptionalFeatures({VITE_EMPRESAS_REAL_INTAKE_ENABLED:"true"}).intake).toBe(true);expect(portalOptionalFeatures({VITE_EMPRESAS_REAL_INTAKE_ENABLED:"true",VITE_EMPRESAS_REVIEW_PILOT_ENABLED:"true"}).intake).toBe(false);expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true")}:{}');
  const only=adapter.split("function createCompanyIntakeAPI")[1].split("// Production access-only pilot:")[0];
  expect(only).toContain('const list=async(company:Company,expectedActor?:string):Promise<IntakeSummary[]>=>{const actor=await requireAccess(company,expectedActor);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25})');
  expect(only).toContain('async submit(company,deliveries,key){const actor=await requireAccess(company);');
@@ -115,4 +115,29 @@ test("tenant scope checks actor, exact company and project; revoked and stale re
  actor=a;scope.invalidate();resolveDiscovery!([d]);await expect(oldDiscovery).rejects.toThrow();
  expect(scope.inScope(d,a.id)).toBe(false);
  holdDiscovery=false;expect(await scope.companies(a)).toEqual([c]);await expect(scope.requireAccess(c,b.id)).rejects.toThrow();
+});
+
+test("production Print Market familiarization is exact and cannot widen with other feature flags",()=>{
+ const raw=file(".env.production"),env=Object.fromEntries(raw.split("\n").filter(l=>l.startsWith("VITE_")).map(l=>l.split("=")));
+ const origin="https://admin.vrixora.com",company=PRINT_MARKET_FAMILIARIZATION_COMPANY_ID;
+ const configured={...env,VITE_SUPABASE_URL:"https://"+TUKTUK_PRODUCTION_REF+".supabase.co"};
+ expect(familiarizationReady(configured,origin)).toBe(true);
+ expect(portalAccessReady(configured,origin,company)).toBe(true);
+ expect(portalAccessReady(configured,origin,"11111111-1111-4111-8111-111111111111")).toBe(false);
+ for(const bad of [{VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED:"true"},{VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID:"11111111-1111-4111-8111-111111111111"},{VITE_EMPRESAS_ACCESS_PILOT_ENABLED:"false"},{VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF:"wrong"}])expect(familiarizationReady({...configured,...bad},origin)).toBe(false);
+ expect(familiarizationReady(configured,"https://evil.test")).toBe(false);
+ expect(env.VITE_EMPRESAS_ACCESS_PROVISIONING_ENABLED).toBe("true");
+ expect(env.VITE_EMPRESAS_OWN_FLEET_PORTAL_ENABLED).toBe("false");
+ const api=file("src/features/empresas-candidate/portal-api.ts");
+ expect(api).toContain("if(familiarization&&!familiarizationReady(env,window.location.origin))return null");
+ expect(portalOptionalFeatures({...configured,VITE_EMPRESAS_REAL_INTAKE_ENABLED:"true",VITE_EMPRESAS_REVIEW_PILOT_ENABLED:"true",VITE_EMPRESAS_TRACKING_V1_ENABLED:"true"})).toEqual({review:false,intake:false,tracking:false});
+ expect(api).toContain("portalOptionalFeatures(env)");
+ expect(file("src/features/empresas-candidate/own-fleet-api.ts")).toContain('if(env.VITE_EMPRESAS_ACCESS_ONLY_FAMILIARIZATION_ENABLED==="true"||typeof window===');
+ expect(api).toContain('tuktuk_company_access_pilot_claim",{p_company:companyId');
+});
+
+test("manual distinguishes universal future delivery workflow from local visual practice",()=>{
+ const manual=file("src/features/empresas-candidate/CompanyProcedureManual.tsx");
+ for(const term of ["datos ficticios","no registra ni envía pedidos","varios productos, cantidades, observaciones","Cuballama es solo un ejemplo","uno, dos o tres vehículos","conductores verificados","flota propia se gestiona por separado"])expect(manual).toContain(term);
+ expect(file("src/features/empresas-candidate/CompanyPortal.tsx")).toContain("<CompanyProcedureManual reviewPilot={reviewPilot}/>");
 });
