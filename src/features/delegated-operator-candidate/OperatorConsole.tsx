@@ -13,7 +13,7 @@ export function OperatorConsole({api}:{api:OperatorAPI}) {
  const [review,setReview]=useState<Review|null>(null),[confirmed,setConfirmed]=useState(false),[result,setResult]=useState<unknown>(null),[status,setStatus]=useState(''),[busy,setBusy]=useState(false);
  const running=useRef(false);const def=ACTIONS[action];
  useEffect(()=>{let active=true;void (async()=>{const a=await api.actor();if(!active)return;setActor(a);if(!a)return;const r=await api.status(a);if(!active)return;const list=r.enabled?r.actions.filter(x=>Object.hasOwn(ACTIONS,x)||Object.hasOwn(TRANSPORT_GRANTS,x)):[];setAllowed(list);const companyList=list.filter(x=>Object.hasOwn(ACTIONS,x));if(companyList.length)reset(companyList.includes('company-profile')?'company-profile':companyList[0]);})().catch(()=>{}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[api]);
- function reset(next:string){setAction(next);setValues({...Object.fromEntries(ACTIONS[next].fields.filter(f=>f.key==='p_key').map(f=>[f.key,key()])),...(next==='ride-list'?{target_limit:'20'}:{})});setEvidence('');setReview(null);setConfirmed(false);setResult(null);setStatus('');}
+ function reset(next:string){setAction(next);setValues({...Object.fromEntries(ACTIONS[next].fields.filter(f=>f.key==='p_key'||f.key==='target_idempotency_key').map(f=>[f.key,key()])),...(next==='ride-list'?{target_limit:'20'}:{})});setEvidence('');setReview(null);setConfirmed(false);setResult(null);setStatus('');}
  function invalidate(){setReview(null);setConfirmed(false);setResult(null);setStatus('');}
  async function preview(){
   if(!actor||!allowed.includes(action)||running.current)return;running.current=true;setBusy(true);invalidate();
@@ -57,5 +57,5 @@ export function OperatorConsole({api}:{api:OperatorAPI}) {
  {result!==null&&<section className="operator-panel"><h2>Resultado</h2><pre aria-label="Resultado">{asDisplay(result)}</pre></section>}</>}{allowed.some(x=>Object.hasOwn(TRANSPORT_GRANTS,x)&&!Object.hasOwn(ACTIONS,x))&&<TransportWorkflow call={api.workflow(actor)} allowed={allowed}/>}</>}
  </>}
  {status&&<p className="operator-status" role="status">{status}</p>}
- <footer>Acciones candidatas según concesión. No se permiten cancelaciones, recargas ni cambios de seguridad. Los módulos de transporte requieren sus candidatos de backend independientes.</footer></main>;
+ <footer>Acciones candidatas según concesión. Las cancelaciones y cierres requieren acciones específicas liberadas y evidencia real. No se permiten recargas ni cambios de seguridad. Los módulos de transporte requieren sus candidatos de backend independientes.</footer></main>;
 }

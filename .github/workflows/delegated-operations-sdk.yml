@@ -12,6 +12,7 @@ on:
       - 'tests/admin_care_comfort_gateway.test.mjs'
       - 'tests/admin_marketplace_scheduled_route_proof.test.mjs'
       - 'tests/delegated_direct_candidate.test.mjs'
+      - 'tests/delegated_support_candidate.test.mjs'
       - 'tests/delegated_transport_console*'
       - 'docs/security/vrixora-delegated-bootstrap-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-release-profile-read-v1-candidate.sql'
@@ -24,6 +25,7 @@ on:
       - 'src/routes/admin.operador.tsx'
       - 'docs/security/vrixora-delegated-transport-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-direct-assignment-v1-candidate.sql'
+      - 'docs/security/vrixora-delegated-support-v1-candidate.sql'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - 'tests/delegated_operator_console*'
       - 'tests/delegated_operator_company_schema.test.mjs'
@@ -46,7 +48,7 @@ jobs:
       - name: Instalar PGlite aislado sin credenciales
         run: npm install --prefix "$RUNNER_TEMP/delegated-pglite" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
       - name: Probar frontera de autorización candidata (base en memoria)
-        run: DELEGATED_PGLITE_MODULE="$RUNNER_TEMP/delegated-pglite/node_modules/@electric-sql/pglite/dist/index.js" node --test tests/delegated_operator_candidate.test.mjs tests/delegated_operator_company_schema.test.mjs tests/delegated_transport_candidate.test.mjs tests/delegated_direct_candidate.test.mjs
+        run: DELEGATED_PGLITE_MODULE="$RUNNER_TEMP/delegated-pglite/node_modules/@electric-sql/pglite/dist/index.js" node --test tests/delegated_operator_candidate.test.mjs tests/delegated_operator_company_schema.test.mjs tests/delegated_transport_candidate.test.mjs tests/delegated_direct_candidate.test.mjs tests/delegated_support_candidate.test.mjs
 
   postgres17:
     runs-on: ubuntu-24.04
@@ -69,7 +71,7 @@ jobs:
         run: |
           DELEGATED_TEST_PG17=disposable-ci \
           DELEGATED_TEST_PG_MODULE="$RUNNER_TEMP/delegated-pg17/node_modules/pg/lib/index.js" \
-          node --test --test-concurrency=1 tests/delegated_operator_candidate.test.mjs tests/delegated_operator_company_schema.test.mjs tests/delegated_transport_candidate.test.mjs tests/delegated_direct_candidate.test.mjs
+          node --test --test-concurrency=1 tests/delegated_operator_candidate.test.mjs tests/delegated_operator_company_schema.test.mjs tests/delegated_transport_candidate.test.mjs tests/delegated_direct_candidate.test.mjs tests/delegated_support_candidate.test.mjs
   web:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
