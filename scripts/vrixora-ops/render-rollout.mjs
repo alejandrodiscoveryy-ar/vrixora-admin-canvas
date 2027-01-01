@@ -57,6 +57,8 @@ begin
  and pg_get_userbyid(p.proowner)='postgres'
  and p.proconfig @> array['search_path=""']
  and not has_function_privilege('anon',p.oid,'EXECUTE')
+ and not has_function_privilege('service_role',p.oid,'EXECUTE')
+ and p.proacl::text=case when e.authenticated_exec then '{postgres=X/postgres,authenticated=X/postgres}' else '{postgres=X/postgres}' end
  and has_function_privilege('authenticated',p.oid,'EXECUTE')=e.authenticated_exec,false);
  if mismatch is not null then raise exception 'DELEGATED_ROLLOUT_DRIFT: %',mismatch;end if;
 end $rollout_guard$;`;
