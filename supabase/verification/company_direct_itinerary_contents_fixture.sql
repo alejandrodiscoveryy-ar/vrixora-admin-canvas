@@ -14,9 +14,9 @@ create table app_private.tuktuk_company_order_cancellations_v7 (
  unique(project_id,request_key)
 );
 create function app_private.tuktuk_company_order_cancelled_v7(p_order uuid)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from app_private.tuktuk_company_order_cancellations_v7 where order_id=p_order)
-$;
+$$;
 \ir ../../docs/security/tuktuk-company-direct-itinerary-contents-v4-candidate.sql
 begin;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000801',true);
@@ -40,14 +40,14 @@ do $$declare q jsonb;begin
  if jsonb_array_length(q->'stops')<1 or q->>'net_cup_cents' is null or q::text like '%commission%' then raise exception 'direct ticket %',q;end if;
 end $$;
 -- Legacy remains unknown before a linked content sidecar.
-do $declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;begin
+do $$declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;begin
  if has_function_privilege('authenticated','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('anon','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('service_role','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') then raise exception 'Unexpected release';end if;
  q:=app_private.tuktuk_company_direct_itinerary_with_contents_v4(x);
  if exists(select 1 from jsonb_array_elements(q->'stops') s where s->'products' is distinct from 'null'::jsonb or s->'package_count' is distinct from 'null'::jsonb or s->'order_ref' is distinct from 'null'::jsonb or s->'observations' is distinct from 'null'::jsonb) then raise exception 'Legacy inferred';end if;
-end $;
+end $$;
 -- Seed immutable source rows only in this disposable fixture. Existing
 -- materialization fixture separately tests the canonical creation routine.
-do $declare x app_private.tuktuk_company_execution_links%rowtype;plan uuid;bid uuid;did uuid;p record;actor uuid:='00000000-0000-0000-0000-000000000240';begin
+do $$declare x app_private.tuktuk_company_execution_links%rowtype;plan uuid;bid uuid;did uuid;p record;actor uuid:='00000000-0000-0000-0000-000000000240';begin
  select * into strict x from app_private.tuktuk_company_execution_links where id=current_setting('direct.execution')::uuid;
  select plan_id into strict plan from app_private.tuktuk_company_route_proofs where id=x.proof_id;
  insert into app_private.tuktuk_company_intakes_v3(company_id,project_id,actor,request_key,payload_digest) values(x.company_id,x.project_id,actor,gen_random_uuid(),sha256('fixture'::bytea)) returning id into bid;
@@ -61,8 +61,8 @@ do $declare x app_private.tuktuk_company_execution_links%rowtype;plan uuid;bid u
  for p in select * from public.tuktuk_company_parcels where order_id=x.order_id loop
   insert into app_private.tuktuk_company_intake_contents_v4(intake_id,parcel_key,order_ref,package_count,observations,products) values(bid,p.parcel_key,p.id::text,2,'Fixture instructions',jsonb_build_array(jsonb_build_object('name',p.id::text,'quantity','2.250','unit','kg')));
  end loop;
-end $;
-do $declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;before jsonb;begin
+end $$;
+do $$declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;before jsonb;begin
  q:=app_private.tuktuk_company_direct_itinerary_with_contents_v4(x);before:=app_private.tuktuk_company_direct_itinerary_with_status_v3(x);
  if jsonb_array_length(q->'stops')<>jsonb_array_length(before->'stops') or q-'stops' is distinct from before-'stops' then raise exception 'Canonical itinerary changed';end if;
  if exists(select 1 from jsonb_array_elements(q->'stops') s where s->>'order_ref' is distinct from s->>'parcel_id' or s->'products'->0->>'name' is distinct from s->>'parcel_id' or s->'package_count' is distinct from '2'::jsonb or s->'products'->0->>'quantity' is distinct from '2.250' or s->>'observations' is distinct from 'Fixture instructions') then raise exception 'Cross parcel content leak';end if;
@@ -74,7 +74,7 @@ do $declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;before jso
  begin perform app_private.tuktuk_company_direct_itinerary_with_contents_v4(x);raise exception 'Cancelled content leaked';exception when insufficient_privilege then null;end;
  raise no_data_found;
  exception when no_data_found then null;end;
-end $;
+end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000802',true);
 do $$begin
  begin perform app_private.tuktuk_company_direct_itinerary_v3(current_setting('direct.execution')::uuid);raise exception 'other driver itinerary leak';exception when insufficient_privilege then null;end;
