@@ -28,7 +28,7 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}
    }else{const content=new TextDecoder("utf-8",{fatal:true}).decode(bytes);if(id===readId.current)review(reviewOwnFleetOrderSpreadsheet(content,existing,direct))}
   }catch{if(id===readId.current)fail()}finally{if(id===readId.current){setReading(false);if(file.current)file.current.value=""}}
  }
- async function readSheet(id:string){if(!book||blocked||!id)return;const read=++readId.current;setReading(true);clear();setSheet(id);try{const rows=await book.rows(id);if(read===readId.current)review(reviewOwnFleetOrderRows(rows,existing))}catch{if(read===readId.current)fail()}finally{if(read===readId.current)setReading(false)}}
+ async function readSheet(id:string){if(!book||blocked||!id)return;const read=++readId.current;setReading(true);clear();setSheet(id);try{const rows=await book.rows(id);if(read===readId.current)review(reviewOwnFleetOrderRows(rows,existing,direct))}catch{if(read===readId.current)fail()}finally{if(read===readId.current)setReading(false)}}
  function add(){if(blocked||!result||!chosen.length||chosen.length+existing.length>500||result.ignoredHeaders.length&&!ignored)return;
   if(reviewedExisting.current!==JSON.stringify(existing)){setStatus("El borrador cambió. Vuelve a revisar la hoja.");return}
   if(onAdd(chosen)){clear();setBook(null);setSheet("");setText("");setStatus(chosen.length+" pedido(s) incorporados al borrador; los productos conservan su detalle.")}else setStatus("El borrador cambió o ya contiene esa referencia de pedido. Comprueba antes de continuar.")
