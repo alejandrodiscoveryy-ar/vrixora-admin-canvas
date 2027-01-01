@@ -17,6 +17,7 @@ export const getSupabaseClient = () => ({
         topups: { pending_count: 6, pending_amount: 7650, confirmed_count: 17, confirmed_net: 35000 },
       }, error: null };
     }
+    if (method === "admin_get_company_commission_summary_v1") return {data:{currency:"USD",valuation_fx:{rate:970,source:"elTOQUE",updated_at:new Date().toISOString()},journal_count:2,delivered_confirmed:19,generated_usd_cents:950,collected_usd_cents:550,pending_confirmation_usd_cents:400,unrecorded_collection_journals:1,unconfirmed_journals:0,recorded_collection_journals:1},error:null};
     throw Error("Unexpected fixture RPC: " + method);
   },
 });
