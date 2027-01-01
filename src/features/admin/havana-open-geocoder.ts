@@ -25,6 +25,13 @@ export class HavanaOpenIndex{
   for(const [a,b,lat,lon] of d.crossings){const p=point(lat,lon);if(!valid(p)||!d.names[a]||!d.names[b]||a===b)continue;const k=key(a,b),list=this.crossing.get(k)||[];list.push(p);this.crossing.set(k,list)}
   for(const [name,lat,lon,kind] of d.places){const p=point(lat,lon);if(valid(p)&&typeof name==="string"&&name.length>=3)this.places.push({name,point:p,kind})}
  }
+ /** Public place labels for the local map. Never resolves a delivery or sends coordinates outside the client. */
+ mapLabels(bounds:{minX:number;maxX:number;minY:number;maxY:number}){
+  const weights:Record<string,number>={city:5,town:4,borough:3,suburb:2,quarter:1,neighbourhood:0};
+  return this.places.filter(p=>p.point.lon>=bounds.minX&&p.point.lon<=bounds.maxX&&p.point.lat>=bounds.minY&&p.point.lat<=bounds.maxY)
+   .sort((a,b)=>(weights[b.kind]??0)-(weights[a.kind]??0)||a.name.localeCompare(b.name)).slice(0,100)
+   .map(p=>({name:p.name,point:{...p.point},kind:p.kind}));
+ }
  private ids(name:string):number[]{const normal=aliases(name),out=new Set<number>();for(const n of normal){const i=this.byName.get(n);if(i!==undefined)out.add(i);if(n.length>=4)for(const [k,v] of this.byName)if(k.length<=n.length+28&&k.endsWith(" "+n))out.add(v)}return [...out]}
  private placeHints(raw:string){const context=" "+clean(raw)+" ";const hits=this.places.filter(p=>context.includes(" "+p.name+" ")&&p.kind!=="city");const len=Math.max(0,...hits.map(x=>x.name.length));return hits.filter(x=>x.name.length===len)}
  private narrow(ps:Point[],hints:ReturnType<HavanaOpenIndex["placeHints"]>):Point[]{if(!hints.length)return ps;const hint=unique(hints.map(x=>x.point));if(!hint)return ps;const range=hints.some(x=>["borough","town"].includes(x.kind))?5000:2600;const candidates=ps.filter(p=>distanceM(hint,p)<=range).sort((a,b)=>distanceM(hint,a)-distanceM(hint,b));if(candidates.length<2)return candidates;const first=candidates[0],d=distanceM(hint,first),separate=candidates.find(p=>distanceM(first,p)>150);if(separate&&distanceM(hint,separate)>d+850&&distanceM(hint,separate)>d*2.0)return candidates.filter(p=>distanceM(first,p)<=120);return candidates}

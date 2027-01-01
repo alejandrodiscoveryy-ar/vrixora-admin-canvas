@@ -1,0 +1,51 @@
+/* One map workspace: current or historical map beside the day's selectable services.
+   Use container width (Admin sidebar), not screen width. No forced shared heights. */
+.company-tracking-shell{container:company-tracking / inline-size;min-width:0;width:100%}
+.company-tracking-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px;min-width:0}
+.company-tracking-map-pane{display:flex;flex-direction:column;gap:8px;min-width:0}
+.company-tracking-canvas{position:relative;width:100%;max-width:100%;aspect-ratio:640/420;overflow:hidden}
+.company-tracking-canvas>canvas,.company-tracking-canvas>svg{position:absolute;inset:0;width:100%;height:100%;max-width:100%;display:block}
+.company-tracking-reference{min-width:0;width:100%;box-sizing:border-box;padding:10px}
+.company-tracking-reference h3{margin:0}
+.company-tracking-sidebar{min-width:0;padding:10px;box-sizing:border-box}
+.company-tracking-sidebar-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:8px}
+.company-tracking-sidebar-head h3,.company-tracking-sidebar-head p{margin:0;overflow-wrap:anywhere}
+.company-tracking-driver-list{display:grid;gap:6px;min-width:0}
+.company-tracking-driver{width:100%;min-width:0;overflow-wrap:anywhere;box-sizing:border-box;padding:9px 10px;text-align:left;cursor:pointer}
+.company-tracking-driver[aria-pressed=true]{outline:2px solid #e5a84e;outline-offset:-2px;background:color-mix(in srgb,#e5a84e 9%,transparent)}
+.company-tracking-driver:focus-visible{outline:2px solid #e5a84e;outline-offset:2px}
+.company-tracking-driver p{margin:3px 0 0}
+.company-tracking-empty{min-height:210px;border:1px dashed #64748b80;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:7px;padding:18px;box-sizing:border-box}
+.company-tracking-empty h3,.company-tracking-empty p{margin:0;max-width:360px}
+@container company-tracking (min-width:740px){
+ .company-tracking-layout{grid-template-columns:minmax(0,2.15fr) minmax(245px,1fr)}
+ .company-tracking-driver-list{max-height:500px;overflow:auto;padding:2px}
+}
+
+.company-tracking-empty-note{display:grid;gap:4px;padding:7px 0}
+.company-tracking-empty-note h3,.company-tracking-empty-note p{margin:0}
+.company-tracking-zoom{position:absolute;z-index:2;bottom:9px;left:9px;display:grid;gap:4px}
+.company-tracking-zoom button{min-width:32px;min-height:30px;padding:2px 7px;font-size:17px;line-height:1;background:#25323d;color:#fff;border:1px solid #526575;border-radius:5px}
+.company-tracking-zoom button:disabled{opacity:.55}
+.company-tracking-attribution{position:absolute;bottom:4px;right:6px;z-index:1;color:#e7edf1;background:#273742d9;padding:2px 4px;font-size:10px;border-radius:3px}
+
+.company-tracking-reference-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.company-tracking-reference-head details{max-width:220px}
+.company-tracking-reference-head summary{cursor:pointer}
+.company-tracking-reference-head details p{margin:3px 0 0}
+.company-tracking-reference-metrics,.company-tracking-reference-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.company-tracking-reference-metrics{justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #64748b45}
+.company-tracking-reference-legend{gap:10px;padding-top:5px}
+
+.company-tracking-stop-marker{cursor:pointer;outline:none}
+.company-tracking-stop-marker:hover circle,.company-tracking-stop-marker:focus-visible circle{stroke:#ffd54a;stroke-width:3}
+.company-tracking-stop-popup{position:absolute;z-index:5;top:8px;right:8px;width:min(248px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:9px 11px;border-radius:9px;background:#f8fafc;color:#202735;border:1px solid #9daab5;box-shadow:0 4px 12px #10203048;font-size:12px;overflow-wrap:anywhere}
+.dark .company-tracking-stop-popup,[data-theme=dark] .company-tracking-stop-popup{background:#283542;color:#f1f5f9;border-color:#64748b}
+.company-tracking-stop-popup p,.company-tracking-stop-popup small{margin:0;line-height:1.35}
+.company-tracking-stop-popup small{color:#64748b;font-size:10px}
+.dark .company-tracking-stop-popup small,[data-theme=dark] .company-tracking-stop-popup small{color:#b8c4d2}
+.company-tracking-stop-popup a{color:#1677a5;font-variant-numeric:tabular-nums;text-decoration:underline}
+.dark .company-tracking-stop-popup a,[data-theme=dark] .company-tracking-stop-popup a{color:#75d5fa}
+.company-tracking-stop-head{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.company-tracking-stop-head button{width:26px;height:26px;min-width:26px;min-height:26px;padding:2px}
+.company-tracking-stop-state{font-weight:700}

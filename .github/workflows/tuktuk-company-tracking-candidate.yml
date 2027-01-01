@@ -7,6 +7,8 @@ on:
       - 'supabase/verification/company_tracking_fixture.sql'
       - 'src/features/empresas-candidate/*Tracking*'
       - 'src/features/empresas-candidate/company-tracking-model.ts'
+      - 'src/features/empresas-candidate/company-tracking-layout.css'
+      - 'src/features/admin/havana-open-geocoder.ts'
       - 'tests/company_tracking*'
       - '.github/workflows/tuktuk-company-tracking-candidate.yml'
 permissions:
@@ -49,12 +51,19 @@ jobs:
       - name: Focused single-execution browser cadence
         run: |
           mkdir -p "$RUNNER_TEMP/focus/assets/empresas" "$RUNNER_TEMP/focus-pw"
-          cp public/assets/empresas/havana-road-v1.part*.bin "$RUNNER_TEMP/focus/assets/empresas/"
+          cp public/assets/empresas/havana-road-v1.part*.bin public/assets/empresas/havana-open-v1.json.gz "$RUNNER_TEMP/focus/assets/empresas/"
           ./node_modules/.bin/esbuild tests/company_tracking_focus_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/focus/app.js" --jsx=automatic
-          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/focus/index.html"
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./app.css"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/focus/index.html"
           npm install --prefix "$RUNNER_TEMP/focus-pw" playwright@1.51.1
           "$RUNNER_TEMP/focus-pw/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m http.server 8938 --bind 127.0.0.1 --directory "$RUNNER_TEMP/focus" &
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8938/ >/dev/null && break; sleep 1; done
           export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/focus-pw/package.json"
+          mkdir -p "$RUNNER_TEMP/tracking-screenshots"
+          export TRACKING_SCREENSHOTS="$RUNNER_TEMP/tracking-screenshots"
           node tests/company_tracking_focus_browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: company-tracking-layout-screenshots
+          path: ${{ runner.temp }}/tracking-screenshots
