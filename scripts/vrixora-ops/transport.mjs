@@ -5,6 +5,7 @@ export const PROJECT_ID = 'dfb41cea-a812-46f2-b511-7a60bd3d78af';
 const PROJECT_REF = 'vvxvnywzgtqhlaqpxyqh';
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const READ_RPCS = new Set([
+  'tuktuk_company_contract_history','tuktuk_company_manual_days_v1','admin_get_marketplace_driver_360','admin_get_marketplace_driver_financial_360','marketplace_server_time_v1',
   'admin_lookup_marketplace_care_customer', 'admin_marketplace_care_attested_confirmation_ready',
   'admin_marketplace_care_manual_price_ready', 'admin_get_marketplace_comfort_settings',
   'list_marketplace_published_modalities_v2', 'admin_list_marketplace_whatsapp_quotes',
@@ -15,6 +16,7 @@ const READ_RPCS = new Set([
   'admin_get_marketplace_job_radar_analysis', 'admin_tuktuk_company_profile_v2',
 ]);
 const WRITE_RPCS = new Set([
+  'admin_tuktuk_company_profile_rename_v2','admin_tuktuk_company_profile_contact_v2','admin_tuktuk_company_contract_terms_v2','admin_tuktuk_company_manual_terms_v2','tuktuk_company_manual_adjust_assignment_v1','tuktuk_company_manual_record_v1','admin_create_marketplace_scheduled_assignment','admin_record_marketplace_scheduled_customer_confirmation',
   'admin_get_marketplace_dispatch_reference', 'admin_register_marketplace_care_customer', 'admin_prepare_marketplace_whatsapp_quote',
   'admin_prepare_marketplace_care_manual_quote', 'admin_prepare_marketplace_care_corrected_quote',
   'admin_mark_marketplace_whatsapp_quote_sent', 'admin_confirm_marketplace_care_quote_attested',
@@ -80,16 +82,16 @@ export function createTransport(config, fetchImpl = fetch) {
     const write=WRITE_RPCS.has(name);
     if (!write && !READ_RPCS.has(name)) throw new OpsError('OPERATION_NOT_ALLOWLISTED');
     if (Object.hasOwn(args,'target_project_id') || Object.hasOwn(args,'p_project_id') || Object.hasOwn(args,'p_project') || Object.hasOwn(args,'target_project_slug')) throw new OpsError('PROJECT_OVERRIDE_FORBIDDEN');
-    const project = name.startsWith('admin_list_marketplace_scheduled_') || name === 'admin_marketplace_scheduled_assignments_ready' ? {p_project_id:projectId} : name === 'admin_tuktuk_company_profile_v2' ? {p_project:projectId} : name === 'list_marketplace_published_modalities_v2' ? {target_project_slug:'tuktuk-control'} : {target_project_id:projectId};
+    const project = ['marketplace_server_time_v1','tuktuk_company_contract_history'].includes(name)?{} : name.includes('marketplace_scheduled_') ? {p_project_id:projectId} : name.includes('tuktuk_company_') ? {p_project:projectId} : name === 'list_marketplace_published_modalities_v2' ? {target_project_slug:'tuktuk-control'} : {target_project_id:projectId};
     return request(`/rest/v1/rpc/${name}`,'POST',{...project,...args},{write,requestKey});
   }
   async function gateway(operation,args) {
-    if (!['geocode','route_quote','care_route_verify_v2'].includes(operation)) throw new OpsError('GATEWAY_OPERATION_NOT_ALLOWLISTED');
+    if (!['geocode','route_quote','care_route_verify_v2','care_scheduled_route_verify_v1'].includes(operation)) throw new OpsError('GATEWAY_OPERATION_NOT_ALLOWLISTED');
     if (Object.hasOwn(args,'operation') || Object.hasOwn(args,'project_id')) throw new OpsError('GATEWAY_OVERRIDE_FORBIDDEN');
-    const admin=operation==='care_route_verify_v2';
+    const admin=operation==='care_route_verify_v2'||operation==='care_scheduled_route_verify_v1';
     // Verification may persist a short-lived server proof, but never creates a service or modifies business records.
-    const result=await request(`/functions/v1/${admin?'marketplace-map-admin-gateway':'marketplace-map-gateway'}`,'POST',{operation,...(admin?{project_id:projectId}:{}),...args});
-    if (result?.error || !result || !Object.hasOwn(result,'data')) throw new OpsError('MAP_GATEWAY_REJECTED');
+    const result=await request(`/functions/v1/${admin?'marketplace-map-admin-gateway':'marketplace-map-gateway'}`,'POST',{operation,...(admin?{project_id:projectId}:{}),...args},{write:operation==='care_scheduled_route_verify_v1'});
+    if (result?.error || !result || !Object.hasOwn(result,'data')) throw new OpsError(operation==='care_scheduled_route_verify_v1'?'WRITE_OUTCOME_UNKNOWN_RECONCILE_FIRST':'MAP_GATEWAY_REJECTED',{uncertain:operation==='care_scheduled_route_verify_v1'});
     return result.data;
   }
   return Object.freeze({verifyActor,rpc,gateway});

@@ -13,7 +13,25 @@ export type JobSummary = {job_id:UUID;status:string;final_price:number;currency:
 export type EntityKind = 'quote'|'open_offer'|'assignment'|'job'|'request';
 export type ReferenceResult = {reference:Reference;entity_kind:EntityKind;entity_id:UUID;job_id:UUID|null};
 export type Customer = {id:UUID;display_name:string;whatsapp_phone:string};
+export type ScheduledFacts = {customer_id:UUID;driver_id:UUID;vehicle:Exclude<Vehicle,'comfort'>;pickup_at:string;pickup_local:string;price_cup:number;origin:GeoPoint;destination:GeoPoint;duration_minutes:number;notes:string|null;points_reviewed:true};
+export type CompanyRevision={company_id:UUID;expected_version:number};
+export type JournalRevision=CompanyRevision&{journal_id:UUID;request_key:UUID};
 export interface OperationInputs {
+  'server-time':Record<string,never>;
+  'driver-summary':{driver_id:UUID};
+  'driver-wallet':{driver_id:UUID};
+  'company-contract-history':{company_id:UUID};
+  'company-journals':{company_id:UUID;journal_id?:UUID};
+  'company-rename':CompanyRevision&{name:string};
+  'company-contact':CompanyRevision&{email:string;phone:string};
+  'company-contract-terms':CompanyRevision&{gross_usd_cents:number;commission_bps:number;helper_cup_cents:number};
+  'company-manual-terms':CompanyRevision&{request_key:UUID;driver_usd_cents:number;agency_usd_cents:number;helper_cup_cents:number;reason:string};
+  'company-adjust-journal':JournalRevision&{assigned:number;reason:string};
+  'company-record-journal':JournalRevision&{delivered:number|null;not_performed:number|null;closed:boolean;agency_received_usd_cents:number|null;driver_paid_usd_cents:number|null;helper_paid_cup_cents:number|null;note:string;financial_evidence:string|null};
+  'reservation-create':{facts:ScheduledFacts;request_key:UUID};
+  'reservation-verify-route':{reservation_id:UUID;facts:ScheduledFacts};
+  'reservation-confirm-customer':{reservation_id:UUID;facts:ScheduledFacts;channel:'phone'|'whatsapp'|'sms'|'in_person';confirmation_evidence:string};
+
   'identify': Record<string,never>;
   'lookup-customer': {phone:string};
   'register-customer': {phone:string;display_name:string};
@@ -36,6 +54,21 @@ export interface OperationInputs {
   'company-profile':{company_id:UUID};
 }
 export interface OperationResults {
+  'server-time':{server_time:string;havana_local:string};
+  'driver-summary':{driver_id:UUID;display_name:string;status:string;jobs_summary:unknown;ratings:unknown;incidents:number};
+  'driver-wallet':{driver_id:UUID;currency:'CUP';wallet:Record<string,number>;credit_debt_not_available_in_projection:true};
+  'company-contract-history':{company_id:UUID;contracts:unknown[]};
+  'company-journals':{company_id:UUID;journals:unknown[];may_be_truncated:true};
+  'company-rename':unknown;
+  'company-contact':unknown;
+  'company-contract-terms':unknown;
+  'company-manual-terms':unknown;
+  'company-adjust-journal':unknown;
+  'company-record-journal':unknown;
+  'reservation-create':unknown;
+  'reservation-verify-route':unknown;
+  'reservation-confirm-customer':unknown;
+
   'identify':{actor_id:UUID;project_id:typeof PROJECT_ID};
   'lookup-customer':{found:false;phone:string}|{found:true;created:boolean;customer:Customer};
   'register-customer':{found:false;phone:string}|{found:true;created:boolean;customer:Customer};
@@ -58,7 +91,7 @@ export interface OperationResults {
   'company-profile':unknown;
 }
 export type Operation = keyof OperationInputs;
-export type WriteOperation = 'register-customer'|'prepare-quote'|'correct-quote'|'mark-sent'|'confirm-quote'|'publish-quote'|'ensure-reference';
+export type WriteOperation = 'company-rename'|'company-contact'|'company-contract-terms'|'company-manual-terms'|'company-adjust-journal'|'company-record-journal'|'reservation-create'|'reservation-verify-route'|'reservation-confirm-customer'| 'register-customer'|'prepare-quote'|'correct-quote'|'mark-sent'|'confirm-quote'|'publish-quote'|'ensure-reference';
 export type ReadOperation = Exclude<Operation,WriteOperation>;
 export interface OpsClient {
   execute<K extends WriteOperation>(operation:K,input:OperationInputs[K],authorization:Authorization):Promise<OperationResults[K]>;
