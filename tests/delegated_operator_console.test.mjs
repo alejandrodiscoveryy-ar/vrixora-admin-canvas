@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS,SUPPORT_ACTIONS,FINANCE_ACTIONS,DIRECTORY_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
+import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS,SUPPORT_ACTIONS,FINANCE_ACTIONS,DIRECTORY_ACTIONS,REPORTING_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
 const c='00000000-0000-4000-8000-000000000001',d='00000000-0000-4000-8000-000000000002',k='00000000-0000-4000-8000-000000000003';
 test('only exact action and typed fields, no SQL or project override, authorization required on writes',()=>{
- assert.equal(Object.keys(ACTIONS).length,32);
+ assert.equal(Object.keys(ACTIONS).length,39);
  assert.throws(()=>prepare('SELECT * FROM auth.users',{}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-profile',{p_company:c,p_project:c}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-rename',{p_company:c,p_expected:'2',p_name:'Empresa'}),/AUTORIZACIÓN/);
@@ -84,4 +84,11 @@ test('directory contact requires real identity, exact old contact and no cross-p
  validateBefore(p,before);assert.equal(preflightCall(p).action,'directory-driver-contact-state');
  assert.throws(()=>validateBefore(p,{...before,cross_project:true}),/PROYECTO_CAMBIÓ/);
  assert.equal(verifyAfter(p,before,{display_name:f.target_new_name,phone:f.target_new_phone},{...before,display_name:f.target_new_name,phone:f.target_new_phone}),true);
+});
+
+test('reports are read-only with exact bounded interval, not broad settings or audit grants',()=>{
+ assert.equal(BATCH_ASSIGNMENT_ACTIONS.length,40);assert.ok(REPORTING_ACTIONS.every(x=>!ACTIONS[x].write&&!BATCH_ASSIGNMENT_ACTIONS.includes(x)));
+ assert.equal(prepare('reporting-system-health',{}).write,false);assert.equal(prepare('company-tracking-position',{target_company_id:c,target_execution_id:d,target_day:'2027-01-01'}).args.target_day,'2027-01-01');assert.throws(()=>prepare('company-tracking-summary',{target_company_id:c,target_day:'2027-02-31'}),/target_day/);
+ assert.throws(()=>prepare('reporting-business-audit',{target_from:'2027-01-01T00:00:00Z',target_to:'2027-02-01T00:00:00Z',target_limit:'20'}),/PERÍODO_NO_PERMITIDO/);
+ assert.equal(prepare('reporting-business-audit',{target_from:'2027-01-01T00:00:00Z',target_to:'2027-01-02T00:00:00Z',target_limit:'20'}).args.target_limit,20);
 });

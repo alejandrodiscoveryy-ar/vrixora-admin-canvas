@@ -803,3 +803,29 @@ restricciones. directory-release libera 5 scopes, no concede.
 Postflight esperado 51 scopes, 0 directory grants, ACL y guard de
 identidad conservados. La concesión se agrupará aparte, no cambia
 el lote 40 activo.
+
+### Informes y consultas operativas de Empresa
+Candidato reporting-install tras 51 scopes (directorio liberado
+20270101182743), sin finanzas instaladas. Siete scopes solo lectura:
+Pulso (conteos reales, comisiones generadas/cobradas y topups separados),
+salud técnica (métricas permitidas CPU/RAM/swap/DB/GPS/cron, no secretos,
+IP ni log crudo), auditoría empresarial resumida (hasta 14 días y
+100 filas, sin email/IP/metadata/user-agent), solicitudes recientes de
+empresa seleccionada (lista nativa limitada al proyecto; marca límite
+y posibilidad de más), detalle de una solicitud exacta de esa empresa
+(datos imprescindibles del paquete, no otras firmas), rutas de empresa de
+hoy (estado/conductor/progreso/tiempo/km sin coordenadas), posición de
+ejecución única seleccionada (GPS nativo actual, nunca otros vehículos).
+No autoriza despacho, sondas, sondeo continuo, permisos, roles, tráfico
+de mapas, cancelaciones adicionales, tarifas o pagos.
+El manager nativo permite únicamente estos cuatro scopes company dentro
+de la transacción privada, sin members.manage; las flags del Pulso se
+usan exclusivamente en su cálculo agregado y no conceden payments.manage.
+PGlite ejecuta exactos cuerpos nativos de Pulso, health v2–v5, auditoría,
+intake y tracking wrappers; proveedor de GPS/tracking base sintético
+(no geolocalización real), métricas fixture sin secretos a la salida,
+empresa ajena rechazada, posición no elegible nula, no escritura.
+El renderer comprueba todas las dependencias de metadatos instaladas,
+incluido reloj oficial con search_path=pg_catalog. El postflight exige
+51 scopes, cero leases de estos nuevos 7, ACL exacta; no ampliar
+concesiones antes del lote suplementario explícito.

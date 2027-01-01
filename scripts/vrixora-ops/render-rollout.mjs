@@ -10,6 +10,7 @@ const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
 const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
 const operationalReads=src('vrixora-delegated-operational-reads-v1-candidate.sql');
 const transport=src('vrixora-delegated-transport-v1-candidate.sql');
+const reporting=src('vrixora-delegated-reporting-v1-candidate.sql');
 const directoryRelease=src('vrixora-delegated-release-directory-v1-candidate.sql');
 const directory=src('vrixora-delegated-directory-v1-candidate.sql');
 const finance=src('vrixora-delegated-finance-v1-candidate.sql');
@@ -246,19 +247,42 @@ const installedDirectoryDependencies=[
  ["public.vrixora_delegated_directory_call_v1(uuid,text,uuid,jsonb,text)","b0bf9fa49e44c492f7d547c49fd4427d",true,"v",true,false],
  ["public.vrixora_owner_set_delegated_action_v1(uuid,uuid,text,boolean,timestamp with time zone)","3086f2d5f8989e58e9e74b418b97f8dd",true,"v",true,false]
 ];
+const reportingDependencies=[
+ ["app_private.marketplace_havana_official_time(timestamp with time zone,text)","b9d0c7b3c30c20f6645972483c3ccc27",false,"s",false,false,"search_path=pg_catalog"],
+ ["public.admin_get_operational_pulse_v1(uuid)","e92a7ff3c2069dbd7d0449cacd1bf173",true,"s",true,false,"search_path=\"\""],
+ ["public.admin_get_system_health_v2(uuid)","17037c0f5216a7e4f0ff29c3a57eff04",true,"v",true,false,"search_path=\"\""],
+ ["public.admin_get_system_health_v3(uuid)","af7a6c2e115117e8be3b5a9090a8b6e9",true,"v",true,false,"search_path=\"\""],
+ ["public.admin_get_system_health_v4(uuid)","933b7daf7df0a338971ee2f525cf9636",true,"v",true,false,"search_path=\"\""],
+ ["public.admin_get_system_health_v5(uuid)","13ba4ea6768d30203d4fd54f8d06bae8",true,"v",true,false,"search_path=\"\""],
+ ["public.admin_list_business_audit_events(uuid,timestamp with time zone,timestamp with time zone,integer)","50461069b88a20ea900ac8dbdb56254c",true,"v",true,false,"search_path=\"\""],
+ ["app_private.admin_tuktuk_company_tracking_position_v1(uuid,uuid,uuid,date)","141ab96531a4bbacf690a99fa2e3e3b4",true,"s",true,false,"search_path=\"\""],
+ ["app_private.admin_tuktuk_company_tracking_v1(uuid,uuid,date)","cb89372d8b0cb19684468c96a64cac14",true,"s",true,false,"search_path=\"\""],
+ ["app_private.tuktuk_company_admin_intake_details_v3(uuid,uuid)","912f2560d7bcba9170557bfdcd307ca9",true,"s",true,false,"search_path=\"\""],
+ ["app_private.tuktuk_company_admin_intakes_v3(uuid,integer)","acdc5a4c699fc26b0b2294fe68e9ebb2",true,"s",true,false,"search_path=\"\""],
+ ["app_private.tuktuk_company_manager(uuid)","fd89a1869936f5b75a0a7eadeaaedba8",true,"s",true,false,"search_path=\"\""],
+ ["app_private.tuktuk_company_manual_tracking_position_v1(uuid,uuid,uuid,date)","467ac1d1e50dab98113ece7e3546513e",true,"s",false,false,"search_path=\"\""],
+ ["app_private.tuktuk_company_tracking_merge_manual_v1(uuid,uuid,date)","defdc95ccabd02f6312149a78e1eaec4",true,"s",false,false,"search_path=\"\""],
+ ["app_private.tuktuk_company_tracking_position_core_v1(uuid,uuid,uuid,date)","f94a8e607da196f2aa9fa7c37ea2c3e5",true,"s",false,false,"search_path=\"\""],
+ ["app_private.tuktuk_company_tracking_with_own_v2(uuid,uuid,date,boolean,jsonb)","b2dd339e30898a12d1cf7c6d11e078d8",true,"s",false,false,"search_path=\"\""],
+ ["app_private.tuktuk_own_fleet_tracking_position_v2(uuid,uuid,uuid,date,boolean)","9d8e04ccd9ef18cc18be336cf5f19276",true,"s",false,false,"search_path=\"\""],
+ ["public.admin_tuktuk_company_intake_details_v3(uuid,uuid)","296da1e503dae75a15cd9f9365fbc9df",false,"s",true,false,"search_path=\"\""],
+ ["public.admin_tuktuk_company_intake_list_v3(uuid,integer)","b67200d0ca5ecf1eaedb1f69210a62e0",false,"s",true,false,"search_path=\"\""],
+ ["public.admin_tuktuk_company_tracking_position_v1(uuid,uuid,uuid,date)","aa549167574b1f4503e7483856299637",false,"v",true,false,"search_path=\"\""],
+ ["public.admin_tuktuk_company_tracking_v1(uuid,uuid,date)","5d9a93174df04dd99cde7bcf654f5282",false,"v",true,false,"search_path=\"\""]
+];
 function guard(expected){
- const values=expected.map(([signature,md5,definer,volatility,auth,service=false])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+","+service+")").join(',\n');
+ const values=expected.map(([signature,md5,definer,volatility,auth,service=false,path='search_path=""'])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+","+service+",'"+path+"')").join(',\n');
  return `do $rollout_guard$
 declare mismatch text;
 begin
- with expected(signature,md5,definer,volatility,authenticated_exec,service_exec) as (values
+ with expected(signature,md5,definer,volatility,authenticated_exec,service_exec,search_config) as (values
  ${values}
  )
  select string_agg(e.signature,',') into mismatch
  from expected e left join pg_proc p on p.oid=to_regprocedure(e.signature)
  where not coalesce(md5(p.prosrc)=e.md5 and p.prosecdef=e.definer and p.provolatile::text=e.volatility
  and pg_get_userbyid(p.proowner)='postgres'
- and p.proconfig @> array['search_path=""']
+ and p.proconfig @> array[e.search_config]
  and not has_function_privilege('anon',p.oid,'EXECUTE')
  and has_function_privilege('service_role',p.oid,'EXECUTE')=e.service_exec
  and p.proacl::text=case when e.authenticated_exec then '{postgres=X/postgres,authenticated=X/postgres}' when e.service_exec then '{postgres=X/postgres,service_role=X/postgres}' else '{postgres=X/postgres}' end
@@ -278,6 +302,17 @@ const stages={
  'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies]),
  'operational-reads':()=>render(operationalReads,[...installedCore,...nextReadDependencies,...operationalReadDependencies]),
  'company-writes':()=>render(companyWrites,[...installedReadCore,...companyWriteDependencies]),
+ 'reporting-install':()=>render(reporting,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')&&!x[0].startsWith('app_private.marketplace_scheduled_admin_actor(')),...installedDirectDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_grant_reviewed_operations_v1(')&&!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedSupportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedDirectoryDependencies,...reportingDependencies]).replace('end $rollout_guard$;',`end $rollout_guard$;
+ do $reporting_stage$
+ begin
+ if (select count(*) from app_private.vrixora_delegated_release_actions_v1)<>51
+ or exists(select 1 from app_private.vrixora_delegated_release_actions_v1 where action like 'reporting-%' or action like 'company-intake-%' or action like 'company-tracking-%' or action like 'finance-%')
+ or exists(select 1 from app_private.vrixora_delegated_operator_grants_v1 where action like 'reporting-%' or action like 'company-intake-%' or action like 'company-tracking-%' or action like 'finance-%')
+ or exists(select 1 from app_private.vrixora_delegated_operator_scope_v1)
+ or to_regprocedure('public.vrixora_delegated_reporting_call_v1(uuid,text,uuid,jsonb,text)') is not null
+ or to_regprocedure('public.vrixora_delegated_finance_call_v1(uuid,text,uuid,jsonb,text)') is not null
+ then raise exception 'DELEGATED_REPORTING_INSTALL_STAGE_INVALID';end if;
+ end $reporting_stage$;`),
  'directory-release':()=>render(directoryRelease,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')&&!x[0].startsWith('app_private.marketplace_scheduled_admin_actor(')),...installedDirectDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_grant_reviewed_operations_v1(')&&!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedSupportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedDirectoryDependencies]),
  'directory-install':()=>render(directory,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')&&!x[0].startsWith('app_private.marketplace_scheduled_admin_actor(')),...installedDirectDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_grant_reviewed_operations_v1(')&&!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedSupportDependencies,...directoryDependencies]).replace('end $rollout_guard$;',`end $rollout_guard$;
  do $directory_stage$
@@ -337,5 +372,5 @@ const stages={
  end $transport_stage$;`)
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install|assignment-release|support-install|support-release|finance-install|directory-install|directory-release\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install|assignment-release|support-install|support-release|finance-install|directory-install|directory-release|reporting-install\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());
