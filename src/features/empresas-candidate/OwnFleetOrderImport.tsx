@@ -6,7 +6,7 @@ import type {Delivery} from "./portal-model";
 const header=SPREADSHEET_HEADER+";Pedido;Bultos;Producto;Cantidad;Unidad";
 const button="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-40";
 const input="mt-1 block w-full rounded border bg-background p-2 text-sm";
-export function OwnFleetOrderImport({existing,onAdd,disabled=false}:{existing:readonly Delivery[];onAdd:(rows:OrderImport[])=>boolean;disabled?:boolean}){
+export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}:{existing:readonly Delivery[];onAdd:(rows:OrderImport[])=>boolean;disabled?:boolean;direct?:boolean}){
  const [text,setText]=useState(""),[result,setResult]=useState<OrderImportReview|null>(null),[selected,setSelected]=useState<Set<string>>(new Set()),[ignored,setIgnored]=useState(false),[status,setStatus]=useState(""),[reading,setReading]=useState(false),[book,setBook]=useState<LocalXlsxWorkbook|null>(null),[sheet,setSheet]=useState("");
  const readId=useRef(0),file=useRef<HTMLInputElement|null>(null), reviewedExisting=useRef("");
  useEffect(()=>()=>{readId.current++},[]);
@@ -35,7 +35,7 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false}:{existing:re
  return <details aria-label="Importación de pedidos con productos" className="rounded-lg border p-3 space-y-3">
   <summary className="font-semibold cursor-pointer">Importar pedidos desde hoja de cálculo</summary>
   <p className="text-sm">Excel XLSX, CSV o filas copiadas. Las líneas con la misma referencia de pedido se agrupan en una sola entrega y se seleccionan juntas. Los bultos no se deducen de los productos. No se envía el archivo durante la revisión.</p>
-  <a href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+header+"\r\n")} download="plantilla-pedidos-flota-propia.csv" className="text-sm underline">Descargar plantilla CSV vacía</a>
+  <a href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+header+"\r\n")} download={direct?"plantilla-pedidos-tuktuk.csv":"plantilla-pedidos-flota-propia.csv"} className="text-sm underline">Descargar plantilla CSV vacía</a>
   <label className="block text-sm">Archivo Excel XLSX, CSV o TSV<input type="file" accept=".xlsx,.csv,.tsv,.txt" className={input} disabled={blocked} ref={file} onChange={e=>void readFile(e.target.files?.[0])}/></label>
   {book&&<div><label>Hoja de Excel<select className={input} value={sheet} disabled={blocked} onChange={e=>void readSheet(e.target.value)}><option value="" disabled>Seleccionar hoja</option>{book.sheets.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{book.hiddenCount>0&&<p>{book.hiddenCount} hoja(s) ocultas no se importan.</p>}</div>}
   <label className="block text-sm">Pegar filas con cabecera<textarea className={input+" min-h-24"} value={text} disabled={blocked} placeholder={header} onChange={e=>setText(e.target.value)}/></label>
