@@ -1,6 +1,7 @@
 export const PROJECT_ID:string;
 export type Field={key:string;label:string;type:string;min:number;max:number;nullable:boolean};
 export type Plan={action:string;args:Readonly<Record<string,string|number|boolean|null>>;evidence:string|null;write:boolean};
+export const REPORTING_ACTIONS:readonly string[];
 export const DIRECTORY_ACTIONS:readonly string[];
 export const FINANCE_ACTIONS:readonly string[];
 export const SUPPORT_ACTIONS:readonly string[];

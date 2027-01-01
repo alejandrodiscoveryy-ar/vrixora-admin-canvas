@@ -22,6 +22,7 @@ export const FINANCE_ACTIONS=Object.freeze(['finance-topup-list','finance-topup-
 const topup=field('target_topup_id','ID de solicitud de recarga','uuid');
 export const DIRECTORY_ACTIONS=Object.freeze(['directory-customer-find','directory-customer-summary','directory-driver-contact-state','directory-driver-contact-update','directory-driver-verification']);
 const directoryDriver=field('target_driver_id','ID de conductor','uuid');
+export const REPORTING_ACTIONS=Object.freeze(['reporting-operational-pulse','reporting-system-health','reporting-business-audit','company-intake-list','company-intake-details','company-tracking-summary','company-tracking-position']);
 export const ACTIONS=Object.freeze({
  'company-profile':def('Consultar ficha de empresa',false,[company]),
  'company-contract-history':def('Consultar historial de contrato',false,[company]),
@@ -46,6 +47,13 @@ export const ACTIONS=Object.freeze({
  'support-cancel-customer':def('Cancelar carrera por solicitud real del cliente',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente solicitó realmente cancelar esta carrera'),supportIdempotency]),
  'support-republish':def('Republicar carrera existente con consentimiento actual',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente reconfirmó ruta e importe y quiere republicar'),supportIdempotency]),
  'support-finish':def('Finalizar y liquidar servicio realmente concluido',true,[job,supportState,supportVersion,supportPrice,supportDriver,supportReason,supportEvidence,supportAttested('Existe evidencia real de que el servicio terminó'),supportIdempotency]),
+ 'company-intake-list':def('Consultar solicitudes recientes de Empresa seleccionada',false,[field('target_company_id','ID de empresa','uuid'),field('target_limit','Límite reciente del proyecto (1–50)','integer',1,50)]),
+ 'company-intake-details':def('Consultar paquetes de una solicitud seleccionada',false,[field('target_company_id','ID de empresa','uuid'),field('target_intake_id','ID de solicitud','uuid')]),
+ 'company-tracking-summary':def('Consultar actividad de rutas de empresa hoy',false,[field('target_company_id','ID de empresa','uuid'),field('target_day','Fecha Cuba (AAAA-MM-DD)','day',10,10)]),
+ 'company-tracking-position':def('Consultar posición de ejecución seleccionada hoy',false,[field('target_company_id','ID de empresa','uuid'),field('target_execution_id','ID de ejecución','uuid'),field('target_day','Fecha Cuba (AAAA-MM-DD)','day',10,10)]),
+ 'reporting-operational-pulse':def('Consultar Pulso agregado de la agencia',false,[]),
+ 'reporting-system-health':def('Consultar salud y recursos técnicos agregados',false,[]),
+ 'reporting-business-audit':def('Consultar auditoría empresarial resumida (máximo 14 días)',false,[field('target_from','Desde ISO con zona horaria','timestamp',20,40),field('target_to','Hasta ISO con zona horaria','timestamp',20,40),field('target_limit','Cantidad máxima (1–100)','integer',1,100)]),
  'directory-customer-find':def('Buscar cliente por nombre o teléfono y ver actividad',false,[field('target_query','Nombre o teléfono','text',3,80),field('target_limit','Cantidad máxima (1–50)','integer',1,50),field('target_before_created_at','Fecha cursor ISO (opcional)','timestamp',20,40,true),field('target_before_customer_id','ID cursor (opcional)','uuid',0,36,true)]),
  'directory-customer-summary':def('Consultar ficha y actividad de cliente',false,[field('target_customer_id','ID de cliente','uuid')]),
  'directory-driver-contact-state':def('Consultar contacto exacto del conductor',false,[directoryDriver]),
@@ -71,6 +79,7 @@ export function prepare(action, values, evidence=''){
   if(f.nullable&&v===''){args[f.key]=null;continue;}
   if(f.type==='integer'){if(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<f.min||Number(v)>f.max)throw Error('REVISA_'+f.key);args[f.key]=Number(v);continue;}
   if(f.type==='decimal'){if(!/^\d+(?:\.\d{1,2})?$/.test(v)||Number(v)<f.min||Number(v)>f.max)throw Error('REVISA_'+f.key);args[f.key]=Number(v);continue;}
+  if(f.type==='day'){if(!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v+'T00:00:00Z'))||new Date(v+'T00:00:00Z').toISOString().slice(0,10)!==v)throw Error('REVISA_'+f.key);args[f.key]=v;continue;}
   if(f.type==='timestamp'){if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(v)||!Number.isFinite(Date.parse(v)))throw Error('REVISA_'+f.key);args[f.key]=new Date(v).toISOString();continue;}
   if(f.type==='boolean'){if(v!=='true'&&v!=='false')throw Error('REVISA_'+f.key);args[f.key]=v==='true';continue;}
   if(f.type==='uuid'){if(!uuid.test(v))throw Error('REVISA_'+f.key);args[f.key]=v.toLowerCase();continue;}
@@ -79,6 +88,7 @@ export function prepare(action, values, evidence=''){
  }
  if(action==='ride-list'&&args.target_status!==null&&!['published','accepted','en_route','pickup','in_progress','completed','settled','expired','cancelled_by_customer','cancelled_by_driver','cancelled','incident','requested'].includes(args.target_status))throw Error('ESTADO_NO_PERMITIDO');
  if(d.write&&(typeof evidence!=='string'||evidence!==evidence.trim()||evidence.length<5||evidence.length>240||/[\x00-\x1f\x7f]/.test(evidence)))throw Error('REFERENCIA_DE_AUTORIZACIÓN_REQUERIDA');
+ if(action==='reporting-business-audit'&&(Date.parse(args.target_to)<=Date.parse(args.target_from)||Date.parse(args.target_to)-Date.parse(args.target_from)>14*86400000))throw Error('PERÍODO_NO_PERMITIDO');
  if(action==='directory-customer-find'&&((args.target_before_created_at===null)!==(args.target_before_customer_id===null)))throw Error('CURSOR_INCOMPLETO');
  if(action==='directory-driver-contact-update'&&args.target_identity_confirmed!==true)throw Error('IDENTIDAD_VERIFICADA_REQUERIDA');
  if(action==='finance-topup-list'&&((args.target_before_requested_at===null)!==(args.target_before_topup_id===null)))throw Error('CURSOR_INCOMPLETO');

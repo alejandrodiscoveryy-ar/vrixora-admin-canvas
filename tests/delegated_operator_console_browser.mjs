@@ -89,4 +89,11 @@ try{
  await directory.getByRole('button',{name:'Revisar operación'}).click();await directory.getByRole('region',{name:'Vista previa'}).waitFor();assert.deepEqual((await directory.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['directory-driver-contact-state']);
  await directory.getByLabel('Confirmo que coincide con la instrucción autorizada.').check();await directory.getByRole('button',{name:'Ejecutar una vez'}).click();await directory.getByText(/Confirmado mediante nueva lectura/).waitFor();
  assert.deepEqual((await directory.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['directory-driver-contact-state','directory-driver-contact-state','directory-driver-contact-update','directory-driver-contact-state']);await directory.close();
+
+ const reporting=await browser.newPage();await reporting.goto(url+'?mode=reporting');await reporting.getByText('Sesión verificada').waitFor();
+ await reporting.getByRole('combobox',{name:'Acción'}).selectOption('reporting-system-health');await reporting.getByRole('button',{name:'Consultar',exact:true}).click();await reporting.getByText(/Consulta recibida/).waitFor();
+ assert.ok((await reporting.getByLabel('Resultado').innerText()).includes('cpu_pct'));
+ await reporting.getByRole('combobox',{name:'Acción'}).selectOption('company-tracking-summary');await reporting.getByLabel('ID de empresa',{exact:true}).fill('00000000-0000-4000-8000-000000000001');await reporting.getByLabel('Fecha Cuba (AAAA-MM-DD)').fill('2027-01-01');
+ await reporting.getByRole('button',{name:'Consultar',exact:true}).click();await reporting.getByText(/Consulta recibida/).waitFor();assert.ok((await reporting.getByLabel('Resultado').innerText()).includes('in_service'));
+ assert.deepEqual((await reporting.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['reporting-system-health','company-tracking-summary']);await reporting.close();
 }finally{await browser.close();}
