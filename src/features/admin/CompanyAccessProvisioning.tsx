@@ -19,17 +19,17 @@ const statusOK=(s:unknown):s is Status=>{
  const v=s as Partial<Status>;
  return typeof v.company_id==="string"&&!!invitationId(v.company_id)&&typeof v.prepared==="boolean"&&typeof v.enabled==="boolean"&&typeof v.member_active==="boolean"&&(v.manager_email===null||typeof v.manager_email==="string");
 };
-export default function CompanyAccessProvisioning({projectId}:{projectId:string}){
- if(typeof window==="undefined"||!companyProvisioningEnabled(import.meta.env,window.location.origin))return null;
- return <AuthorizedProvisioning key={projectId} projectId={projectId}/>;
+export default function CompanyAccessProvisioning({projectId,companyId,onUpdated}:{projectId:string;companyId:string;onUpdated?:()=>Promise<unknown>}){
+ if(typeof window==="undefined"||!invitationId(companyId)||!companyProvisioningEnabled(import.meta.env,window.location.origin))return null;
+ return <AuthorizedProvisioning key={projectId+":"+companyId} projectId={projectId} companyId={companyId} onUpdated={onUpdated}/>;
 }
-function AuthorizedProvisioning({projectId}:{projectId:string}){
+function AuthorizedProvisioning({projectId,companyId,onUpdated}:{projectId:string;companyId:string;onUpdated?:()=>Promise<unknown>}){
  const {user}=useSupabaseAuth();
  const {data:permissions=[]}=useProjectPermissions(projectId);
  if(!user||!permissions.includes("members.manage"))return null;
- return <ProvisioningPanel key={projectId+":"+user.id} projectId={projectId} actorId={user.id}/>;
+ return <ProvisioningPanel key={projectId+":"+companyId+":"+user.id} projectId={projectId} companyId={companyId} actorId={user.id} onUpdated={onUpdated}/>;
 }
-function ProvisioningPanel({projectId,actorId}:{projectId:string;actorId:string}){
+function ProvisioningPanel({projectId,companyId,actorId,onUpdated}:{projectId:string;companyId:string;actorId:string;onUpdated?:()=>Promise<unknown>}){
  const [open,setOpen]=useState(false),[checked,setChecked]=useState(false),[status,setStatus]=useState<Status|null>(null);
  const [email,setEmail]=useState(""),[link,setLink]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[confirm,setConfirm]=useState(false);
  const env=import.meta.env;
@@ -42,7 +42,7 @@ function ProvisioningPanel({projectId,actorId}:{projectId:string;actorId:string}
  }
  async function refresh(){
   const result=await rpc("tuktuk_company_print_market_pilot_status",{p_project:projectId});
-  if(result!==null&&!statusOK(result))throw new Error("STATUS");
+  if(!statusOK(result)||result.company_id!==companyId)throw new Error("PILOT_CONTRACT_CONFLICT");
   setStatus(result);setChecked(true);
  }
  async function perform(action:()=>Promise<void>){
@@ -60,17 +60,17 @@ function ProvisioningPanel({projectId,actorId}:{projectId:string;actorId:string}
    {error&&<p role="alert" className="text-destructive">{error}</p>}
    {!checked?<Button variant="outline" size="sm" disabled={busy} onClick={()=>void perform(refresh)}>Comprobar acceso</Button>:<>
     <p className="font-medium">{status?.enabled?"Piloto habilitado":status?.prepared?"Preparado · acceso deshabilitado":"Sin acceso preparado"}</p>
-    {!status?.prepared&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void perform(async()=>{if(!emailOK(email.trim()))throw new Error("PILOT_MANAGER_IDENTITY_INVALID");const r=await rpc("tuktuk_company_prepare_print_market",{p_project:projectId,p_manager_email:email.trim()});if(typeof r!=="string"||!invitationId(r))throw new Error("PREPARE");setEmail("");await refresh()})}}>
+    {!status?.prepared&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void perform(async()=>{if(!emailOK(email.trim()))throw new Error("PILOT_MANAGER_IDENTITY_INVALID");const r=await rpc("tuktuk_company_prepare_print_market",{p_project:projectId,p_manager_email:email.trim()});if(r!==companyId)throw new Error("PREPARE");setEmail("");await refresh();await onUpdated?.()})}}>
      <label htmlFor="empresa-manager-email" className="block text-muted-foreground">Correo del gestor existente (contrato Print Market: 2,50 USD/entrega, 15 %, apoyo diario 3.000 CUP)</label>
      <div className="flex flex-wrap items-center gap-2"><Input id="empresa-manager-email" type="email" required maxLength={320} autoComplete="off" value={email} onChange={e=>setEmail(e.target.value)} className="max-w-md" disabled={busy}/><Button type="submit" disabled={busy||!emailOK(email.trim())}>Preparar acceso</Button></div>
     </form>}
     {status?.prepared&&<><p>Gestor: <span className="font-medium">{status.manager_email||"No disponible"}</span></p><p>{status.member_active?"Acceso reclamado":"Pendiente de reclamación"}</p>
      <div className="flex flex-wrap gap-2">
       {!status.member_active&&<Button variant="outline" disabled={busy} onClick={()=>void perform(async()=>{setLink("");const r=await rpc("tuktuk_company_issue_print_market_invite",{p_company:status.company_id});if(typeof r!=="string"||!invitationId(r))throw new Error("INVITE");setLink("https://admin.vrixora.com/empresas#invitacion="+encodeURIComponent(r));await refresh()})}><Link2 className="size-4"/>Generar enlace privado (48 h)</Button>}
-      {status.enabled&&<Button variant="outline" disabled={busy} onClick={()=>void perform(async()=>{setLink("");const r=await rpc("tuktuk_company_set_access_pilot_enabled",{p_company:status.company_id,p_enabled:false});if(r!==false)throw new Error("DISABLE");await refresh()})}>Deshabilitar acceso</Button>}
+      {status.enabled&&<Button variant="outline" disabled={busy} onClick={()=>void perform(async()=>{setLink("");const r=await rpc("tuktuk_company_set_access_pilot_enabled",{p_company:status.company_id,p_enabled:false});if(r!==false)throw new Error("DISABLE");await refresh();await onUpdated?.()})}>Deshabilitar acceso</Button>}
      </div>
      {link&&<div className="space-y-1"><label htmlFor="empresa-private-link">Enlace privado de un solo uso. No se ha enviado.</label><Input id="empresa-private-link" readOnly value={link} className="max-w-2xl" onFocus={e=>e.target.select()}/></div>}
-     {!status.enabled&&(portalReady?<div className="space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Confirmo habilitar solo el acceso visual privado</label><Button disabled={busy||!confirm} onClick={()=>void perform(async()=>{const r=await rpc("tuktuk_company_set_access_pilot_enabled",{p_company:status.company_id,p_enabled:true});if(r!==true)throw new Error("ENABLE");setConfirm(false);await refresh()})}>Habilitar acceso</Button></div>:<p className="text-muted-foreground">El acceso permanece deshabilitado hasta configurar y comprobar el portal de esta empresa.</p>)}
+     {!status.enabled&&(portalReady?<div className="space-y-2"><label className="flex items-center gap-2"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Confirmo habilitar solo el acceso visual privado</label><Button disabled={busy||!confirm} onClick={()=>void perform(async()=>{const r=await rpc("tuktuk_company_set_access_pilot_enabled",{p_company:status.company_id,p_enabled:true});if(r!==true)throw new Error("ENABLE");setConfirm(false);await refresh();await onUpdated?.()})}>Habilitar acceso</Button></div>:<p className="text-muted-foreground">El acceso permanece deshabilitado hasta configurar y comprobar el portal de esta empresa.</p>)}
     </>}
    </>}
    <p className="text-xs text-muted-foreground">No envía correos, no publica carreras ni cobra. El enlace reemplaza cualquier enlace pendiente anterior; compártelo únicamente con el gestor autorizado.</p>

@@ -121,7 +121,7 @@ export function CompanyProfileData({projectId,company,rpc,onUpdated,agreement,ag
  <div className="flex gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setEdit(null)}>Cancelar</Button>{confirm?<Button key="confirm-terms" className="gold-action" type="submit" disabled={busy||!valid}>Confirmar acuerdo</Button>:<Button key="review-terms" className="gold-action" type="button" disabled={!valid||!!direct&&reason.trim().length<8||busy} onClick={e=>{e.preventDefault();setConfirm(true)}}>Revisar cambio</Button>}</div></form>}</>:!profile?legacyEditor:null}
  </section></>;
 }
-export function CompanyProfileAccess(props:Props&{legacyAccess?:ReactNode}){
+export function CompanyProfileAccess(props:Props&{legacyAccess?:(onUpdated:()=>Promise<unknown>)=>ReactNode}){
  const {projectId,company,rpc,legacyAccess}=props,{profile,ready,error,refresh}=useSharedProfile(props);
  const [email,setEmail]=useState(""),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState("");
  async function prepare(e:FormEvent){e.preventDefault();if(busy||!profile||profile.access||!confirm||!emailOK(email.trim()))return;setBusy(true);setStatus("");
@@ -129,9 +129,10 @@ export function CompanyProfileAccess(props:Props&{legacyAccess?:ReactNode}){
   catch{setStatus("No se confirmó la preparación. La cuenta debe existir, estar verificada y no tener permisos internos.");}finally{setBusy(false)}
  }
  return <div className="space-y-2">{error&&<p className="company-muted" role="status">{error}</p>}{status&&<p className="company-muted" role="status">{status}</p>}
- {!ready?<p className="company-muted">Consultando acceso…</p>:!profile?legacyAccess??<p className="company-muted">Preparación por empresa pendiente de actualización.</p>:<>
+ {!ready?<p className="company-muted">Consultando acceso…</p>:!profile?legacyAccess?.(refresh)??<p className="company-muted">Preparación por empresa pendiente de actualización.</p>:<>
  <div className="company-360-grid"><div className="company-360-kpi"><small>Responsable autorizado</small><b className="!text-sm break-all">{profile.access?.manager_email??"Sin preparar"}</b></div><div className="company-360-kpi"><small>Acceso</small><b className="!text-sm">{profile.access?.enabled?"Habilitado":profile.access?"Preparado · deshabilitado":"Deshabilitado"}</b></div><div className="company-360-kpi"><small>Permiso</small><b className="!text-sm">Solo esta empresa</b></div></div>
  {!profile.access&&<form onSubmit={prepare} className="company-360-kpi space-y-2"><label>Correo Google del propietario o responsable<Input type="email" value={email} autoComplete="off" required maxLength={320} onChange={e=>{setEmail(e.target.value);setConfirm(false)}}/></label><label className="flex gap-2 items-center"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Confirmo preparar exclusivamente el acceso de {company.name} para este responsable.</label><Button className="gold-action" disabled={!confirm||busy||!emailOK(email.trim())}><ShieldCheck/>Preparar acceso</Button></form>}
  <p className="company-muted">Preparar no envía invitaciones ni habilita la cuenta. La activación requiere portal autorizado, identidad confirmada e invitación aprobada.</p>
+ {profile.access&&legacyAccess?.(refresh)}
  </>}</div>
 }

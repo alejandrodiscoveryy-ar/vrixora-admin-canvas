@@ -38,7 +38,11 @@ test("admin provisioning is isolated, explicit and verified",()=>{
  const a=file("src/features/admin/CompanyAccessProvisioning.tsx"),s=file("src/features/admin/EmpresasPilotSection.tsx"),sql=file("docs/security/tuktuk-company-access-pilot-candidate.sql");
  expect(a).toContain('permissions.includes("members.manage")');expect(a).toContain('client.auth.getUser()');expect(a).toContain('VITE_EMPRESAS_ACCESS_PROVISIONING_ENABLED==="true"');expect(a).toContain("TUKTUK_PRODUCTION_REF");expect(a).toContain("p_enabled:true");expect(a).toContain("!confirm");
  expect(a).toContain("Generar enlace privado (48 h)");expect(a).toContain("No se ha enviado");expect(a).not.toMatch(/service_role|sendEmail|\.from\(|localStorage|sessionStorage/);
- expect(s).toContain("<CompanyAccessProvisioning projectId={projectId}/>");expect(s).not.toMatch(/<iframe|srcDoc|demoDocument/);
+ expect(s).toContain("<CompanyAccessProvisioning projectId={projectId} companyId={companyId} onUpdated={onUpdated}/>");
+ expect(a).toContain('if(!user||!permissions.includes("members.manage"))return null');
+ expect(a).toContain('if(!statusOK(result)||result.company_id!==companyId)throw new Error("PILOT_CONTRACT_CONFLICT")');
+ expect(file("src/features/admin/CompanyManualRegister.tsx")).toContain("legacyAccess={selectedIsPrintMarket&&accessDetails?(onUpdated)=>accessDetails(selected.id,onUpdated):undefined}");
+ expect(file("src/features/admin/CompanyProfileDetails.tsx")).toContain("{profile.access&&legacyAccess?.(refresh)}");expect(s).not.toMatch(/<iframe|srcDoc|demoDocument/);
  expect(sql).toContain("revoke select on public.tuktuk_company_accounts");expect(sql).toContain("revoke execute on function app_private.tuktuk_company_claim");
 });
 test("pilot review summary whitelist and independently gated paths",()=>{

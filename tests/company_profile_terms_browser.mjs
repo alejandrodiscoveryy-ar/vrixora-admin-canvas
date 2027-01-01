@@ -24,10 +24,12 @@ try{
   assert.equal((await page.evaluate(()=>globalThis.profileWrites)).length,2);
   await page.getByRole("button",{name:"Confirmar acuerdo"}).click();
   await page.getByText(/3[,.]00 USD/).waitFor();
+  assert.equal(await page.getByTestId("prepared-continuation").count(),0);
   await page.getByLabel("Correo Google del propietario o responsable").fill("manager@example.test");
   await page.getByRole("checkbox").check();
   await page.getByRole("button",{name:"Preparar acceso"}).click();
   await page.getByText("Preparado · deshabilitado",{exact:true}).waitFor();
+  await page.getByTestId("prepared-continuation").waitFor();
   const writes=await page.evaluate(()=>globalThis.profileWrites);
   assert.equal(writes.length,4);
   assert.deepEqual([writes[2].args.p_driver,writes[2].args.p_agency,writes[2].args.p_helper],[240,60,300000]);
