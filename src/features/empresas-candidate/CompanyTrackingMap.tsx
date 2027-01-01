@@ -31,7 +31,7 @@ function Basemap({project}:{project:NonNullable<ReturnType<typeof projection>>})
  ctx.stroke();setReady(true);
  }).catch(()=>{/* explicit fallback label */});return()=>{cancelled=true};
  },[project.minX,project.maxX,project.minY,project.maxY]);
- return <><canvas ref={canvas} width={W} height={H} className="absolute inset-0 w-full h-full opacity-55" aria-hidden="true"/><span className="absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">{ready?"© OpenStreetMap contributors":"Trazado sin fondo vial"}</span></>;
+ return <><canvas ref={canvas} width={W} height={H} className="absolute inset-0 w-full h-full opacity-55" style={{width:"100%",maxWidth:"100%"}} aria-hidden="true"/><span className="absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">{ready?"© OpenStreetMap contributors":"Trazado sin fondo vial"}</span></>;
 }
 export function TrackingMapView({snapshot,selected,onSelect,history=false}:{snapshot:TrackingSnapshot;selected:string|null;onSelect:(id:string|null)=>void;history?:boolean}){
  const visible=selected?snapshot.routes.filter(r=>r.id===selected):snapshot.routes;
@@ -39,7 +39,7 @@ export function TrackingMapView({snapshot,selected,onSelect,history=false}:{snap
  return <div className="space-y-2">
  {project&&<div className="relative overflow-hidden rounded-xl border border-border bg-muted/50 aspect-[640/420] max-h-[460px]">
  <Basemap project={project}/>
- <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" role="img" aria-label="Mapa de rutas previstas y entregas confirmadas; GPS solo cuando se comparte durante el servicio">
+ <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" style={{width:"100%",maxWidth:"100%"}} role="img" aria-label="Mapa de rutas previstas y entregas confirmadas; GPS solo cuando se comparte durante el servicio">
  {visible.map((r,i)=>{
  const xy=project.xy,p=r.pickup?xy(r.pickup):null,color=colors[r.state];
  return <g key={r.id}><polyline points={r.geometry.map(v=>xy(v).join(",")).join(" ")} stroke={color} fill="none" strokeWidth="4" strokeLinejoin="round" opacity=".95" strokeDasharray={i%3===1?"12 5":i%3===2?"3 5":undefined}/>{!r.geometry.length&&r.pickup&&r.stops.length>0&&<path aria-label="Secuencia de paradas, no trazado vial" d={[r.pickup,...r.stops].map((v,n)=>`${n===0?"M":"L"}${xy(v).join(" ")}`).join(" ")} stroke={color} strokeWidth="3" strokeDasharray="4 6" fill="none"/>}
