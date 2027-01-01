@@ -36,6 +36,10 @@ try{
  await ref.getByRole("button",{name:"Bloque 4"}).click();
  assert.equal(await ref.locator("svg[aria-label*='Secuencia referencial'] g").count(),4);
  await ref.getByRole("button",{name:"Jornada"}).click();
+ await page.setViewportSize({width:1345,height:630});
+ assert.ok(await ref.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"desktop historical reference fits");
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await ref.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"mobile historical reference fits");
  const historical=await counts();await page.clock.runFor(40000);assert.deepEqual(await counts(),historical,"historical map does not poll");
  console.log("PASS mixed fleet, eight-second single route, thirty-second global, stop after unmount, historical results and route reference");
 }finally{await browser.close()}
