@@ -29,5 +29,13 @@ try{
  await page.getByRole("button",{name:"Salir de seguimiento"}).click();
  const end=await counts();await page.clock.runFor(40000);
  assert.deepEqual(await counts(),end);
- console.log("PASS mixed fleet, eight-second single route, thirty-second global, stop after unmount");
+ await page.getByRole("button",{name:"Abrir historial"}).click();
+ await page.getByText("15 asignadas · 11 realizadas · 4 no realizadas",{exact:true}).waitFor();
+ const ref=page.getByRole("region",{name:"Referencia privada del recorrido"});await ref.waitFor();
+ assert.equal(await ref.locator("svg[aria-label*='Secuencia referencial'] g").count(),16);
+ await ref.getByRole("button",{name:"Bloque 4"}).click();
+ assert.equal(await ref.locator("svg[aria-label*='Secuencia referencial'] g").count(),4);
+ await ref.getByRole("button",{name:"Jornada"}).click();
+ const historical=await counts();await page.clock.runFor(40000);assert.deepEqual(await counts(),historical,"historical map does not poll");
+ console.log("PASS mixed fleet, eight-second single route, thirty-second global, stop after unmount, historical results and route reference");
 }finally{await browser.close()}
