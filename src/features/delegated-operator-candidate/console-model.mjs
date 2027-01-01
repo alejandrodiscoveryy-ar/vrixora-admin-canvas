@@ -2,6 +2,7 @@
 export const PROJECT_ID='dfb41cea-a812-46f2-b511-7a60bd3d78af';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const field=(key,label,type='text',min=1,max=300,nullable=false)=>Object.freeze({key,label,type,min,max,nullable});
+const job=field('target_job_id','ID de carrera','uuid');
 const company=field('p_company','ID de empresa','uuid'),driver=field('target_driver_user_id','ID de conductor','uuid');
 const version=field('p_expected','Versión esperada','integer',0,2147483647);
 const key=field('p_key','Clave única de operación','uuid');
@@ -21,7 +22,16 @@ export const ACTIONS=Object.freeze({
  'company-record-journal':def('Registrar entregas y liquidación manual',true,[company,day,version,key,field('p_delivered','Entregadas','integer',0,500,true),field('p_not_performed','No realizadas','integer',0,500,true),field('p_closed','Cerrar jornada','boolean'),field('p_agency','Agencia cobrada (centavos USD)','integer',0,500000000,true),field('p_driver','Conductor pagado (centavos USD)','integer',0,500000000,true),field('p_helper','Ayudante pagado (centavos CUP)','integer',0,100000000,true),field('p_note','Referencia/nota financiera','text',0,300)]),
  'driver-summary':def('Consultar resumen de conductor',false,[driver]),
  'driver-wallet':def('Consultar billetera (sin acreditar)',false,[driver]),
+ 'driver-find':def('Buscar conductor por nombre o teléfono',false,[field('target_query','Nombre o teléfono','text',3,80)]),
+ 'ride-list':def('Consultar carreras recientes',false,[field('target_status','Estado (vacío = todos)','text',0,30,true),field('target_limit','Cantidad máxima (1–50)','integer',1,50)]),
+ 'ride-overview':def('Consultar resumen operativo',false,[]),
+ 'ride-radar':def('Consultar radar de carrera',false,[job]),
+ 'ride-reference-ready':def('Comprobar disponibilidad de referencias',false,[]),
+ 'ride-reference':def('Buscar carrera por referencia TukTuk',false,[field('target_reference','Referencia TUK-XXXXX','reference',9,9)]),
+ 'care-job-detail':def('Consultar detalle de carrera',false,[job]),
 });
+export const OPERATIONAL_READ_ACTIONS=Object.freeze(['driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','care-job-detail']);
+export const BATCH_READ_ACTIONS=Object.freeze(['company-profile','company-contract-history','company-journals','driver-summary','driver-wallet',...OPERATIONAL_READ_ACTIONS]);
 export function prepare(action, values, evidence=''){
  const d=Object.hasOwn(ACTIONS,action)?ACTIONS[action]:null;
  if(!d||!values||typeof values!=='object'||Object.keys(values).some(k=>!d.fields.some(f=>f.key===k)))throw Error('ACCIÓN_O_CAMPOS_NO_PERMITIDOS');
@@ -33,9 +43,10 @@ export function prepare(action, values, evidence=''){
   if(f.type==='integer'){if(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<f.min||Number(v)>f.max)throw Error('REVISA_'+f.key);args[f.key]=Number(v);continue;}
   if(f.type==='boolean'){if(v!=='true'&&v!=='false')throw Error('REVISA_'+f.key);args[f.key]=v==='true';continue;}
   if(f.type==='uuid'){if(!uuid.test(v))throw Error('REVISA_'+f.key);args[f.key]=v.toLowerCase();continue;}
-  if(v.length<f.min||v.length>f.max||(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))||(f.type==='phone'&&!/^\+[1-9]\d{7,14}$/.test(v)))throw Error('REVISA_'+f.key);
+  if(v.length<f.min||v.length>f.max||(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))||(f.type==='phone'&&!/^\+[1-9]\d{7,14}$/.test(v))||(f.type==='reference'&&!/^TUK-[2-9A-HJ-NP-Z]{5}$/.test(v)))throw Error('REVISA_'+f.key);
   args[f.key]=f.type==='email'?v.toLowerCase():v;
  }
+ if(action==='ride-list'&&args.target_status!==null&&!['published','accepted','en_route','pickup','in_progress','completed','settled','expired','cancelled_by_customer','cancelled_by_driver','cancelled','incident','requested'].includes(args.target_status))throw Error('ESTADO_NO_PERMITIDO');
  if(d.write&&(typeof evidence!=='string'||evidence!==evidence.trim()||evidence.length<5||evidence.length>240||/[\x00-\x1f\x7f]/.test(evidence)))throw Error('REFERENCIA_DE_AUTORIZACIÓN_REQUERIDA');
  if(action==='company-manual-terms'&&args.p_driver+args.p_agency>1000000)throw Error('IMPORTE_INVALIDO');
  if(action==='company-record-journal'&&((args.p_closed&&(args.p_delivered===null||args.p_not_performed===null))||(args.p_delivered??0)+(args.p_not_performed??0)>500))throw Error('CANTIDADES_INVÁLIDAS');

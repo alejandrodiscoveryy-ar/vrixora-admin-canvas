@@ -520,3 +520,70 @@ La consulta por referencia de carrera, detalle de viaje, radar y resumen
 operativo será una etapa de lectura independiente, sin instalar los
 triggers de prueba de ruta o escrituras de transporte. No se introducen
 concesiones ni operaciones reales en esa etapa hasta revisión.
+
+La etapa siguiente de cuatro lecturas se instaló mediante
+`20270101162748_vrixora_delegated_release_four_core_reads_v1` (main
+`e865b9a490b234d0d337479a9c4f795af0352f18`), tras CI PGlite y PostgreSQL 17.
+El postflight confirmó exactamente 5 acciones liberadas, solo lecturas,
+0 concesiones nuevas, 0 scopes, sin gateways de transporte. Se mantuvo
+la concesión anterior de consulta de ficha y política ya autorizada.
+
+### Lecturas independientes de Operaciones y concesión agrupada
+
+El candidato `node scripts/vrixora-ops/render-rollout.mjs operational-reads`
+preserva las funciones nativas: sustituye anclajes únicos de autorización
+en siete RPC de lectura, sin cambiar reglas comerciales, roles, identidad
+ni guardas generales. La consulta de metadatos de producción previa
+devolvió cero discrepancias exactas de cuerpo/ACL. El gateway nuevo
+`vrixora_delegated_read_call_v1` es un despacho fijo, con actor Auth real,
+release + lease vigente, autorización del proyecto, parámetros exactos,
+recibo único y scope privado de transacción. No instala triggers de
+prueba de ruta, publicación, reservación, asignación o bolsillo. Libera
+estas siete lecturas, que sumadas a las cinco previas son doce:
+
+- `driver-find`: búsqueda por nombre o teléfono, directorio canónico
+  paginado y acotado a 800 resultados revisados, hasta 20 coincidencias.
+  Si incompleta/truncada se declara; no expone teléfono ni saldo.
+- `ride-list`: últimas carreras reales de pasajeros, estado y límite,
+  filtro de pruebas, sin teléfonos, comisión ni notas de incidencias.
+- `ride-overview`: resumen canónico de actividad y conductores.
+- `ride-radar`: análisis histórico de avisos de la carrera real y
+  distancia de selección; no inventa GPS ni confirmaciones de recepción.
+- `ride-reference-ready`: disponibilidad del registro de referencias.
+- `ride-reference`: resolver referencia exacta TUK, sin asignar nuevas
+  referencias ni publicar.
+- `care-job-detail`: detalle de carrera real, con cliente y ruta
+  autorizados pero facturación/reserva financiera ocultas.
+
+La ficha, historial, jornadas, resumen conductor y saldo siguen usando
+el gateway núcleo existente. Las nuevas consultas son visibles en la
+misma consola y el resultado se proyecta donde corresponde. El SDK
+delega los RPC de resumen, radar, referencia y detalle a este gateway
+fijo; no retorna al modo admin/legacy si una concesión falta.
+
+**Concesión grupal del propietario:** la UI muestra exactamente las 12
+lecturas liberadas, el UUID, la duración (1–29 días, máximo del servidor
+30) y un resumen explícito antes de confirmar. Una llamada a
+`vrixora_owner_grant_released_reads_v1` recorre solo la lista explícita
+validada y llama al procedimiento canónico de concesión por cada acción
+dentro de una misma transacción. No acepta una lista vacía, duplicados,
+acciones no liberadas o cualquier escritura, aunque ésta se libere
+en el futuro. Cada concesión se audita; ante fallo se revierte la totalidad.
+No cambia la política global. El dueño conserva la revocación individual
+y el interruptor de parada. La UI no muestra el botón grupal hasta
+comprobar las doce lecturas liberadas.
+
+Pruebas: los cuerpos de los RPC instalados se ejecutan desde copia
+de metadatos sin registros reales; las tablas y auxiliares de cálculo
+no críticos son fixtures sintéticos. La prueba verifica búsqueda por
+teléfono/nombre y segunda página, carrera real vs prueba, referencia
+existente sin nuevo registro, radar sin nuevo aviso, detalle expirado y
+campos de pago ocultos, rechazo de usuario sin concesión, rechazo de
+mezcla lectura/escritura, duplicados, y fallo en la segunda concesión
+que revierte el primer lease y la auditoría. Las pruebas Chromium
+verifican la revisión completa del lote y no escritura antes del clic
+de confirmación. Antes de promoción, exigir CI PostgreSQL 17 y PGlite,
+compilación WebApp y repetir preflight; postflight
+`delegated_operational_read_postflight_readonly.sql`: 12 lecturas, 0
+concesiones nuevas, 0 scopes, ACL correcta, sin transporte/directa.
+El propietario es quien valida el lote y lo concede, no el despliegue.

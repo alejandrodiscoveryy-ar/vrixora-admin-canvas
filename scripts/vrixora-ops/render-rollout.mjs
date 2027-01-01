@@ -8,6 +8,7 @@ const bootstrap=src('vrixora-delegated-bootstrap-v1-candidate.sql');
 const core=src('vrixora-delegated-operator-v1-candidate.sql');
 const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
 const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
+const operationalReads=src('vrixora-delegated-operational-reads-v1-candidate.sql');
 const hash=s=>createHash('md5').update(s).digest('hex');
 function body(sql,name){
  const match=sql.match(new RegExp('create (?:or replace )?function '+name.replaceAll('.','\\.')+'\\([\\s\\S]+?as\\s+(\\$[\\w]*\\$)([\\s\\S]+?)\\1;','i'));
@@ -60,6 +61,19 @@ const nextReadDependencies=[
  ['app_private.marketplace_wallet_source_balances(uuid,uuid)','2fb22570baa4f49e69bff48be7d0c8e2',true,'s',false],
  ['app_private.cash_refund_balance_snapshot_v1(uuid,uuid,uuid)','1e73867fa08a9b4ba593d51b3265d3fb',false,'s',false],
 ];
+// Metadata-only production read contracts. No table data or credentials.
+const operationalReadDependencies=[
+ ['public.admin_list_marketplace_drivers(uuid,integer,timestamptz,uuid)','0e2f3abab1726d0834b83b54a0c73fa2',true,'v',true],
+ ['public.admin_list_marketplace_jobs(uuid,text,text,integer,timestamptz,uuid)','e2ca4f9a847e88b33f6b982f6b745c1b',true,'v',true],
+ ['public.admin_get_marketplace_overview(uuid)','4ce014a01e952fa75b088f69792bab52',true,'v',true],
+ ['public.admin_get_marketplace_job_radar_analysis(uuid,uuid)','30a5558eb91c341ec52a5cb1ca0f15e5',true,'s',true],
+ ['public.admin_get_marketplace_job_detail(uuid,uuid)','996da6af48c48edb981171628b7fff81',true,'v',true],
+ ['public.admin_lookup_marketplace_dispatch_reference(uuid,text)','bd16f7636273f82833841b6a6e7cf4c1',true,'s',true],
+ ['public.admin_marketplace_dispatch_references_ready(uuid)','c96c4de9ba5e0dc9f827153fd52f480d',true,'s',true],
+ ['app_private.dispatch_references_live(uuid)','73a06d55f7d6ae28a92a8790416718fd',false,'s',false],
+ ['app_private.resolve_marketplace_dispatch_reference(uuid,text,uuid)','8c4d897a2a4e3f6c8ce210b0401975cf',false,'s',false],
+ ['app_private.require_marketplace_care_manual_admin(uuid)','2ef1bb7df1fe8e6d352a926ce4542774',false,'v',false],
+];
 function guard(expected){
  const values=expected.map(([signature,md5,definer,volatility,auth])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+")").join(',\n');
  return `do $rollout_guard$
@@ -89,8 +103,9 @@ const stages={
  bootstrap:()=>render(bootstrap,nativeCore),
  core:()=>render(core,[...nativeCore,...bootDefs]),
  'profile-read':()=>render(release,installedCore),
- 'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies])
+ 'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies]),
+ 'operational-reads':()=>render(operationalReads,[...installedCore,...nextReadDependencies,...operationalReadDependencies])
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());

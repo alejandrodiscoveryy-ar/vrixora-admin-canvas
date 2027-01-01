@@ -3,7 +3,7 @@
 -- Never install until exact installed definitions and full isolated tests pass.
 begin;
 alter table app_private.vrixora_delegated_operator_grants_v1 drop constraint vrixora_delegated_operator_grants_v1_action_check;
-alter table app_private.vrixora_delegated_operator_grants_v1 add constraint vrixora_delegated_operator_grants_v1_action_check check(action in ('company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet','customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-job-detail','care-proof-ticket'));
+alter table app_private.vrixora_delegated_operator_grants_v1 add constraint vrixora_delegated_operator_grants_v1_action_check check(action in ('company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet','driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-job-detail','care-proof-ticket'));
 create or replace function public.vrixora_owner_set_delegated_action_v1(
  p_project uuid,p_actor uuid,p_action text,p_enabled boolean,p_expires_at timestamptz
 ) returns boolean language plpgsql security definer set search_path='' as $$
@@ -12,7 +12,7 @@ begin
  if a is null or a=p_actor or not exists(select 1 from public.projects p where p.id=p_project and p.owner_id=a and p.slug='tuktuk-control')
  or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
  then raise exception 'DELEGATED_OWNER_REQUIRED' using errcode='42501';end if;
- if p_enabled is null or p_action is null or p_action not in ('company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet','customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-job-detail','care-proof-ticket')
+ if p_enabled is null or p_action is null or p_action not in ('company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet','driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-job-detail','care-proof-ticket')
  then raise exception 'DELEGATED_ACTION_UNKNOWN' using errcode='22023';end if;
  if not p_enabled then
   update app_private.vrixora_delegated_operator_grants_v1 set revoked_at=clock_timestamp()
@@ -99,6 +99,15 @@ begin
  ) x(signature,needle,replacement)
  loop
   old:=pg_get_functiondef(r.signature);
+  -- Independent operational read release may already have installed the exact
+  -- same care-job-detail guard. Preserve it only if the full reviewed body
+  -- hash matches; no general drift exception or regrant.
+  if r.signature='public.admin_get_marketplace_job_detail(uuid,uuid)'::regprocedure
+     and to_regprocedure('public.vrixora_delegated_read_call_v1(uuid,text,uuid,jsonb)') is not null then
+   if (select md5(prosrc) from pg_proc where oid=r.signature)<>'a74a58f3788df411183ef6e0c2fff412'
+   then raise exception 'DELEGATED_TRANSPORT_EXISTING_READ_DRIFT';end if;
+   continue;
+  end if;
   if (length(old)-length(replace(old,r.needle,'')))/length(r.needle)<>1 then raise exception 'DELEGATED_TRANSPORT_GUARD_DRIFT:%',r.signature;end if;
   execute replace(old,r.needle,r.replacement);
  end loop;

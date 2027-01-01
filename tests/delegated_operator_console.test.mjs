@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed} from '../src/features/delegated-operator-candidate/console-model.mjs';
+import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
 const c='00000000-0000-4000-8000-000000000001',d='00000000-0000-4000-8000-000000000002',k='00000000-0000-4000-8000-000000000003';
 test('only exact action and typed fields, no SQL or project override, authorization required on writes',()=>{
- assert.equal(Object.keys(ACTIONS).length,11);
+ assert.equal(Object.keys(ACTIONS).length,18);
  assert.throws(()=>prepare('SELECT * FROM auth.users',{}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-profile',{p_company:c,p_project:c}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-rename',{p_company:c,p_expected:'2',p_name:'Empresa'}),/AUTORIZACIÓN/);
@@ -40,4 +40,15 @@ test('owner-approved production enables first-read console only and restricts lo
  assert.equal(setupOriginAllowed('https://admin.vrixora.com'),true);
  for(const origin of ['https://vrixora.com','https://admin.vrixora.com.example.test','http://admin.vrixora.com','http://localhost:3000','https://preview.example.test'])
   assert.equal(setupOriginAllowed(origin),false);
+});
+
+test('read forms exact inputs and batch scope list exclude every write',()=>{
+ assert.equal(BATCH_READ_ACTIONS.length,12);assert.equal(OPERATIONAL_READ_ACTIONS.length,7);
+ assert.ok(BATCH_READ_ACTIONS.every(x=>ACTIONS[x]&&!ACTIONS[x].write));
+ assert.deepEqual(prepare('ride-reference',{target_reference:'TUK-ABCDE'}).args,{target_reference:'TUK-ABCDE'});
+ assert.throws(()=>prepare('ride-reference',{target_reference:'TUK-invalid'}),/REVISA/);
+ assert.throws(()=>prepare('ride-list',{target_status:'anything',target_limit:'20'}),/ESTADO/);
+ assert.deepEqual(prepare('ride-list',{target_status:'',target_limit:'20'}).args,{target_status:null,target_limit:20});
+ assert.throws(()=>prepare('driver-find',{target_query:'A'}),/REVISA/);
+ assert.throws(()=>prepare('ride-radar',{target_job_id:c,arbitrary:'x'}),/NO_PERMITIDOS/);
 });
