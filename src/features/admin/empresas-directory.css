@@ -70,3 +70,31 @@
 .empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state{color:#a93232;font-weight:650}
 .dark .empresas-directory .company-journal[data-journal-state="cancelled"],[data-theme=dark] .empresas-directory .company-journal[data-journal-state="cancelled"]{border-left-color:#faad9e}
 .dark .empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state,[data-theme=dark] .empresas-directory .company-journal[data-journal-state="cancelled"] .company-journal-state{color:#faad9e}
+
+/* Compact service ledger; one expandable row, shared theme tokens. */
+.empresas-directory .company-journal-list{max-width:1000px;margin-inline:auto;width:100%;border:1px solid var(--co-edge);border-radius:9px;overflow:hidden;container-type:inline-size;background:var(--co-card)}
+.empresas-directory .company-journal-head,.empresas-directory .company-journal-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,.95fr) minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr) 16px;align-items:center;gap:8px;padding:7px 10px;text-align:left}
+.empresas-directory .company-journal-head{padding-left:13px;background:var(--co-surface);font-size:11px;font-weight:650;color:var(--co-muted);border-bottom:1px solid var(--co-edge)}
+.empresas-directory .company-journal+.company-journal{border-top:1px solid var(--co-edge)}
+.empresas-directory .company-journal-row{width:100%;min-height:42px;font-size:12px;line-height:1.3;background:transparent;border:0;cursor:pointer;font-variant-numeric:tabular-nums}
+.empresas-directory .company-journal-row:hover:not(:disabled){background:var(--co-hover)}
+.empresas-directory .company-journal-row:focus-visible{outline-offset:-2px}
+.empresas-directory .company-journal-name{font-size:13px;overflow-wrap:anywhere}
+.empresas-directory .company-journal-date,.empresas-directory .company-journal-count{color:var(--co-muted)}
+.empresas-directory .company-journal-amount{font-weight:650;overflow-wrap:anywhere}
+.empresas-directory .company-journal-amount small{display:none}
+.empresas-directory .company-journal-chevron{color:var(--co-muted);display:flex;justify-content:center}
+.empresas-directory .company-journal-row[aria-expanded=true]{background:var(--co-surface)}
+.empresas-directory .company-journal-detail{padding:10px 12px;border-top:1px solid var(--co-edge);background:var(--co-surface);min-width:0}
+.empresas-directory .company-journal-detail b{font-size:14px;font-variant-numeric:tabular-nums}
+@container(max-width:650px){
+ .empresas-directory .company-journal-head{display:none}
+ .empresas-directory .company-journal-row{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) 16px;gap:4px 7px;padding:7px 8px;min-height:56px}
+ .empresas-directory .company-journal-name{grid-column:1/3}
+ .empresas-directory .company-journal-state{grid-column:3;grid-row:1;text-align:right}
+ .empresas-directory .company-journal-date{grid-column:1;grid-row:2}
+ .empresas-directory .company-journal-count{grid-column:1;grid-row:3}
+ .empresas-directory .company-journal-amount{grid-row:2/4;align-self:center}
+ .empresas-directory .company-journal-amount small{display:block;color:var(--co-muted);font-size:10px;font-weight:500}
+ .empresas-directory .company-journal-chevron{grid-column:4;grid-row:1/4}
+}
