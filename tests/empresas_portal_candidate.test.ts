@@ -61,7 +61,7 @@ test("synthetic route intentions and business contacts stay outside company proj
 
 test("real intake is independent, opt-in and restricted to baseline and independently gated contents/operations",()=>{
  const p=file("src/features/empresas-candidate/portal-api.ts"), [adapter,access]=p.split("export function createAccessPilotAPI");
- expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true")}:{}');
+ expect(access).toContain("portalOptionalFeatures(env)");expect(portalOptionalFeatures({VITE_EMPRESAS_REAL_INTAKE_ENABLED:"true"}).intake).toBe(true);expect(portalOptionalFeatures({VITE_EMPRESAS_REAL_INTAKE_ENABLED:"true",VITE_EMPRESAS_REVIEW_PILOT_ENABLED:"true"}).intake).toBe(false);expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true")}:{}');
  const only=adapter.split("function createCompanyIntakeAPI")[1].split("// Production access-only pilot:")[0];
  expect(only).toContain('const list=async(company:Company,expectedActor?:string):Promise<IntakeSummary[]>=>{const actor=await requireAccess(company,expectedActor);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25})');
  expect(only).toContain('async submit(company,deliveries,key){const actor=await requireAccess(company);');
