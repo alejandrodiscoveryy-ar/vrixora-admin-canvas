@@ -7,7 +7,7 @@ const header=SPREADSHEET_HEADER+";Pedido;Bultos;Producto;Cantidad;Unidad";
 const button="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-40";
 const input="mt-1 block w-full rounded border bg-background p-2 text-sm";
 export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}:{existing:readonly Delivery[];onAdd:(rows:OrderImport[])=>boolean;disabled?:boolean;direct?:boolean}){
- const template=header+(direct?";Municipio;Reparto;Observaciones particulares":"");
+ const template=header+(direct?";Municipio;Reparto;Proveedor;Observaciones particulares":"");
  const [text,setText]=useState(""),[result,setResult]=useState<OrderImportReview|null>(null),[selected,setSelected]=useState<Set<string>>(new Set()),[ignored,setIgnored]=useState(false),[status,setStatus]=useState(""),[reading,setReading]=useState(false),[book,setBook]=useState<LocalXlsxWorkbook|null>(null),[sheet,setSheet]=useState("");
  const readId=useRef(0),file=useRef<HTMLInputElement|null>(null), reviewedExisting=useRef("");
  useEffect(()=>()=>{readId.current++},[]);
@@ -35,7 +35,7 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}
  }
  return <details aria-label="Importación de pedidos con productos" className="rounded-lg border p-3 space-y-3">
   <summary className="font-semibold cursor-pointer">Importar pedidos desde hoja de cálculo</summary>
-  <p className="text-sm">Excel XLSX, CSV o filas copiadas. Las líneas con la misma referencia de pedido se agrupan en una sola entrega y se seleccionan juntas. Los bultos no se deducen de los productos. No se envía el archivo durante la revisión.</p>
+  <p className="text-sm">Excel XLSX, CSV o filas copiadas. {direct?"Las líneas con el mismo proveedor y referencia exactos se agrupan en una sola entrega. Sin proveedor, se usa la referencia; revísala si combinas orígenes.":"Las líneas con la misma referencia de pedido se agrupan en una sola entrega y se seleccionan juntas."} Los bultos no se deducen de los productos. No se envía el archivo durante la revisión.</p>
   <a href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+template+"\r\n")} download={direct?"plantilla-pedidos-tuktuk.csv":"plantilla-pedidos-flota-propia.csv"} className="text-sm underline">Descargar plantilla CSV vacía</a>
   <label className="block text-sm">Archivo Excel XLSX, CSV o TSV<input type="file" accept=".xlsx,.csv,.tsv,.txt" className={input} disabled={blocked} ref={file} onChange={e=>void readFile(e.target.files?.[0])}/></label>
   {book&&<div><label>Hoja de Excel<select className={input} value={sheet} disabled={blocked} onChange={e=>void readSheet(e.target.value)}><option value="" disabled>Seleccionar hoja</option>{book.sheets.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{book.hiddenCount>0&&<p>{book.hiddenCount} hoja(s) ocultas no se importan.</p>}</div>}
@@ -48,7 +48,7 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}
    {result.ignoredHeaders.length>0&&<label className="block text-sm"><input type="checkbox" checked={ignored} disabled={blocked} onChange={e=>setIgnored(e.target.checked)}/> Confirmo que no se incorporarán estas columnas: {result.ignoredHeaders.join(", ")}</label>}
    <ul className="max-h-[32rem] space-y-2 overflow-auto" aria-label="Pedidos de importación">
     {result.orders.map((o,i)=><li key={o.rowKey} className="rounded border p-2 text-sm">
-     <label className="flex items-start gap-2"><input type="checkbox" checked={selected.has(o.rowKey)} disabled={blocked} onChange={e=>{const checked=e.target.checked;setSelected(old=>{const x=new Set(old);if(checked)x.add(o.rowKey);else x.delete(o.rowKey);return x})}}/><span><strong>Pedido {o.contents.orderRef??("sin referencia · "+(i+1))}</strong><br/>{o.delivery.recipientName} · {o.delivery.address}<br/>{o.contents.packageCount===null?"Bultos por confirmar":o.contents.packageCount+" bulto(s)"} · {o.contents.products.length} producto(s) · filas {o.contents.sourceRows.join(", ")}</span></label>
+     <label className="flex items-start gap-2"><input type="checkbox" checked={selected.has(o.rowKey)} disabled={blocked} onChange={e=>{const checked=e.target.checked;setSelected(old=>{const x=new Set(old);if(checked)x.add(o.rowKey);else x.delete(o.rowKey);return x})}}/><span><strong>{direct&&o.contents.supplier?o.contents.supplier+" · ":""}Pedido {o.contents.orderRef??("sin referencia · "+(i+1))}</strong><br/>{o.delivery.recipientName} · {o.delivery.address}<br/>{o.contents.packageCount===null?"Bultos por confirmar":o.contents.packageCount+" bulto(s)"} · {o.contents.products.length} producto(s) · filas {o.contents.sourceRows.join(", ")}</span></label>
      {o.possibleDuplicate&&<p className="text-xs">Posible duplicado de destinatario y lugar: selecciona solo si es otro pedido.</p>}
      {direct&&o.contents.observations&&<p className="ml-6 text-xs">Observaciones: {o.contents.observations}</p>}{o.contents.products.length>0&&<ul className="ml-6 text-xs list-disc">{o.contents.products.map((p,j)=><li key={j}>{p.quantity??"Cantidad sin confirmar"} {p.unit??""} · {p.name}</li>)}</ul>}
     </li>)}
