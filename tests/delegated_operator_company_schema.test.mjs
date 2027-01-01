@@ -179,8 +179,11 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  await db.exec('reset role');
  assert.equal((await db.query('select count(*)::int n from app_private.marketplace_dispatch_references')).rows[0].n,1);
  assert.equal((await db.query('select count(*)::int n from public.notification_outbox')).rows[0].n,1);
- // Synthetic reviewed releases for this isolated fixture only.
- await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('company-rename','fixture only'),('company-contact','fixture only'),('company-contract-terms','fixture only'),('company-manual-terms','fixture only'),('company-adjust-journal','fixture only'),('company-record-journal','fixture only')");
+ // Reviewed fixed company-write release, still no automatic grant.
+ await db.exec(rollout('company-writes'));
+ await actor(delegate);
+ await assert.rejects(db.query("select public.vrixora_delegated_operator_call_v1($1,'company-rename',gen_random_uuid(),jsonb_build_object('p_company',$2::text,'p_expected',1,'p_name','should not change'),'Fixture approval')",[project,company]),/DELEGATED_ACTION_DENIED/);
+ await db.exec('reset role');
  await actor(owner);
  for(const action of ['company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet']){
   await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,action]);
