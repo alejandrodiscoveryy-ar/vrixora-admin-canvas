@@ -24,14 +24,19 @@ function publicKey(key:string):boolean{
   return claims.role==='anon'&&claims.ref==='vvxvnywzgtqhlaqpxyqh';
  }catch{return false;}
 }
-export const operatorBuildEnabled=()=>import.meta.env.VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED==='true';
-export function createOperatorAPI():OperatorAPI|null{
- if(!operatorBuildEnabled())return null;
+export const operatorSetupBuildEnabled=()=>import.meta.env.VITE_VRIXORA_OPERATOR_CONSOLE_SETUP_ENABLED==='true';
+export const operatorBuildEnabled=()=>!operatorSetupBuildEnabled()&&import.meta.env.VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED==='true';
+export function createDedicatedOperatorClient():SupabaseClient|null{
+ if(!operatorBuildEnabled()&&!operatorSetupBuildEnabled())return null;
  if(typeof window==='undefined'||window.location.pathname!==CALLBACK)return null;
  const configured=import.meta.env.VITE_SUPABASE_URL;
  const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
  if(configured!==URL||typeof key!=='string'||!publicKey(key))return null;
- const client:SupabaseClient=createClient(URL,key,{auth:{storageKey:'vrixora-dedicated-operator-auth-v1',flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ return createClient(URL,key,{auth:{storageKey:'vrixora-dedicated-operator-auth-v1',flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+}
+export function createOperatorAPI():OperatorAPI|null{
+ if(!operatorBuildEnabled())return null;
+ const client=createDedicatedOperatorClient();if(!client)return null;
  return {
   async actor(){const {data,error}=await client.auth.getUser();return error?null:data.user?.id??null;},
   async status(actor){const {data:user,error:authError}=await client.auth.getUser();if(authError||user.user?.id!==actor)return {enabled:false,actions:[]};const {data,error}=await client.rpc('vrixora_delegated_console_status_v1',{p_project:PROJECT_ID});if(error||data?.enabled!==true||!Array.isArray(data.actions))return {enabled:false,actions:[]};return {enabled:true,actions:data.actions.filter((x:unknown)=>typeof x==='string'&&(Object.hasOwn(ACTIONS,x)||Object.hasOwn(TRANSPORT_GRANTS,x)))};},

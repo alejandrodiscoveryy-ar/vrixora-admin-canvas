@@ -93,6 +93,8 @@ test('actual Care and private reservation canonical functions from source use sc
  await db.exec("insert into app_private.marketplace_scheduled_commercial_policy values ('"+project+"',true)");
  await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
  await db.exec(await read('docs/security/vrixora-delegated-transport-v1-candidate.sql'));
+ // Synthetic reviewed releases for this isolated fixture only.
+ await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('customer-lookup','fixture only'),('customer-register','fixture only'),('reservation-ready','fixture only'),('reservation-drivers','fixture only'),('reservation-list','fixture only'),('reservation-create','fixture only'),('reservation-proof-points','fixture only'),('reservation-confirm','fixture only'),('care-ready','fixture only'),('care-manual-ready','fixture only'),('care-list','fixture only'),('care-prepare','fixture only'),('care-prepare-manual','fixture only'),('care-correct','fixture only'),('care-mark-sent','fixture only'),('care-confirm','fixture only'),('care-publish','fixture only'),('care-publish-manual','fixture only'),('care-job-detail','fixture only'),('care-proof-ticket','fixture only')");
  await db.query('insert into app_private.marketplace_scheduled_assignment_policy values($1,true)',[project]);
  await db.query('insert into app_private.marketplace_care_immediate_v2_policy(project_id,enabled) values($1,true)',[project]);
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[v]);};

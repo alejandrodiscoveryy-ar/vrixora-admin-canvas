@@ -329,3 +329,118 @@ conservar recibos, auditoría, pruebas y registros operativos legítimos sin
 borrar ni deshacer movimientos económicos. No usar rollback improvisado
 sobre una carrera o reserva. El actor autorizado no obtiene control de
 credenciales, seguridad ni miembros del proyecto.
+
+## Ruta de activación mínima, sin proyecto nuevo ni operaciones reales de prueba
+
+**No instalada ni autorizada aún.** La primera etapa independiente evita el
+bloqueo del esquema de transporte: no cambia ninguna función nativa, no
+instala el gateway operativo, no modifica carreras, empresas, billeteras,
+reservas, triggers o roles. Separa la preparación de identidad del acceso.
+El preflight confirmó que `auth.users` no tiene triggers no internos,
+`auth.identities` y tablas de proyecto tienen RLS, y existe el esquema Google
+Auth previsto. El login de una identidad independiente sí crea/renueva su
+sesión y, si todavía no existe, su registro Auth normal: esto se hace solo
+con aprobación del propietario y no crea por sí mismo un registro operativo
+ni una membresía. No se promete que el callback OAuth esté en la allowlist
+hasta validarlo con el propietario.
+
+**Orden exacto de revisión, autorización y publicación:**
+
+1. Mantener las variables WebApp
+   `VITE_VRIXORA_OPERATOR_CONSOLE_SETUP_ENABLED` y
+   `VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED` sin configurar/false.
+   Ejecutar únicamente el SELECT
+   `supabase/verification/delegated_operator_preflight_readonly.sql`
+   (20/20 comprobaciones previas). Los dos flags permanecen apagados incluso
+   al integrar fuente en main.
+2. Tras aprobación explícita de instalar preparación **sin operación**,
+   generar fuera de producción con:
+   `node scripts/vrixora-ops/render-rollout.mjs bootstrap`.
+   Este comando solo produce texto SQL, no se conecta a la base. Revisarlo
+   antes de promoverlo mediante el mecanismo oficial de migraciones. El SQL
+   incorpora dentro de la transacción hashes y ACL del núcleo y de la ficha
+   de empresa, más guardas de ausencia de operación y de triggers Auth.
+   Un fallo de cualquier condición aborta. Se instalan exactamente dos
+   RPC de lectura Auth, no se crea ningún objeto operativo. Comprobar
+   `supabase/verification/delegated_bootstrap_postflight_readonly.sql`:
+   tres indicadores true.
+3. Verificar en la configuración Auth oficial la URL exacta
+   `https://admin.vrixora.com/operador` de retorno (no comodines nuevos;
+   el callback de Google existente no se cambia). Publicar WebApp con
+   `VITE_VRIXORA_OPERATOR_CONSOLE_SETUP_ENABLED=true` y
+   `VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED=false`, previa autorización.
+   Incluso si el segundo flag se configura erróneamente en true, la interfaz
+   de preparación tiene prioridad y no expone la operacional. La preparación
+   no hace llamadas operativas. El navegador usa almacenamiento PKCE separado.
+4. El propietario prepara **una cuenta Google independiente**, nunca su
+   propia cuenta administrativa. En el navegador cloud del Dot,
+   `https://admin.vrixora.com/operador` → Iniciar sesión con Google;
+   Alejandro completa la autenticación privada mediante el mecanismo
+   soportado de toma de control, sin enviar contraseña, códigos ni tokens
+   en chat. La pantalla devuelve su UUID Auth exacto y si es apto; no es una
+   credencial. El propietario, en su propia sesión habitual de Administración,
+   abre `https://admin.vrixora.com/admin/operador`, introduce el UUID
+   y pulsa Comprobar identidad. El RPC comprueba confirmado, Google,
+   no anónimo, no borrado/bloqueado, ninguna membresía/propiedad de proyecto.
+   Ambas pantallas declaran sin permisos. Si se rechaza, no cambiar roles
+   para forzarlo. Si hay que volver a autenticar, usar el mismo ingreso
+   privado. Esta fase no requiere correr ni crear ninguna carrera de prueba.
+5. Solo tras confirmar el login y revisión del núcleo, generar
+   `node scripts/vrixora-ops/render-rollout.mjs core`.
+   El render exige hashes nativos exactos y los RPC bootstrap exactos con ACL
+   revisada. No aplicar los candidatos transporte/asignación. El núcleo
+   añade tablas de control privadas, auditables, sin filas de política,
+   concesiones ni publicación de acciones; las guardas nativas siguen su
+   rama normal cuando no hay un scope privado. No añade triggers de negocio.
+   Una tercera barrera servidor, registro de acciones **liberadas** por
+   revisión de fuente, bloquea incluso una concesión del propietario a una
+   acción no liberada. Los gateways, el scope privado y los tickets también
+   rechazan una acción no liberada. La interfaz del dueño solo muestra
+   acciones liberadas. Comprobar
+   `supabase/verification/delegated_first_read_postflight_readonly.sql`:
+   action_count=0, profile_only=true, policy_live=false, grants=0,
+   active_scopes=0, only_core_candidate=true. La WebApp sigue en preparación.
+6. Para la **primera consulta real**, aprobación separada de solo lectura:
+   `node scripts/vrixora-ops/render-rollout.mjs profile-read`.
+   El guard verifica cuerpo completo/ACL de la ficha canónica privada y
+   wrapper, actor y contacto, los RPC bootstrap y núcleo ya instalados,
+   y que ningún gateway de transporte/directo exista. Se admite únicamente
+   `company-profile`; no se instala ni activa ningún módulo de escritura.
+   La respuesta de ficha omite identidad de login del responsable de empresa.
+   Postflight anterior: action_count=1, demás indicadores iguales.
+   Cambiar solo WebApp a SETUP_ENABLED=false y CONSOLE_ENABLED=true.
+   Propietario: en /admin/operador, comprobar la lista (única ficha
+   de empresa), conceder al UUID la acción por 1 día y habilitar
+   la consola. Operador: en /operador, consultar una ficha cuyo ID
+   el propietario seleccione/autorice, comprobar contra su lectura
+   administrativa, y comprobar recibo en auditoría. Solo se escribe el
+   recibo técnico, no la empresa ni una carrera. No otorgar escritura
+   para comprobar el login. Tras prueba, deshabilitar/revocar si no se
+   acuerda continuar; la cuenta sigue sin membresía de proyecto.
+7. Los demás 33 scopes siguen sin liberar. Añadir siguientes lecturas
+   individualmente tras su prueba y aprobación; modificaciones, publicación,
+   reservas, asignación directa y operaciones financieras requieren
+   revisión de dependencias/guardas y una liberación aparte. El candidato
+   de transporte introduce triggers y la puerta de piloto; no lo instales
+   como parte de este primer acceso. No conceder saldo, usuarios, seguridad,
+   permisos ni credenciales. El propietario mantiene parada/revocación.
+
+Los tres comandos de render se ejecutaron en la prueba aislada de funciones
+reales de Empresas con las ACL nativas reproducidas, y se verificó la lectura
+canónica primera, rechazo de cambio de nombre y ausencia de mutación antes
+de habilitar el resto de fixtures sintéticos. El login y callback reales
+siguen pendientes de autorización y toma de control. Para esta primera
+lectura no hace falta contratar staging: preparación sin dominio, núcleo
+deshabilitado, hashes exactos y consulta de ficha con alcance explícito.
+El resto de escrituras sí necesita completar las pruebas de esquema,
+incluyendo servicios externos, sin crear proyectos de pago.
+
+**Reversión:** etapa 0, apagar ambos flags y retirar únicamente los dos RPC
+bootstrap si todavía no se instaló núcleo; no revocar ni eliminar al usuario
+Google sin instrucción. Etapa 1/2, primero dueño deshabilita consola y revoca
+leases; luego no publicar acciones, apagar flags. Si se requiere retirar
+esquema, restaurar definiciones/ACL nativas exactas capturadas antes del
+despliegue mediante migración revisada, después de deshabilitar y comprobar
+cero scopes activos; conservar auditoría. El registro de liberaciones no
+es editable desde Administración: solo una nueva revisión/migración puede
+ampliarlo. No instalar y revertir toda la plataforma para probar login.

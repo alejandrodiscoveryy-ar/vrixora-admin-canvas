@@ -3,6 +3,22 @@
 -- Review against installed definitions, and test full canonical stack before
 -- converting this to a migration. auth.uid() is never set by these functions.
 begin;
+set local lock_timeout='3s';
+set local statement_timeout='30s';
+-- Release registry is distinct from owner leases; it is never writable from
+-- the client/owner RPC. No actions are released merely by installing code.
+create table app_private.vrixora_delegated_release_actions_v1 (
+ action text primary key,
+ released_at timestamptz not null default clock_timestamp(),
+ release_reference text not null check(length(btrim(release_reference)) between 8 and 240)
+);
+alter table app_private.vrixora_delegated_release_actions_v1 enable row level security;
+revoke all on app_private.vrixora_delegated_release_actions_v1 from public,anon,authenticated,service_role;
+create function app_private.vrixora_delegated_release_allows_v1(p_action text) returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from app_private.vrixora_delegated_release_actions_v1 r where r.action=p_action)
+$$;
+revoke all on function app_private.vrixora_delegated_release_allows_v1(text) from public,anon,authenticated,service_role;
 create table app_private.vrixora_delegated_console_policy_v1 (
  project_id uuid primary key references public.projects(id),
  enabled boolean not null default false,
@@ -57,7 +73,8 @@ create function app_private.vrixora_delegated_operator_scope_matches_v1(p_projec
 language sql stable security definer set search_path='' as $$
  select exists(select 1 from app_private.vrixora_delegated_operator_scope_v1 s
  where s.backend_pid=pg_backend_pid() and s.transaction_id=pg_current_xact_id()
- and s.project_id=p_project and s.actor_id=auth.uid() and s.action=any(p_actions))
+ and s.project_id=p_project and s.actor_id=auth.uid() and s.action=any(p_actions)
+ and app_private.vrixora_delegated_release_allows_v1(s.action))
 $$;
 revoke all on function app_private.vrixora_delegated_operator_scope_matches_v1(uuid,text[]) from public,anon,authenticated,service_role;
 
@@ -124,6 +141,8 @@ begin
    values(p_project,a,p_action,'revoke',p_actor);end if;
   return false;
  end if;
+ perform 1 from app_private.vrixora_delegated_release_actions_v1 where action=p_action for share;
+ if not found then raise exception 'DELEGATED_ACTION_NOT_RELEASED' using errcode='42501';end if;
  if p_expires_at is null or p_expires_at<=clock_timestamp() or p_expires_at>clock_timestamp()+interval '30 days'
  or exists(select 1 from public.project_members m where m.user_id=p_actor)
  or exists(select 1 from public.projects p where p.owner_id=p_actor)
@@ -148,6 +167,7 @@ begin
  if a is null or p_enabled is null or not exists(select 1 from public.projects p where p.id=p_project and p.owner_id=a and p.slug='tuktuk-control')
  or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
  then raise exception 'DELEGATED_OWNER_REQUIRED' using errcode='42501';end if;
+ if p_enabled and not exists(select 1 from app_private.vrixora_delegated_release_actions_v1) then raise exception 'DELEGATED_NO_ACTIONS_RELEASED' using errcode='42501';end if;
  insert into app_private.vrixora_delegated_console_policy_v1 values(p_project,p_enabled,a,clock_timestamp())
  on conflict(project_id) do update set enabled=excluded.enabled,approved_by=a,changed_at=clock_timestamp();
  insert into app_private.vrixora_delegated_operator_audit_v1(project_id,actor_id,action,event)
@@ -159,8 +179,10 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare a uuid:=auth.uid();
 begin
  if a is null or not exists(select 1 from public.projects p where p.id=p_project and p.owner_id=a and p.slug='tuktuk-control')
+ or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
  then raise exception 'DELEGATED_OWNER_REQUIRED' using errcode='42501';end if;
  return jsonb_build_object('server_time',clock_timestamp(),'enabled',coalesce((select enabled and approved_by=a from app_private.vrixora_delegated_console_policy_v1 where project_id=p_project),false),
+ 'released_actions',coalesce((select jsonb_agg(action order by action) from app_private.vrixora_delegated_release_actions_v1),'[]'::jsonb),
  'grants',coalesce((select jsonb_agg(jsonb_build_object('actor_id',actor_id,'action',action,'expires_at',expires_at,'revoked_at',revoked_at,'approved_by',approved_by) order by actor_id,action)
  from app_private.vrixora_delegated_operator_grants_v1 where project_id=p_project),'[]'::jsonb),
  'recent_audit',coalesce((select jsonb_agg(to_jsonb(q) order by q.id desc) from (select id,actor_id,action,event,target_id,request_id,authorization_reference,happened_at from app_private.vrixora_delegated_operator_audit_v1 where project_id=p_project order by id desc limit 50) q),'[]'::jsonb));
@@ -173,7 +195,7 @@ begin
  or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
  then return jsonb_build_object('enabled',false,'actions','[]'::jsonb);end if;
  select exists(select 1 from app_private.vrixora_delegated_console_policy_v1 c join public.projects p on p.id=c.project_id and p.owner_id=c.approved_by where c.project_id=p_project and c.enabled and p.slug='tuktuk-control') into active;
- return jsonb_build_object('enabled',active,'actions',case when active then coalesce((select jsonb_agg(g.action order by g.action) from app_private.vrixora_delegated_operator_grants_v1 g join public.projects p on p.id=g.project_id and p.owner_id=g.approved_by where g.project_id=p_project and g.actor_id=a and g.revoked_at is null and g.expires_at>clock_timestamp()),'[]'::jsonb) else '[]'::jsonb end);
+ return jsonb_build_object('enabled',active,'actions',case when active then coalesce((select jsonb_agg(g.action order by g.action) from app_private.vrixora_delegated_operator_grants_v1 g join public.projects p on p.id=g.project_id and p.owner_id=g.approved_by where g.project_id=p_project and g.actor_id=a and g.revoked_at is null and g.expires_at>clock_timestamp() and app_private.vrixora_delegated_release_allows_v1(g.action)),'[]'::jsonb) else '[]'::jsonb end);
 end $$;
 revoke all on function public.vrixora_owner_set_delegated_console_v1(uuid,boolean),public.vrixora_owner_delegated_console_status_v1(uuid),public.vrixora_delegated_console_status_v1(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.vrixora_owner_set_delegated_console_v1(uuid,boolean),public.vrixora_owner_delegated_console_status_v1(uuid),public.vrixora_delegated_console_status_v1(uuid) to authenticated;
@@ -193,6 +215,8 @@ begin
  perform 1 from app_private.vrixora_delegated_console_policy_v1 c join public.projects p on p.id=c.project_id and p.owner_id=c.approved_by
  where c.project_id=p_project and c.enabled and p.slug='tuktuk-control' for share of c;
  if not found then raise exception 'DELEGATED_CONSOLE_DISABLED' using errcode='42501';end if;
+ perform 1 from app_private.vrixora_delegated_release_actions_v1 where action=p_action for share;
+ if not found then raise exception 'DELEGATED_ACTION_NOT_RELEASED' using errcode='42501';end if;
  -- Lock grant against concurrent revoke/renew; subsequent calls cannot once revoked.
  select * into g from app_private.vrixora_delegated_operator_grants_v1
  where project_id=p_project and actor_id=a and action=p_action for share;
@@ -231,7 +255,12 @@ begin
  values(p_project,a,p_action,'execute',target,p_request,p_authorization_ref);
  insert into app_private.vrixora_delegated_operator_scope_v1 values(pg_backend_pid(),tx,p_project,a,p_action,target);
  case p_action
- when 'company-profile' then result:=public.admin_tuktuk_company_profile_v2(p_project,target);
+ when 'company-profile' then
+  result:=public.admin_tuktuk_company_profile_v2(p_project,target);
+  -- The operator needs agreement/access state, not the manager login identity.
+  if jsonb_typeof(result->'access')='object' then
+   result:=jsonb_set(result,'{access}',(result->'access')-'manager_email',false);
+  end if;
  when 'company-contract-history' then result:=public.tuktuk_company_contract_history(target);
  when 'company-journals' then result:=public.tuktuk_company_manual_days_v1(p_project,target);
  when 'company-rename' then result:=public.admin_tuktuk_company_profile_rename_v2(p_project,target,(p_args->>'p_expected')::integer,p_args->>'p_name');

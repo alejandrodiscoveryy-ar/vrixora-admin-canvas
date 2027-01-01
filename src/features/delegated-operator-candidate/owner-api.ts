@@ -2,7 +2,7 @@ import {getSupabaseClient} from '@/lib/supabase';
 import {TRANSPORT_GRANTS} from './browser-workflow-api';
 import {ACTIONS,PROJECT_ID} from './console-model.mjs';
 export type Grant={actor_id:string;action:string;expires_at:string;revoked_at:string|null;approved_by:string};
-export type OwnerState={server_time:string;enabled:boolean;grants:Grant[];recent_audit:Record<string,unknown>[]};
+export type OwnerState={server_time:string;enabled:boolean;released_actions:string[];grants:Grant[];recent_audit:Record<string,unknown>[]};
 export interface OwnerAPI{
  status():Promise<OwnerState>;
  enable(value:boolean):Promise<OwnerState>;
@@ -12,7 +12,7 @@ const id=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function state(data:unknown):OwnerState{
  if(!data||typeof data!=='object')throw Error('ACCESO_DEL_PROPIETARIO_NO_VERIFICADO');
  const x=data as OwnerState;
- if(typeof x.server_time!=='string'||!Number.isFinite(Date.parse(x.server_time))||typeof x.enabled!=='boolean'||!Array.isArray(x.grants)||!Array.isArray(x.recent_audit))throw Error('ESTADO_NO_VÁLIDO');
+ if(typeof x.server_time!=='string'||!Number.isFinite(Date.parse(x.server_time))||typeof x.enabled!=='boolean'||!Array.isArray(x.released_actions)||!Array.isArray(x.grants)||!Array.isArray(x.recent_audit))throw Error('ESTADO_NO_VÁLIDO');
  return x;
 }
 export function createOwnerAPI():OwnerAPI{
@@ -29,6 +29,7 @@ export function createOwnerAPI():OwnerAPI{
   async grant(actor,action,days){
    if(!id.test(actor)||(!Object.hasOwn(ACTIONS,action)&&!Object.hasOwn(TRANSPORT_GRANTS,action))||(days!==null&&(!Number.isInteger(days)||days<1||days>29)))throw Error('DATOS_DE_CONCESIÓN_INVÁLIDOS');
    const current=await status();
+   if(days!==null&&!current.released_actions.includes(action))throw Error('ACCIÓN_NO_LIBERADA');
    // Server checks real owner, identity, expiry and exact action. 29-day UI
    // limit leaves time tolerance under the server's 30-day maximum.
    const expiry=days===null?null:new Date(Date.parse(current.server_time)+days*86400000).toISOString();

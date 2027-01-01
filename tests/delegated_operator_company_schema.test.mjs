@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {PGlite} from './delegated-db-fixture.mjs';
 const read=path=>fs.readFile(new URL('../'+path,import.meta.url),'utf8');
 const owner='00000000-0000-4000-8000-000000000001',delegate='00000000-0000-4000-8000-000000000002',driver='00000000-0000-4000-8000-000000000003',project='00000000-0000-4000-8000-000000000010';
@@ -12,6 +14,7 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  create role authenticated nologin;create role anon nologin;create role service_role nologin;
  create schema auth;create schema app_private;grant usage on schema auth,app_private to authenticated;
  create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,deleted_at timestamptz,is_anonymous boolean,banned_until timestamptz);
+ create table auth.identities(user_id uuid,provider text);
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
  create table public.projects(id uuid primary key,owner_id uuid not null,slug text);
  create table public.project_members(project_id uuid,user_id uuid,role text,primary key(project_id,user_id));
@@ -37,6 +40,7 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  create table app_private.marketplace_cash_refunds(project_id uuid,user_id uuid,id uuid,amount numeric,currency text,status text,created_at timestamptz,paid_at timestamptz,reason text,payment_reference text,topup_id uuid,ledger_transaction_id uuid);
  create table app_private.marketplace_impulsa_withdrawals(project_id uuid,user_id uuid,amount numeric,status text);
  insert into auth.users values ('${owner}','owner@example.test',now(),null,false,null),('${delegate}','delegate@example.test',now(),null,false,null),('${driver}','driver@example.test',now(),null,false,null);
+ insert into auth.identities values ('${owner}','google'),('${delegate}','google');
  insert into public.projects values('${project}','${owner}','tuktuk-control');
  insert into public.project_members values('${project}','${owner}','owner');
  insert into public.profiles values('${owner}','Owner'),('${delegate}','Delegate'),('${driver}','Driver');
@@ -54,7 +58,17 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  await db.exec(nativeReads.slice(0,nativeReads.indexOf('-- prosrc md5:',nativeReads.indexOf('-- prosrc md5:')+1)));
  await loadFunction('20261130180416_marketplace_refund_history_projection_v1.sql','admin_get_marketplace_driver_financial_360');
  await loadFunction('20270101143236_marketplace_driver_activity_outcomes_v1.sql','admin_get_marketplace_driver_record');
- await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
+ // Reproduce the exact installed effective ACLs of the source functions loaded
+ // above: migration extraction of a single CREATE omits original ACL statements.
+ for(const sig of [
+ 'app_private.tuktuk_company_manager(uuid)','public.admin_get_marketplace_driver_360(uuid,uuid)',
+ 'public.admin_get_marketplace_driver_financial_360(uuid,uuid)','public.admin_get_marketplace_driver_record(uuid,uuid,integer,timestamptz,uuid)',
+ 'public.admin_tuktuk_company_profile_v2(uuid,uuid)','app_private.admin_tuktuk_company_profile_v2(uuid,uuid)',
+ 'app_private.tuktuk_company_actor()','app_private.tuktuk_company_contact_get(uuid)'
+ ])await db.exec('revoke all on function '+sig+' from public,anon,authenticated,service_role;grant execute on function '+sig+' to authenticated');
+ const rollout=stage=>execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/vrixora-ops/render-rollout.mjs',import.meta.url)),stage],{encoding:'utf8'});
+ // Execute the exact offline renderer outputs, in the supported order.
+ await db.exec(rollout('bootstrap'));await db.exec(rollout('core'));await db.exec(rollout('profile-read'));
  await db.exec(`
  insert into public.service_requests values('00000000-0000-4000-8000-000000000090','${project}','Private origin','Private destination');
  insert into public.jobs(id,project_id,assigned_driver_user_id,status,is_test,test_deleted_at,service_request_id)
@@ -69,6 +83,22 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  const company=(await db.query("select public.tuktuk_company_manual_create_v1($1,'Empresa fixture',200,50,300000) as c",[project])).rows[0].c;
  const day=(await db.query("select public.tuktuk_company_manual_add_day_v1($1,$2,gen_random_uuid(),timezone('America/Havana',now())::date,$3,10) as d",[project,company,driver])).rows[0].d;
  const regular=(await db.query("select public.tuktuk_company_save_contract($1,null,'Regular fixture',250,1500) as r",[project])).rows[0].r.company_id;
+ // First operational smoke: exact source profile lookup, no mutation.
+ const before=(await db.query('select public.admin_tuktuk_company_profile_v2($1,$2) as r',[project,company])).rows[0].r;
+ await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,'company-profile',true,now()+interval '1 day')",[project,delegate]);
+ await assert.rejects(db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,'company-rename',true,now()+interval '1 day')",[project,delegate]),/DELEGATED_ACTION_NOT_RELEASED/);
+ await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
+ await actor(delegate);
+ const smoke=(await db.query("select public.vrixora_delegated_operator_call_v1($1,'company-profile',gen_random_uuid(),jsonb_build_object('p_company',$2::text),null) as r",[project,company])).rows[0].r;
+ assert.equal(smoke.name,before.name);assert.equal(smoke.contract_version,before.contract_version);
+ await assert.rejects(db.query("select public.vrixora_delegated_operator_call_v1($1,'company-rename',gen_random_uuid(),jsonb_build_object('p_company',$2::text,'p_expected',1,'p_name','should not change'),'Fixture approval')",[project,company]),/DELEGATED_ACTION_NOT_RELEASED/);
+ await actor(owner);
+ assert.deepEqual((await db.query('select public.admin_tuktuk_company_profile_v2($1,$2) as r',[project,company])).rows[0].r,before);
+ await db.query('select public.vrixora_owner_set_delegated_console_v1($1,false)',[project]);
+ await db.exec('reset role');
+ // Synthetic reviewed releases for this isolated fixture only.
+ await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('company-contract-history','fixture only'),('company-journals','fixture only'),('company-rename','fixture only'),('company-contact','fixture only'),('company-contract-terms','fixture only'),('company-manual-terms','fixture only'),('company-adjust-journal','fixture only'),('company-record-journal','fixture only'),('driver-summary','fixture only'),('driver-wallet','fixture only')");
+ await actor(owner);
  for(const action of ['company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet']){
   await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,action]);
  }
