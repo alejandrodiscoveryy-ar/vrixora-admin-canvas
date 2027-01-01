@@ -16,3 +16,12 @@ create table if not exists public.tuktuk_company_parcels(id uuid primary key,com
 alter table app_private.tuktuk_company_route_proof_stops add column if not exists order_id uuid,add column if not exists plan_id uuid;
 alter table app_private.tuktuk_company_geocode_parcels add column if not exists plan_id uuid;
 create table if not exists app_private.tuktuk_own_fleet_parcels_v1(batch_id uuid,org_id uuid,project_id uuid,parcel_key text,recipient_name text,address text,phone text,alternate_phone text,reference text,primary key(batch_id,org_id,project_id,parcel_key));
+\echo Ensuring explicit Admin permission fixture.
+do $$begin
+ if to_regprocedure('app_private.has_project_permission(uuid,text)') is null then
+ execute 'create function app_private.has_project_permission(uuid,text) returns boolean language sql stable as $fn$select $1=public.fixture_id(100) and $2=''members.manage'' and app_private.tuktuk_company_actor()=public.fixture_id(999)$fn$';
+ end if;
+end $$;
+-- Mirror the live manager helper's broader delegated-scope recognition in the
+-- synthetic test; 998 still lacks actual members.manage.
+create or replace function app_private.tuktuk_company_manager(p uuid) returns boolean language sql stable as $$select p=public.fixture_id(100) and app_private.tuktuk_company_actor() in (public.fixture_id(999),public.fixture_id(998))$$;
