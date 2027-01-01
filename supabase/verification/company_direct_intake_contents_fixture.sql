@@ -43,9 +43,24 @@ do $$declare q jsonb;k uuid:=gen_random_uuid();d jsonb:=current_setting('intake.
  if q->'contents'->0->'package_count' is distinct from 'null'::jsonb or q->'preferred_vehicles' is distinct from 'null'::jsonb then raise exception 'Unknown data altered';end if;
  begin update app_private.tuktuk_company_intake_contents_v4 set package_count=3 where intake_id=current_setting('intake.content_id')::uuid;raise exception 'Mutation allowed';exception when object_not_in_prerequisite_state then null;end;
 end $$;
--- Fixture-only grants emulate a separate deployment; no grants in candidate.
-grant execute on function app_private.tuktuk_company_admin_intake_contents_v4(uuid,uuid),public.admin_tuktuk_company_intake_contents_v4(uuid,uuid),app_private.tuktuk_company_portal_intake_contents_v4(uuid,uuid),public.tuktuk_company_portal_intake_contents_v4(uuid,uuid),app_private.tuktuk_company_portal_intake_submit_v4(uuid,uuid,jsonb,jsonb,integer),public.tuktuk_company_portal_intake_submit_v4(uuid,uuid,jsonb,jsonb,integer) to authenticated;
+-- Exercise the exact separate release candidate only in this disposable fixture.
+\ir ../../docs/security/tuktuk-company-direct-intake-registration-release-v4-candidate.sql
+do $$begin
+ if not has_function_privilege('authenticated','public.tuktuk_company_portal_intake_list_v3(uuid,integer)','execute')
+ or has_function_privilege('authenticated','public.tuktuk_company_portal_intake_submit_v3(uuid,uuid,jsonb)','execute')
+ or has_function_privilege('authenticated','app_private.tuktuk_company_intake_contents_projection_v4(uuid,uuid,uuid)','execute')
+ or has_table_privilege('authenticated','app_private.tuktuk_company_intake_contents_v4','SELECT,INSERT,UPDATE,DELETE')
+ then raise exception 'Registration release boundaries';end if;
+end $$;
 set role authenticated;
+do $$declare q jsonb;begin
+ q:=public.tuktuk_company_portal_intake_list_v3(current_setting('intake.company')::uuid,25);
+ if not exists(select 1 from jsonb_array_elements(q) z where z->>'id'=current_setting('intake.content_id')) then raise exception 'Released history cannot read back submitted intake';end if;
+ q:=public.tuktuk_company_portal_intake_submit_v4(current_setting('intake.company')::uuid,'00000000-0000-0000-0000-000000000304',current_setting('intake.deliveries')::jsonb,current_setting('intake.contents')::jsonb,2);
+ if q->>'id' is distinct from current_setting('intake.content_id') then raise exception 'Released idempotency failed';end if;
+ q:=public.tuktuk_company_portal_intake_contents_v4(current_setting('intake.company')::uuid,current_setting('intake.content_id')::uuid);
+ if q->'contents' is distinct from current_setting('intake.contents')::jsonb then raise exception 'Released tenant detail mismatch';end if;
+end $$;
 do $$begin
  begin perform public.admin_tuktuk_company_intake_contents_v4('00000000-0000-0000-0000-000000000100',current_setting('intake.content_id')::uuid);raise exception 'Tenant admin access';exception when insufficient_privilege then null;end;
 end $$;
