@@ -1,7 +1,7 @@
 import {createRoot} from "react-dom/client";
 import {CompanyRealInbox,type VerifiedRequest,type RouteSummary} from "../src/features/empresas-candidate/CompanyRealInbox";
 import {CompanyIntakeRequestPanel} from "../src/features/empresas-candidate/CompanyIntakeRequestPanel";
-import {intakePayload,type IntakeSummary} from "../src/features/empresas-candidate/company-intake-model";
+import {intakePayload,intakeContentsPayload,type IntakeSummary} from "../src/features/empresas-candidate/company-intake-model";
 const company={id:"11111111-1111-4111-8111-111111111111",project_id:"33333333-3333-4333-8333-333333333333",name:"Empresa ficticia"};
 let result:IntakeSummary[]=[];
 const recovery=new URL(location.href).searchParams.get("recovery");
@@ -14,6 +14,8 @@ if(recovery==="admin"){
  root.render(<CompanyRealInbox api={{async requests(){return {candidate_only:true,more:false,requests:[request()]}},async routes(id){if(id!==order)throw Error("ORDER");return {candidate_only:true,order_id:order,routes:[routeDetail()]}},async approve(){throw Error("FORBIDDEN")},async roster(){throw Error("FORBIDDEN")},async propose(){throw Error("FORBIDDEN")},async select(){throw Error("FORBIDDEN")},async issue(){throw Error("FORBIDDEN")},async cancel(id,reason,key){if(id!==order||reason!=="Rechazó el conductor"||!key)throw Error("CANCEL");cancelled=true;return order}}}/>);
 }else if(recovery==="company"){
  root.render(<CompanyIntakeRequestPanel company={company} api={{async list(){return [{id:order,company_id:company.id,created_at:"2026-12-30T00:00:00Z",deliveries:1,state:"cancelled",route_count:1,delivered_count:0}]},async submit(){throw Error("No live submit")}}}/>);
+}else if(new URL(location.href).searchParams.get("contents")==="1"){
+ root.render(<CompanyIntakeRequestPanel company={company} api={{async list(c){if(c.id!==company.id)throw Error("TENANT");return result},async submit(){throw Error("LEGACY")},async submitContents(c,d,key,contents,preferred){const p=intakePayload(d),x=intakeContentsPayload(d,contents,preferred);if(c.id!==company.id||p.length!==1||p[0].window_from!=="10:00"||p[0].window_until!=="13:30"||preferred!==2||x[0].order_ref!=="FICTICIO-1"||x[0].package_count!==3||JSON.stringify(x[0].products)!==JSON.stringify([{name:"Producto A",quantity:"2",unit:"kg"},{name:"Producto B",quantity:null,unit:null}]))throw Error("CONTENTS");result=[{id:key,company_id:c.id,created_at:"2026-12-30T00:00:00Z",deliveries:1,state:"pending_load_review"}];return result[0]}}}/>);
 }else if(new URL(location.href).searchParams.get("import")==="1"){
  root.render(<CompanyIntakeRequestPanel company={company} api={{
   async list(c){if(c.id!==company.id)throw Error("TENANT");return result},
