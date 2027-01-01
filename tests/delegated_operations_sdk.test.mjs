@@ -188,3 +188,23 @@ test('scheduled reservation uses server UTC and Havana civil time, exact price a
   await reject(x.client.execute('reservation-cancel',{}),'OPERATION_NOT_ALLOWLISTED');
   await reject(x.client.execute('admin_cancel_assisted_marketplace_job',{}),'OPERATION_NOT_ALLOWLISTED');
 });
+
+test('delegated transport uses only exact static gateway and refuses unimplemented Care, reservations, or maps with no fallback',async()=>{
+  const calls=[];
+  const fetchImpl=async(url,opts)=>{
+    const endpoint=new URL(url).pathname.split('/').at(-1),body=opts.body?JSON.parse(opts.body):null;calls.push({endpoint,body});
+    if(endpoint==='user')return makeResponse({id:actor,role:'authenticated'});
+    if(endpoint==='vrixora_delegated_operator_call_v1'){
+      assert.equal(body.p_project,PROJECT_ID);assert.equal(body.p_action,'company-profile');assert.deepEqual(body.p_args,{p_company:customer});
+      assert.match(body.p_request,/^[0-9a-f-]{36}$/);
+      return makeResponse({company_id:customer,name:'Empresa'});
+    }
+    throw Error('unexpected direct call');
+  };
+  const client=createOpsClient({...config,transportMode:'delegated-v1'},fetchImpl);
+  assert.equal((await client.execute('company-profile',{company_id:customer})).name,'Empresa');
+  await reject(client.execute('lookup-customer',{phone:'55555555'}),'DELEGATED_ACTION_NOT_AVAILABLE');
+  await reject(client.execute('geocode',{query:'direccion'}),'DELEGATED_MAP_NOT_AVAILABLE');
+  await reject(client.execute('reservation-status',{reservation_id:reservation}),'DELEGATED_ACTION_NOT_AVAILABLE');
+  assert.equal(calls.filter(c=>c.endpoint!=='user').length,1);
+});

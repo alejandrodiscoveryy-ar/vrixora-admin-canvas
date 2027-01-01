@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 // No service-role, raw SQL, browser session, generic REST, or automatic retries.
 // The canonical authenticated server RPCs retain all RLS, permission, audit and ledger checks.
 const ORIGIN = 'https://vvxvnywzgtqhlaqpxyqh.supabase.co';
@@ -15,6 +16,10 @@ const READ_RPCS = new Set([
   'admin_list_marketplace_scheduled_drivers', 'admin_get_marketplace_overview',
   'admin_get_marketplace_job_radar_analysis', 'admin_tuktuk_company_profile_v2',
 ]);
+const DELEGATED_RPC = Object.freeze({
+  admin_tuktuk_company_profile_v2:'company-profile',tuktuk_company_contract_history:'company-contract-history',tuktuk_company_manual_days_v1:'company-journals',
+  admin_tuktuk_company_profile_rename_v2:'company-rename',admin_tuktuk_company_profile_contact_v2:'company-contact',admin_tuktuk_company_contract_terms_v2:'company-contract-terms',admin_tuktuk_company_manual_terms_v2:'company-manual-terms',tuktuk_company_manual_adjust_assignment_v1:'company-adjust-journal',tuktuk_company_manual_record_v1:'company-record-journal',admin_get_marketplace_driver_360:'driver-summary',admin_get_marketplace_driver_financial_360:'driver-wallet',
+});
 const WRITE_RPCS = new Set([
   'admin_tuktuk_company_profile_rename_v2','admin_tuktuk_company_profile_contact_v2','admin_tuktuk_company_contract_terms_v2','admin_tuktuk_company_manual_terms_v2','tuktuk_company_manual_adjust_assignment_v1','tuktuk_company_manual_record_v1','admin_create_marketplace_scheduled_assignment','admin_record_marketplace_scheduled_customer_confirmation',
   'admin_get_marketplace_dispatch_reference', 'admin_register_marketplace_care_customer', 'admin_prepare_marketplace_whatsapp_quote',
@@ -51,7 +56,8 @@ function validateConfig({ actorId, projectId, accessToken, publishableKey }) {
 /** @param {{actorId:string,projectId:string,accessToken:string,publishableKey:string}} config @param {typeof fetch} fetchImpl */
 export function createTransport(config, fetchImpl = fetch) {
   validateConfig(config);
-  const { actorId, projectId, accessToken, publishableKey } = config;
+  const { actorId, projectId, accessToken, publishableKey, transportMode='canonical' } = config;
+  if(!['canonical','delegated-v1'].includes(transportMode))throw new OpsError('INVALID_TRANSPORT_MODE');
   const headers = Object.freeze({ apikey: publishableKey, Authorization: `Bearer ${accessToken}`, 'Content-Type':'application/json', Accept:'application/json' });
   async function request(path, method, body, { write = false, requestKey } = {}) {
     let response;
@@ -82,10 +88,18 @@ export function createTransport(config, fetchImpl = fetch) {
     const write=WRITE_RPCS.has(name);
     if (!write && !READ_RPCS.has(name)) throw new OpsError('OPERATION_NOT_ALLOWLISTED');
     if (Object.hasOwn(args,'target_project_id') || Object.hasOwn(args,'p_project_id') || Object.hasOwn(args,'p_project') || Object.hasOwn(args,'target_project_slug')) throw new OpsError('PROJECT_OVERRIDE_FORBIDDEN');
+    if(transportMode==='delegated-v1'){
+      const action=DELEGATED_RPC[name];if(!action)throw new OpsError('DELEGATED_ACTION_NOT_AVAILABLE');
+      // Gateway's audit receipt key is separate from business idempotency key.
+      // Never retry ambiguous requests or fall back to canonical/admin session.
+      const receipt=randomUUID();
+      return request('/rest/v1/rpc/vrixora_delegated_operator_call_v1','POST',{p_project:projectId,p_action:action,p_request:receipt,p_args:args},{write,requestKey:requestKey??receipt});
+    }
     const project = ['marketplace_server_time_v1','tuktuk_company_contract_history'].includes(name)?{} : name.includes('marketplace_scheduled_') ? {p_project_id:projectId} : name.includes('tuktuk_company_') ? {p_project:projectId} : name === 'list_marketplace_published_modalities_v2' ? {target_project_slug:'tuktuk-control'} : {target_project_id:projectId};
     return request(`/rest/v1/rpc/${name}`,'POST',{...project,...args},{write,requestKey});
   }
   async function gateway(operation,args) {
+    if(transportMode==='delegated-v1')throw new OpsError('DELEGATED_MAP_NOT_AVAILABLE');
     if (!['geocode','route_quote','care_route_verify_v2','care_scheduled_route_verify_v1'].includes(operation)) throw new OpsError('GATEWAY_OPERATION_NOT_ALLOWLISTED');
     if (Object.hasOwn(args,'operation') || Object.hasOwn(args,'project_id')) throw new OpsError('GATEWAY_OVERRIDE_FORBIDDEN');
     const admin=operation==='care_route_verify_v2'||operation==='care_scheduled_route_verify_v1';
