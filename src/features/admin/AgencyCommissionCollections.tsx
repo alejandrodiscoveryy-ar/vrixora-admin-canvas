@@ -3,6 +3,7 @@ import { getSupabaseClient } from "@/lib/supabase";
 
 type Valuation={rate:number;source:"elTOQUE";updated_at:string};
 type DirectSummary={valuation_fx:Valuation|null;currency:"USD";journal_count:number;delivered_confirmed:number;generated_usd_cents:number;collected_usd_cents:number|null;pending_confirmation_usd_cents:number;unrecorded_collection_journals:number;unconfirmed_journals:number;recorded_collection_journals:number};
+type Topups={confirmed_net:number|null;pending_amount:number}|null|undefined;
 type Marketplace={generated:number;collected:number;pending_credit:number}|null|undefined;
 const finite=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
 export function parseDirectCommissionSummary(raw:unknown):DirectSummary{
@@ -24,7 +25,7 @@ function CollectionRow({name,currency,generated,collected,pending,description}:{
   <p className="mt-2 text-xs text-text-secondary">{description}</p>
  </section>;
 }
-export default function AgencyCommissionCollections({projectId,marketplace}:{projectId:string;marketplace:Marketplace}){
+export default function AgencyCommissionCollections({projectId,marketplace,topups}:{projectId:string;marketplace:Marketplace;topups:Topups}){
  const q=useQuery({queryKey:["company-commission-summary-v1",projectId],queryFn:async()=>{const {data,error}=await getSupabaseClient().rpc("admin_get_company_commission_summary_v1",{target_project_id:projectId});if(error)throw error;return parseDirectCommissionSummary(data)},staleTime:300_000,refetchOnWindowFocus:true,retry:1});
  const direct=q.isError?null:q.data;
  const fx=direct?.valuation_fx;
@@ -32,6 +33,8 @@ export default function AgencyCommissionCollections({projectId,marketplace}:{pro
  const rate=fx&&Date.parse(fx.updated_at)<=Date.now()&&havanaDay(new Date(fx.updated_at))===havanaDay(new Date())?fx.rate:null;
  const cupDirect=rate!=null&&direct?.collected_usd_cents!=null?Math.round(direct.collected_usd_cents*rate)/100:null;
  const totalCup=marketplace?.collected!=null&&cupDirect!=null?marketplace.collected+cupDirect:null;
+ const comparable=topups?.confirmed_net!=null&&marketplace?.collected!=null?Math.max(topups.confirmed_net,marketplace.collected):null;
+ const cashSources=[{label:"Recargas confirmadas",value:topups?.confirmed_net,color:"var(--module-planes)"},{label:"Comisiones reales de carreras",value:marketplace?.collected,color:"var(--semantic-success)"}];
  return <section className="mt-3 min-w-0 space-y-2" aria-label="Ingresos reales por comisiones de la agencia">
   <h4 className="text-[13px] font-semibold text-text-primary">Ingresos reales de la agencia · comisiones</h4>
   <div className="rounded-lg border border-border-subtle bg-surface-1 p-3"><h5 className="text-xs font-semibold text-text-secondary">Total cobrado · equivalente CUP</h5><p className="text-2xl font-semibold tabular-nums text-text-primary">{money(totalCup,"CUP")}</p><p className="text-xs text-text-secondary">{totalCup==null?"Sin valoración disponible: falta confirmar un importe o la tasa vigente.":money(marketplace?.collected,"CUP")+" + "+money(cupDirect,"CUP")+" (equivalente de "+money(direct!.collected_usd_cents!/100,"USD")+")"}</p>{rate!=null&&fx&&<p className="text-xs text-text-secondary">Valoración a tasa {fx.source}: 1 USD = {money(rate,"CUP")} · {new Intl.DateTimeFormat("es-CU",{timeZone:"America/Havana",dateStyle:"short",timeStyle:"short"}).format(new Date(fx.updated_at))} (La Habana). No modifica el cobro original.</p>}</div>
@@ -39,6 +42,7 @@ export default function AgencyCommissionCollections({projectId,marketplace}:{pro
    <CollectionRow name="Comisiones de carreras" currency="CUP" generated={marketplace?.generated} collected={marketplace?.collected} pending={marketplace?.pending_credit} description="Cobro real por carreras, excluye saldo promocional."/>
    <CollectionRow name="Comisiones por contratación directa" currency="USD" generated={direct==null?null:direct.generated_usd_cents/100} collected={direct?.collected_usd_cents==null?null:direct.collected_usd_cents/100} pending={direct==null?null:direct.pending_confirmation_usd_cents/100} description={q.isError?"No se pudo confirmar el registro empresarial.":q.isPending?"Consultando cobros empresariales…":direct?.unrecorded_collection_journals?direct.unrecorded_collection_journals+" jornadas sin cobro registrado; no equivale a deuda confirmada.":"Cobro manual de la empresa; sin descuento al conductor."}/>
   </div>
+  <section className="rounded-lg border border-border-subtle bg-surface-1 p-3" aria-label="Recargas recibidas · saldo aportado"><div className="flex flex-wrap items-center justify-between gap-3"><div><h5 className="text-xs font-semibold text-text-secondary">Recargas recibidas · saldo aportado</h5><p className="mt-1 text-xl font-semibold tabular-nums">{money(topups?.confirmed_net,"CUP")}</p></div><div className="text-xs"><span className="block text-text-secondary">Por verificar (no recibido)</span><strong className="tabular-nums">{money(topups?.pending_amount,"CUP")}</strong></div></div>{comparable!=null&&comparable>0&&<div className="mt-3 space-y-2" aria-label="Comparación de recargas y comisiones de carreras en CUP">{cashSources.map(x=><div key={x.label}><div className="flex justify-between gap-2 text-xs"><span>{x.label}</span><strong className="tabular-nums">{money(x.value,"CUP")}</strong></div><div className="mt-1 h-2 rounded-full bg-surface-2 overflow-hidden"><div className="h-full rounded-full" style={{width:(x.value??0)/comparable*100+"%",background:x.color}}/></div></div>)}</div>}<p className="mt-2 text-xs text-text-secondary">Dinero aportado a billeteras. No es ingreso por comisión y no se suma al total de comisiones para evitar doble conteo.</p></section>
   <p className="text-xs text-text-secondary">Totales acumulados por moneda. Las barras comparan lo cobrado con lo generado en cada moneda; el equivalente CUP es una valoración a la tasa vigente, no una conversión contable histórica.</p>
  </section>
 }
