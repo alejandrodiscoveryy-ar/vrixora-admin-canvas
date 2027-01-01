@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter} from '../src/features/delegated-operator-candidate/console-model.mjs';
+import {readFileSync} from 'node:fs';
+import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed} from '../src/features/delegated-operator-candidate/console-model.mjs';
 const c='00000000-0000-4000-8000-000000000001',d='00000000-0000-4000-8000-000000000002',k='00000000-0000-4000-8000-000000000003';
 test('only exact action and typed fields, no SQL or project override, authorization required on writes',()=>{
  assert.equal(Object.keys(ACTIONS).length,11);
@@ -30,4 +31,13 @@ test('journal correction and close preserve historical assignment, nulls and pay
  assert.throws(()=>validateBefore(prepare('company-record-journal',{...base,p_agency:'400'},'Orden 456'),[next]),/REFERENCIA_FINANCIERA/);
  assert.throws(()=>validateBefore(prepare('company-record-journal',{...base,p_delivered:'7'},'Orden 456'),[next]),/CANTIDADES/);
  assert.ok(verifyAfter(close,[next],3,[{...next,version:3,delivered:8,not_performed:0,closed:true}]));
+});
+
+test('owner-approved production enables identity setup only and restricts login to the exact Admin origin',()=>{
+ const flags=readFileSync(new URL('../.env.production',import.meta.url),'utf8');
+ assert.match(flags,/^VITE_VRIXORA_OPERATOR_CONSOLE_SETUP_ENABLED=true$/m);
+ assert.match(flags,/^VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED=false$/m);
+ assert.equal(setupOriginAllowed('https://admin.vrixora.com'),true);
+ for(const origin of ['https://vrixora.com','https://admin.vrixora.com.example.test','http://admin.vrixora.com','http://localhost:3000','https://preview.example.test'])
+  assert.equal(setupOriginAllowed(origin),false);
 });

@@ -1,6 +1,6 @@
 import {createClient,type SupabaseClient} from '@supabase/supabase-js';
 import {createBrowserWorkflow,TRANSPORT_GRANTS,type WorkflowCall} from './browser-workflow-api';
-import {ACTIONS,PROJECT_ID} from './console-model.mjs';
+import {ACTIONS,PROJECT_ID,setupOriginAllowed} from './console-model.mjs';
 type Args=Readonly<Record<string,string|number|boolean|null>>;
 export interface OperatorAPI {
  actor():Promise<string|null>;
@@ -29,6 +29,7 @@ export const operatorBuildEnabled=()=>!operatorSetupBuildEnabled()&&import.meta.
 export function createDedicatedOperatorClient():SupabaseClient|null{
  if(!operatorBuildEnabled()&&!operatorSetupBuildEnabled())return null;
  if(typeof window==='undefined'||window.location.pathname!==CALLBACK)return null;
+ if(operatorSetupBuildEnabled()&&!setupOriginAllowed(window.location.origin))return null;
  const configured=import.meta.env.VITE_SUPABASE_URL;
  const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
  if(configured!==URL||typeof key!=='string'||!publicKey(key))return null;
