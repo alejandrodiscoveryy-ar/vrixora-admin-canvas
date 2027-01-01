@@ -1,5 +1,5 @@
-import {useEffect,useRef,useState,type ReactNode,type FormEvent} from "react";
-import {Pencil,ShieldCheck} from "lucide-react";
+import {createContext,useContext,useEffect,useRef,useState,type ReactNode,type FormEvent} from "react";
+import {ChevronDown,Pencil,ShieldCheck} from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {invitationId} from "@/features/empresas-candidate/portal-model";
@@ -31,7 +31,7 @@ export function parseCompanyProfile(x:unknown,id:string):Profile{
  return {company_id:id,name:x.name,contract_version:x.contract_version,contact:parseContact(x.contact,id),manual_terms:manual,access};
 }
 function missing(e:unknown){return e instanceof Error&&["PGRST202","42883"].includes(e.message)}
-function useProfile({projectId,company,rpc}:Props){
+function useProfile({projectId,company,rpc}:Props,skip=false){
  const [profile,setProfile]=useState<Profile|null>(null),[contact,setContact]=useState<Contact|null>(null),[ready,setReady]=useState(false),[error,setError]=useState("");
  const generation=useRef(0),rpcRef=useRef(rpc);rpcRef.current=rpc;
  async function read(){const raw=await rpcRef.current("admin_tuktuk_company_profile_v2",{p_project:projectId,p_company:company.id});return parseCompanyProfile(raw,company.id)}
@@ -45,11 +45,26 @@ function useProfile({projectId,company,rpc}:Props){
    }catch(err){if(g===generation.current){setReady(false);setContact(null);setError("No se pudo consultar el contacto privado.")}throw err}
   }
  }
- useEffect(()=>{const g=++generation.current;setProfile(null);setContact(null);setReady(false);void refresh(g).catch(()=>{});return()=>{++generation.current}},[projectId,company.id]);
+ useEffect(()=>{if(skip)return;const g=++generation.current;setProfile(null);setContact(null);setReady(false);void refresh(g).catch(()=>{});return()=>{++generation.current}},[projectId,company.id,skip]);
  return {profile,contact,ready,error,refresh,generation};
 }
+const ProfileContext=createContext<ReturnType<typeof useProfile>|null>(null);
+export function CompanyProfileProvider(props:Props&{children:ReactNode}){
+ const state=useProfile(props);
+ return <ProfileContext.Provider value={state}>{props.children}</ProfileContext.Provider>;
+}
+function useSharedProfile(props:Props){
+ const shared=useContext(ProfileContext),local=useProfile(props,!!shared);
+ return shared??local;
+}
+export function CompanyProfileAccessSummary(props:Props&{expanded:boolean;onToggle:()=>void}){
+ const {profile,ready,error}=useSharedProfile(props),access=profile?.access;
+ const tone=access?.enabled&&access.member_active?"enabled":access?.enabled||access?"prepared":undefined;
+ const state=error?"No disponible":!ready?"Consultando…":!profile?"Consultar acceso":access?.enabled?access.member_active?"Habilitado":"Habilitado · sin miembro activo":access?"Preparado · deshabilitado":"Deshabilitado";
+ return <section className="company-card company-summary-access" aria-label="Acceso empresarial"><h3>Acceso empresarial</h3><div className="company-access-status"><span className="company-muted">Estado</span><strong data-access-tone={tone}>{state}</strong></div>{access?.manager_email&&<div className="company-access-manager"><small className="company-muted">Responsable autorizado</small><b>{access.manager_email}</b></div>}<Button type="button" size="sm" variant="outline" className="company-access-toggle" aria-expanded={props.expanded} aria-controls="company-summary-access-detail" onClick={props.onToggle}><ShieldCheck/>{props.expanded?"Ocultar acceso":"Gestionar acceso"}<ChevronDown className={props.expanded?"rotate-180":""}/></Button></section>;
+}
 export function CompanyProfileData({projectId,company,rpc,onUpdated,agreement,agreementCards,legacyEditor,fxRate}:{agreement:Agreement|null;agreementCards:ReactNode;legacyEditor?:ReactNode;fxRate?:number|null}&Props){
- const {profile,contact,ready,error,refresh,generation}=useProfile({projectId,company,rpc});
+ const {profile,contact,ready,error,refresh,generation}=useSharedProfile({projectId,company,rpc});
  const [edit,setEdit]=useState<"name"|"contact"|"terms"|null>(null),[busy,setBusy]=useState(false),[status,setStatus]=useState(""),[name,setName]=useState(""),[email,setEmail]=useState(""),[phone,setPhone]=useState(""),[gross,setGross]=useState(""),[bps,setBps]=useState(""),[helper,setHelper]=useState(""),[reason,setReason]=useState(""),[confirm,setConfirm]=useState(false);
  const key=useRef<string|null>(null);
  const currentName=profile?.name??company.name;
@@ -97,7 +112,7 @@ export function CompanyProfileData({projectId,company,rpc,onUpdated,agreement,ag
  {(edit==="name"||edit==="contact")&&<form onSubmit={save} className="company-360-kpi mt-2 space-y-2">
  {edit==="name"?<label>Nombre de empresa<Input aria-label="Nombre de empresa" value={name} maxLength={70} required onChange={e=>setName(e.target.value)}/></label>:<div className="grid gap-2 sm:grid-cols-2"><label>Correo comercial<Input type="email" aria-label="Correo comercial" value={email} required maxLength={320} onChange={e=>setEmail(e.target.value)}/></label><label>Teléfono comercial internacional<Input type="tel" aria-label="Teléfono comercial" value={phone} required maxLength={16} onChange={e=>setPhone(e.target.value)}/></label></div>}
  <div className="flex gap-2"><Button type="button" variant="outline" disabled={busy} onClick={()=>setEdit(null)}>Cancelar</Button><Button type="submit" className="gold-action" disabled={busy}>Guardar datos</Button></div></form>}
- <h3 className="mt-3">Acuerdo comercial vigente</h3>{profile&&amounts&&manualMode?<><div className="company-360-grid company-summary-terms">{value("Tarifa por entrega",money(amounts.gross,"USD"),undefined,"primary")}{value("Equivalente por entrega",fxRate?money(Math.round(amounts.gross*fxRate),"CUP"):"—")}{value("Ayudante íntegro/jornada",money(amounts.helper,"CUP"))}{value("Conductor por entrega",money(direct?.driver_usd_cents??amounts.gross-Math.round(amounts.gross*amounts.bps/10000),"USD"))}{value("Agencia por entrega",money(direct?.agency_usd_cents??Math.round(amounts.gross*amounts.bps/10000),"USD"))}{value("Comisión agencia (incluida)",new Intl.NumberFormat("es-CU",{maximumFractionDigits:2}).format(amounts.bps/100)+"%",undefined,"primary")}{value("Descuento automático","0%")}</div><span className="company-tag mt-2">Liquidación manual</span></>:agreementCards}
+ <h3 className="mt-3">Acuerdo comercial vigente</h3>{profile&&amounts&&manualMode?<><div className="company-360-grid company-summary-terms"><div className="company-terms-group"><h4>Tarifa acordada</h4>{value("Tarifa por entrega",money(amounts.gross,"USD"))}{value("Equivalente por entrega",fxRate?money(Math.round(amounts.gross*fxRate),"CUP"):"—")}</div><div className="company-terms-group"><h4>Distribución por entrega</h4>{value("Conductor por entrega",money(direct?.driver_usd_cents??amounts.gross-Math.round(amounts.gross*amounts.bps/10000),"USD"))}{value("Agencia por entrega",money(direct?.agency_usd_cents??Math.round(amounts.gross*amounts.bps/10000),"USD"))}{value("Comisión agencia (incluida)",new Intl.NumberFormat("es-CU",{maximumFractionDigits:2}).format(amounts.bps/100)+"%")}</div><div className="company-terms-group"><h4>Liquidación</h4>{value("Ayudante íntegro/jornada",money(amounts.helper,"CUP"))}{value("Descuento automático","0%")}</div></div><span className="company-tag mt-2">Liquidación manual</span></>:agreementCards}
  {profile&&amounts&&manualMode?<><Button size="sm" variant="outline" className="mt-2" disabled={busy} onClick={()=>open("terms")}><Pencil/>Editar acuerdo</Button>
  {edit==="terms"&&<form className="company-360-kpi mt-2 space-y-2" onSubmit={save} onChange={()=>{setConfirm(false);key.current=null}}>
  <div className="grid gap-2 sm:grid-cols-3"><label>Tarifa por entrega USD<Input value={gross} inputMode="decimal" disabled={confirm} onChange={e=>setGross(e.target.value)}/></label><label>Comisión incluida (%)<Input value={bps} inputMode="decimal" disabled={confirm} onChange={e=>setBps(e.target.value)}/></label><label>Ayudante íntegro CUP/jornada<Input value={helper} inputMode="decimal" disabled={confirm} onChange={e=>setHelper(e.target.value)}/></label></div>
@@ -107,7 +122,7 @@ export function CompanyProfileData({projectId,company,rpc,onUpdated,agreement,ag
  </>;
 }
 export function CompanyProfileAccess(props:Props&{legacyAccess?:ReactNode}){
- const {projectId,company,rpc,legacyAccess}=props,{profile,ready,error,refresh}=useProfile(props);
+ const {projectId,company,rpc,legacyAccess}=props,{profile,ready,error,refresh}=useSharedProfile(props);
  const [email,setEmail]=useState(""),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[status,setStatus]=useState("");
  async function prepare(e:FormEvent){e.preventDefault();if(busy||!profile||profile.access||!confirm||!emailOK(email.trim()))return;setBusy(true);setStatus("");
   try{const r=await rpc("admin_tuktuk_company_prepare_access_v2",{p_project:projectId,p_company:company.id,p_manager_email:email.trim()});if(r!==company.id)throw Error("VERIFY");const next=await refresh();if(!next?.access||next.access.enabled||next.access.manager_email.toLowerCase()!==email.trim().toLowerCase())throw Error("VERIFY");setConfirm(false);setEmail("");setStatus("Responsable verificado. Acceso preparado, todavía deshabilitado.");}

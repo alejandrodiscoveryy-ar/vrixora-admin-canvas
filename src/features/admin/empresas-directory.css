@@ -174,3 +174,41 @@
  .empresas-directory .company-summary-activity .company-360-kpi{padding:7px}
  .empresas-directory .company-summary-activity .company-360-kpi b{font-size:20px}
 }
+
+/* Summary: keep gold for selection/actions; commercial values are neutral, grouped by meaning. */
+.empresas-directory .company-summary{--co-chart-done:#16734b;--co-chart-missed:#8290a0;--co-chart-pending:#bd7526;--co-chart-cancelled:#a93232;--co-chart-unknown:#b1b6c0}
+.dark .empresas-directory .company-summary,[data-theme=dark] .empresas-directory .company-summary{--co-chart-done:#65d6a1;--co-chart-missed:#8891a3;--co-chart-pending:#f2a45f;--co-chart-cancelled:#faad9e;--co-chart-unknown:#555961}
+.empresas-directory .company-summary .company-summary-terms{grid-template-columns:minmax(0,1fr);gap:7px}
+.empresas-directory .company-terms-group{border:1px solid var(--co-edge);background:var(--co-surface);border-radius:8px;padding:9px;min-width:0}
+.empresas-directory .company-terms-group h4{font-size:12px;font-weight:700;margin:0 0 5px;color:var(--co-ink)}
+.empresas-directory .company-summary .company-terms-group .company-360-kpi{border:0;border-radius:0;padding:5px 0;background:transparent}
+.empresas-directory .company-summary .company-terms-group .company-360-kpi+.company-360-kpi{border-top:1px solid var(--co-edge)}
+.empresas-directory .company-summary .company-terms-group .company-360-kpi b{font-size:16px;color:var(--co-ink)}
+.empresas-directory .company-summary-side{display:grid;gap:8px;min-width:0}
+.empresas-directory .company-summary-access{padding:12px}
+.empresas-directory .company-summary-access h3{margin-bottom:8px;font-weight:700}
+.empresas-directory .company-access-status{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.empresas-directory .company-access-status strong{font-size:12px;font-weight:650;overflow-wrap:anywhere}
+.empresas-directory .company-access-status strong[data-access-tone="enabled"]{color:var(--co-chart-done)}
+.empresas-directory .company-access-status strong[data-access-tone="prepared"]{color:var(--co-accent)}
+.empresas-directory .company-access-manager{display:grid;gap:3px;margin-top:6px}
+.empresas-directory .company-access-manager b{font-size:12px;overflow-wrap:anywhere}
+.empresas-directory .company-access-toggle{margin-top:8px;width:100%;justify-content:flex-start}
+.empresas-directory .company-access-toggle svg:last-child{margin-left:auto}
+.empresas-directory .company-summary-access-detail{margin-top:8px;min-width:0}
+.empresas-directory .company-summary-access-detail[hidden]{display:none}
+.empresas-directory .company-operation-chart{border-top:1px solid var(--co-edge);padding-top:10px;margin-top:12px;min-width:0}
+.empresas-directory .company-outcome-layout{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.empresas-directory .company-outcome-donut{width:104px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;flex:none}
+.empresas-directory .company-outcome-donut>div{width:74%;aspect-ratio:1;border-radius:50%;display:grid;place-content:center;text-align:center;background:var(--co-card)}
+.empresas-directory .company-outcome-donut strong{font-size:20px;line-height:1.1;font-variant-numeric:tabular-nums}
+.empresas-directory .company-outcome-donut small{font-size:10px;color:var(--co-muted)}
+.empresas-directory .company-outcome-legend{min-width:0;flex:1 1 175px;max-width:340px;display:grid;gap:4px}
+.empresas-directory .company-outcome-legend p{margin:0 0 2px;font-size:12px;color:var(--co-muted)}
+.empresas-directory .company-outcome-legend p strong{color:var(--co-ink)}
+.empresas-directory .company-outcome-line{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.empresas-directory .company-outcome-line span{display:flex;align-items:center;gap:6px;min-width:0}
+.empresas-directory .company-outcome-line i{display:inline-block;width:9px;height:9px;border-radius:3px;flex:none}
+.empresas-directory .company-outcome-line b{font-variant-numeric:tabular-nums}
+@container(min-width:580px){.empresas-directory .company-summary .company-summary-terms{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:579px){.empresas-directory .company-access-toggle{min-height:44px}}
