@@ -94,10 +94,21 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  await assert.rejects(db.query("select public.vrixora_delegated_operator_call_v1($1,'company-rename',gen_random_uuid(),jsonb_build_object('p_company',$2::text,'p_expected',1,'p_name','should not change'),'Fixture approval')",[project,company]),/DELEGATED_ACTION_NOT_RELEASED/);
  await actor(owner);
  assert.deepEqual((await db.query('select public.admin_tuktuk_company_profile_v2($1,$2) as r',[project,company])).rows[0].r,before);
- await db.query('select public.vrixora_owner_set_delegated_console_v1($1,false)',[project]);
+ // Next-read release occurs while the first profile policy/lease is live;
+ // source migration does not modify those or create any new leases.
+ await db.exec('reset role');
+ for(const sig of [
+ 'app_private.wallet_withdrawal_hold(uuid,uuid)','app_private.marketplace_cash_refund_hold(uuid,uuid)',
+ 'app_private.marketplace_wallet_reserved_balance(uuid,uuid)','app_private.marketplace_wallet_source_balances(uuid,uuid)',
+ 'app_private.cash_refund_balance_snapshot_v1(uuid,uuid,uuid)'
+ ])await db.exec('revoke all on function '+sig+' from public,anon,authenticated,service_role');
+ await db.exec(rollout('next-reads'));
+ await actor(delegate);
+ assert.deepEqual((await db.query('select public.vrixora_delegated_console_status_v1($1) as r',[project])).rows[0].r.actions,['company-profile']);
+ await assert.rejects(db.query("select public.vrixora_delegated_operator_call_v1($1,'driver-wallet',gen_random_uuid(),jsonb_build_object('target_driver_user_id',$2::text),null)",[project,driver]),/DELEGATED_ACTION_DENIED/);
  await db.exec('reset role');
  // Synthetic reviewed releases for this isolated fixture only.
- await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('company-contract-history','fixture only'),('company-journals','fixture only'),('company-rename','fixture only'),('company-contact','fixture only'),('company-contract-terms','fixture only'),('company-manual-terms','fixture only'),('company-adjust-journal','fixture only'),('company-record-journal','fixture only'),('driver-summary','fixture only'),('driver-wallet','fixture only')");
+ await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('company-rename','fixture only'),('company-contact','fixture only'),('company-contract-terms','fixture only'),('company-manual-terms','fixture only'),('company-adjust-journal','fixture only'),('company-record-journal','fixture only')");
  await actor(owner);
  for(const action of ['company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet']){
   await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,action]);

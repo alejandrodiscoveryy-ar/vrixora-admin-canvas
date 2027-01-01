@@ -7,6 +7,7 @@ const src=(file)=>readFileSync(new URL('../../docs/security/'+file,import.meta.u
 const bootstrap=src('vrixora-delegated-bootstrap-v1-candidate.sql');
 const core=src('vrixora-delegated-operator-v1-candidate.sql');
 const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
+const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
 const hash=s=>createHash('md5').update(s).digest('hex');
 function body(sql,name){
  const match=sql.match(new RegExp('create (?:or replace )?function '+name.replaceAll('.','\\.')+'\\([\\s\\S]+?as\\s+(\\$[\\w]*\\$)([\\s\\S]+?)\\1;','i'));
@@ -43,6 +44,22 @@ const installedCore=[
  ['public.vrixora_delegated_console_status_v1(uuid)',body(core,'public.vrixora_delegated_console_status_v1'),true,'s',true],
  ...profileDependencies,...bootDefs
 ];
+// Live metadata read on 1 January, after approved core installation.
+// Patched driver reads have different hashes from the pre-core definitions.
+const nextReadDependencies=[
+ ['public.admin_get_marketplace_driver_360(uuid,uuid)','68aca6558ae0d6633d320f535b225c2b',true,'s',true],
+ ['public.admin_get_marketplace_driver_financial_360(uuid,uuid)','ba263337262fd8b07f4a2e30824f8a78',true,'s',true],
+ ['public.admin_get_marketplace_driver_record(uuid,uuid,integer,timestamptz,uuid)','a3d5fc77012c1faeb3f694205900751d',true,'s',true],
+ ['public.tuktuk_company_contract_history(uuid)','06730eebf359ffe77b258daceb40f132',false,'s',true],
+ ['app_private.tuktuk_company_contract_history(uuid)','2e689595429a3979896e4d13bddeb79e',true,'s',true],
+ ['public.tuktuk_company_manual_days_v1(uuid,uuid)','d40ed0b27a786863c87ca19c529d944f',false,'v',true],
+ ['app_private.tuktuk_company_manual_days_v1(uuid,uuid)','b4b85618ad193c0c3dd2396d7443bf39',true,'s',true],
+ ['app_private.wallet_withdrawal_hold(uuid,uuid)','ed0c09ddbcc8f8c292178628df658f15',true,'s',false],
+ ['app_private.marketplace_cash_refund_hold(uuid,uuid)','f484c8a324ea1040e5234880a01f3f49',true,'s',false],
+ ['app_private.marketplace_wallet_reserved_balance(uuid,uuid)','3aa1342a414cc2c072fc5043ce066e3d',true,'s',false],
+ ['app_private.marketplace_wallet_source_balances(uuid,uuid)','2fb22570baa4f49e69bff48be7d0c8e2',true,'s',false],
+ ['app_private.cash_refund_balance_snapshot_v1(uuid,uuid,uuid)','1e73867fa08a9b4ba593d51b3265d3fb',false,'s',false],
+];
 function guard(expected){
  const values=expected.map(([signature,md5,definer,volatility,auth])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+")").join(',\n');
  return `do $rollout_guard$
@@ -71,8 +88,9 @@ function render(sql,check){
 const stages={
  bootstrap:()=>render(bootstrap,nativeCore),
  core:()=>render(core,[...nativeCore,...bootDefs]),
- 'profile-read':()=>render(release,installedCore)
+ 'profile-read':()=>render(release,installedCore),
+ 'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies])
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());
