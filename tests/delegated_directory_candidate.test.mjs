@@ -60,7 +60,10 @@ test('delegated directory uses exact native lookup, customer summary and scoped 
  await db.exec(await read('docs/security/vrixora-delegated-directory-v1-candidate.sql'));
  const scopes=['directory-customer-find','directory-customer-summary','directory-driver-contact-state','directory-driver-contact-update','directory-driver-verification'];
  assert.equal((await db.query('select count(*)::int n from app_private.vrixora_delegated_release_actions_v1')).rows[0].n,0);
- await db.query("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) select unnest($1::text[]),'fixture only'",[scopes]);
+ await db.query("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) select unnest($1::text[]),'fixture only'",[[...BATCH_ASSIGNMENT_ACTIONS,'support-job-state','support-reservation-state','support-cancel-customer','support-republish','support-finish','support-cancel-reservation']]);
+ await db.exec(await read('docs/security/vrixora-delegated-release-directory-v1-candidate.sql'));
+ assert.equal((await db.query('select count(*)::int n from app_private.vrixora_delegated_release_actions_v1')).rows[0].n,51);
+ assert.equal((await db.query('select count(*)::int n from app_private.vrixora_delegated_operator_grants_v1')).rows[0].n,0);
  const customer='00000000-0000-4000-8000-000000000003',testCustomer='00000000-0000-4000-8000-000000000081',foreignProject='00000000-0000-4000-8000-000000000082';
  await db.query("insert into public.customers(id,project_id,display_name,whatsapp_phone,email) values($1,$2,'Cliente real','+5355555555','hidden@example.test'),($3,$2,'Cliente prueba','+5355555556','test@example.test')",[customer,project,testCustomer]);
  await db.query("insert into public.marketplace_admin_test_customers values($1,$2)",[project,testCustomer]);

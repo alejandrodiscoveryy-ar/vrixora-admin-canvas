@@ -10,6 +10,7 @@ const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
 const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
 const operationalReads=src('vrixora-delegated-operational-reads-v1-candidate.sql');
 const transport=src('vrixora-delegated-transport-v1-candidate.sql');
+const directoryRelease=src('vrixora-delegated-release-directory-v1-candidate.sql');
 const directory=src('vrixora-delegated-directory-v1-candidate.sql');
 const finance=src('vrixora-delegated-finance-v1-candidate.sql');
 const bankSafety=src('marketplace-topup-bank-reference-uniqueness-v1-candidate.sql');
@@ -236,6 +237,15 @@ const directoryDependencies=[
  ["public.admin_list_marketplace_customers_v2(uuid,text,text,integer,timestamp with time zone,bigint,uuid)","2229e1b1e0f85189676708de3f7efa25",true,"v",true,false],
  ["public.admin_update_marketplace_driver_contact_v1(uuid,uuid,text,text,text)","aa48c60e494b6137b1435d16c89982ec",true,"v",true,false]
 ];
+const installedDirectoryDependencies=[
+ ["app_private.marketplace_driver_identity_verified_v1(uuid,uuid)","d99231cd18480f656e7d89cfa9ce371e",false,"s",false,false],
+ ["public.admin_get_marketplace_customer_360(uuid,uuid)","a23347ec78c0e58c075316bf98891a76",true,"v",true,false],
+ ["public.admin_get_marketplace_driver_verifications_v1(uuid,uuid[])","2b76187154ecb92778f47e549a19070c",true,"s",true,false],
+ ["public.admin_list_marketplace_customers_v2(uuid,text,text,integer,timestamp with time zone,bigint,uuid)","ca085f8c3466d139ca3bb35a91a29d97",true,"v",true,false],
+ ["public.admin_update_marketplace_driver_contact_v1(uuid,uuid,text,text,text)","8d4ad59783a2054626e4defe4650620d",true,"v",true,false],
+ ["public.vrixora_delegated_directory_call_v1(uuid,text,uuid,jsonb,text)","b0bf9fa49e44c492f7d547c49fd4427d",true,"v",true,false],
+ ["public.vrixora_owner_set_delegated_action_v1(uuid,uuid,text,boolean,timestamp with time zone)","3086f2d5f8989e58e9e74b418b97f8dd",true,"v",true,false]
+];
 function guard(expected){
  const values=expected.map(([signature,md5,definer,volatility,auth,service=false])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+","+service+")").join(',\n');
  return `do $rollout_guard$
@@ -268,6 +278,7 @@ const stages={
  'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies]),
  'operational-reads':()=>render(operationalReads,[...installedCore,...nextReadDependencies,...operationalReadDependencies]),
  'company-writes':()=>render(companyWrites,[...installedReadCore,...companyWriteDependencies]),
+ 'directory-release':()=>render(directoryRelease,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')&&!x[0].startsWith('app_private.marketplace_scheduled_admin_actor(')),...installedDirectDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_grant_reviewed_operations_v1(')&&!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedSupportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedDirectoryDependencies]),
  'directory-install':()=>render(directory,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')&&!x[0].startsWith('app_private.marketplace_scheduled_admin_actor(')),...installedDirectDependencies.filter(x=>!x[0].startsWith('public.vrixora_owner_grant_reviewed_operations_v1(')&&!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedSupportDependencies,...directoryDependencies]).replace('end $rollout_guard$;',`end $rollout_guard$;
  do $directory_stage$
  begin
@@ -326,5 +337,5 @@ const stages={
  end $transport_stage$;`)
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install|assignment-release|support-install|support-release|finance-install|directory-install\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release|direct-install|assignment-release|support-install|support-release|finance-install|directory-install|directory-release\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());
