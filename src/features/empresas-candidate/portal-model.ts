@@ -10,6 +10,19 @@ export type RoutePlan = { proofId: string; status: "verified" | "synthetic"; rou
 export type OrderSummary = { id: string; company_id: string; created_at: string };
 export type Quote = { id: string; orderId: string; totalCupCents: number; deliveries: number; routes: number; acceptedAt: string | null };
 export type OrderDetail = { order: OrderSummary; contacts: { id: string; recipient_name: string; address: string; phone: string; alternate_phone: string|null; reference: string }[]; routes: { id: string; vehicle_type: string; ordinal: number }[]; quotes: Quote[] };
+// Exact owner-approved access-only profile. No manager identity or private invitation belongs in build config.
+export const PRINT_MARKET_FAMILIARIZATION_COMPANY_ID="1ea809b2-104a-4f41-bacc-f07ccb7ef3fe";
+export function familiarizationReady(env:Record<string,unknown>,origin:string):boolean {
+  return env.VITE_EMPRESAS_ACCESS_ONLY_FAMILIARIZATION_ENABLED==="true"&&
+    env.VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED!=="true"&&
+    env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID===PRINT_MARKET_FAMILIARIZATION_COMPANY_ID&&
+    accessPilotEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED as string,env.VITE_SUPABASE_URL as string,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF as string,PRINT_MARKET_FAMILIARIZATION_COMPANY_ID,origin);
+}
+export function portalOptionalFeatures(env:Record<string,unknown>){
+ const familiarization=env.VITE_EMPRESAS_ACCESS_ONLY_FAMILIARIZATION_ENABLED==="true";
+ const review=!familiarization&&env.VITE_EMPRESAS_REVIEW_PILOT_ENABLED==="true";
+ return {review,intake:!familiarization&&env.VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!review,tracking:!familiarization&&env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="true"};
+}
 // Strict separate production access-only gate. Default disabled, exact origin/ref/company.
 export function accessPilotEnabled(enabled:string|undefined,url:string|undefined,expectedRef:string|undefined,companyId:string|undefined,origin:string):boolean {
   if(enabled!=="true"||expectedRef!==TUKTUK_PRODUCTION_REF||!invitationId(companyId)||origin!=="https://admin.vrixora.com")return false;
@@ -22,6 +35,7 @@ export function neutralAccessEnabled(enabled:unknown,neutral:unknown,url:unknown
 }
 export function portalAccessReady(env:Record<string,unknown>,origin:string,companyId:string):boolean {
   if(!invitationId(companyId))return false;
+  if(env.VITE_EMPRESAS_ACCESS_ONLY_FAMILIARIZATION_ENABLED==="true")return companyId===PRINT_MARKET_FAMILIARIZATION_COMPANY_ID&&familiarizationReady(env,origin);
   // If neutral is requested but misconfigured, never silently fall back to the fixed-company pilot.
   if(env.VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED==="true")return neutralAccessEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED,env.VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF,origin);
   return env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID===companyId&&accessPilotEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED as string,env.VITE_SUPABASE_URL as string,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF as string,companyId,origin);
