@@ -9,6 +9,7 @@ const core=src('vrixora-delegated-operator-v1-candidate.sql');
 const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
 const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
 const operationalReads=src('vrixora-delegated-operational-reads-v1-candidate.sql');
+const transport=src('vrixora-delegated-transport-v1-candidate.sql');
 const companyWrites=src('vrixora-delegated-release-company-writes-v1-candidate.sql');
 const hash=s=>createHash('md5').update(s).digest('hex');
 function sourceBody(sql,name){
@@ -101,12 +102,43 @@ const companyWriteDependencies=[
  ['app_private.tuktuk_company_contact_save(uuid,text,text)','114dd738bc2688503236053126e67f9a',true,'v',true],
  ['app_private.tuktuk_company_save_contract(uuid,uuid,text,integer,integer,bigint)','3913606f28e043e52f4ed95611c303ce',true,'v',true],
 ];
+const transportDependencies=[
+ ["app_private.admin_list_marketplace_scheduled_assignments(uuid)","1abf74ecc39c401a271fcbd596a26e14",true,"s",false,false],
+ ["app_private.admin_list_marketplace_scheduled_drivers(uuid,text)","6cb4d46a28b22911c42e26107a823251",true,"s",false,false],
+ ["app_private.marketplace_scheduled_admin_actor(uuid)","243e0e2f253b300937f68517cd35886d",false,"s",false,false],
+ ["app_private.marketplace_scheduled_pilot_driver_live(uuid,uuid)","9244b763e248a822b554125199fed618",false,"s",false,false],
+ ["app_private.marketplace_scheduled_pilot_member(uuid,uuid,text)","70b05910715894f9d7b0312bb04ee393",false,"s",false,false],
+ ["app_private.require_marketplace_care_manual_admin(uuid)","2ef1bb7df1fe8e6d352a926ce4542774",false,"v",false,false],
+ ["public.admin_confirm_marketplace_care_quote_attested(uuid,uuid,text,text,boolean)","fa7c328528cbfe45bb8f198f1339fed1",true,"v",true,false],
+ ["public.admin_create_marketplace_scheduled_assignment(uuid,uuid,uuid,text,numeric,numeric,text,numeric,numeric,text,timestamp with time zone,integer,integer,text,uuid)","1045a60fd1b78500ce2028666521565d",true,"v",true,false],
+ ["public.admin_get_marketplace_job_detail(uuid,uuid)","a74a58f3788df411183ef6e0c2fff412",true,"v",true,false],
+ ["public.admin_list_marketplace_scheduled_assignments(uuid)","f791602cfad098b6eeda4bc51bb2f478",true,"s",true,false],
+ ["public.admin_list_marketplace_scheduled_drivers(uuid,text)","698cfabef3f4e7752accd124350161c0",true,"s",true,false],
+ ["public.admin_list_marketplace_whatsapp_quotes(uuid)","384c48cd77b19d14933842b0b5356b47",true,"v",true,false],
+ ["public.admin_lookup_marketplace_care_customer(uuid,text)","da1de927d5c8f43e3b53be51a886304e",true,"v",true,false],
+ ["public.admin_mark_marketplace_whatsapp_quote_sent(uuid,uuid)","32afeaff099ed54761861d013c1ac326",true,"v",true,false],
+ ["public.admin_marketplace_care_attested_confirmation_ready(uuid)","75ebceaf4472d3e5bda340159e5c11ce",true,"s",true,false],
+ ["public.admin_marketplace_care_manual_price_ready(uuid)","2d61e2a4aa803113ec86a76f62d36d1a",true,"s",true,false],
+ ["public.admin_marketplace_scheduled_assignments_ready(uuid)","7682aee3903c6a7f2bb9df2bcdccdca9",true,"s",true,false],
+ ["public.admin_marketplace_scheduled_route_points(uuid,uuid)","5073737885c9bd47e8ce86cae08d6b06",true,"v",true,false],
+ ["public.admin_prepare_marketplace_care_corrected_quote(uuid,uuid,uuid,uuid,numeric,text,text,text,uuid,text,numeric,text,text)","069afbc700c38f5358ea2fa73668765d",true,"v",true,false],
+ ["public.admin_prepare_marketplace_care_manual_quote(uuid,uuid,uuid,uuid,numeric,text,text,numeric,text,text)","f193c1a35dd9de34e2dc78858665aa9a",true,"v",true,false],
+ ["public.admin_prepare_marketplace_whatsapp_quote(uuid,uuid,uuid,uuid,numeric,text,text,text)","f311a9c227288189b35526a3cd437f46",true,"v",true,false],
+ ["public.admin_publish_marketplace_care_job(uuid,uuid,uuid,text,text,text,text,jsonb,jsonb,numeric,integer,numeric,text,numeric,text,uuid)","055994544d1958d97b4accb9f3a21036",true,"v",true,false],
+ ["public.admin_publish_marketplace_care_manual_job(uuid,uuid,uuid)","d18ace79a962096b3d400d68c73b8a7b",true,"v",true,false],
+ ["public.admin_register_marketplace_care_customer(uuid,text,text)","2d10c62153573b7642382f3c7361dac9",true,"v",true,false],
+ ["public.service_record_marketplace_scheduled_route(uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer)","22addb0a61af64e8016eda9e005f792c",true,"v",false,true],
+ ["app_private.marketplace_scheduled_pilot_write()","0a3535e2d5ae06c77d7bc50c15c88c17",true,"v",false,false],
+ ["app_private.marketplace_scheduled_unscoped_admin_actor(uuid)","d38abcdae9e762b754aca7bbc8b99860",false,"s",false,false],
+ ["public.admin_publish_marketplace_whatsapp_accepted_job(uuid,uuid,uuid)","f75b501d456107a9a37de7920955d715",true,"v",true,false],
+ ["public.admin_record_marketplace_scheduled_customer_confirmation(uuid,uuid,integer,timestamp with time zone,text)","66e85496911d92f58bcd068450260901",true,"v",true,false]
+];
 function guard(expected){
- const values=expected.map(([signature,md5,definer,volatility,auth])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+")").join(',\n');
+ const values=expected.map(([signature,md5,definer,volatility,auth,service=false])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+","+service+")").join(',\n');
  return `do $rollout_guard$
 declare mismatch text;
 begin
- with expected(signature,md5,definer,volatility,authenticated_exec) as (values
+ with expected(signature,md5,definer,volatility,authenticated_exec,service_exec) as (values
  ${values}
  )
  select string_agg(e.signature,',') into mismatch
@@ -115,8 +147,8 @@ begin
  and pg_get_userbyid(p.proowner)='postgres'
  and p.proconfig @> array['search_path=""']
  and not has_function_privilege('anon',p.oid,'EXECUTE')
- and not has_function_privilege('service_role',p.oid,'EXECUTE')
- and p.proacl::text=case when e.authenticated_exec then '{postgres=X/postgres,authenticated=X/postgres}' else '{postgres=X/postgres}' end
+ and has_function_privilege('service_role',p.oid,'EXECUTE')=e.service_exec
+ and p.proacl::text=case when e.authenticated_exec then '{postgres=X/postgres,authenticated=X/postgres}' when e.service_exec then '{postgres=X/postgres,service_role=X/postgres}' else '{postgres=X/postgres}' end
  and has_function_privilege('authenticated',p.oid,'EXECUTE')=e.authenticated_exec,false);
  if mismatch is not null then raise exception 'DELEGATED_ROLLOUT_DRIFT: %',mismatch;end if;
 end $rollout_guard$;`;
@@ -132,8 +164,19 @@ const stages={
  'profile-read':()=>render(release,installedCore),
  'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies]),
  'operational-reads':()=>render(operationalReads,[...installedCore,...nextReadDependencies,...operationalReadDependencies]),
- 'company-writes':()=>render(companyWrites,[...installedReadCore,...companyWriteDependencies])
+ 'company-writes':()=>render(companyWrites,[...installedReadCore,...companyWriteDependencies]),
+ 'transport-install':()=>render(transport,[...installedReadCore,...transportDependencies]).replace('end $rollout_guard$;',`end $rollout_guard$;
+ do $transport_stage$
+ begin
+ if (select count(*) from app_private.vrixora_delegated_release_actions_v1) not in (12,18)
+ or exists(select 1 from app_private.vrixora_delegated_release_actions_v1 where action like 'reservation-%' or action like 'customer-%' or (action like 'care-%' and action<>'care-job-detail'))
+ or exists(select 1 from app_private.vrixora_delegated_operator_grants_v1 where action like 'reservation-%' or action like 'customer-%' or (action like 'care-%' and action<>'care-job-detail'))
+ or exists(select 1 from app_private.vrixora_delegated_operator_scope_v1)
+ or to_regprocedure('public.vrixora_delegated_transport_call_v1(uuid,text,uuid,jsonb,text)') is not null
+ or to_regprocedure('public.vrixora_delegated_direct_call_v1(uuid,text,uuid,jsonb,text)') is not null
+ then raise exception 'DELEGATED_TRANSPORT_INSTALL_STAGE_INVALID';end if;
+ end $transport_stage$;`)
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());

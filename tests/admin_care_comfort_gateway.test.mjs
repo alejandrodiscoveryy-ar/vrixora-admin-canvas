@@ -26,7 +26,7 @@ function harness(options={}){
    const responses={vrixora_delegated_transport_call_v1:options.ticket??null,admin_marketplace_scheduled_route_points:options.points??null,admin_assert_marketplace_care_publish_access:!options.denied,admin_marketplace_care_attested_confirmation_ready:!options.notReady,admin_get_marketplace_comfort_settings:options.settings??settings,list_marketplace_published_modalities_v2:options.catalog??catalog};
    assert.ok(Object.hasOwn(responses,name));return {data:responses[name]};
   }};
- const serviceClient={rpc:async(name,args)=>{calls.push({name,args});if(name==="service_record_marketplace_scheduled_route")return {data:"fixture-scheduled-proof"};assert.equal(name,"preview_marketplace_customer_quote_v3");return {data:options.quoted??quoted};},
+ const serviceClient={rpc:async(name,args)=>{calls.push({name,args});if(["service_record_marketplace_scheduled_route","service_record_vrixora_delegated_scheduled_route_v1"].includes(name))return {data:"fixture-scheduled-proof"};assert.equal(name,"preview_marketplace_customer_quote_v3");return {data:options.quoted??quoted};},
   from:(name)=>{assert.equal(name,"marketplace_admin_care_verified_routes");return {insert:(row)=>{stored.push(row);return {select:()=>({single:async()=>({data:{id:"fixture-proof"}})})};}};}};
  const fetch=async()=>{calls.push({name:"synthetic-map"});return {ok:true,json:async()=>({routes:[{distance:3200,duration:600}]})};};
  return {calls,stored,execute:(operation="care_route_verify_v2",body=input)=>run(operation,body,userClient,serviceClient,"fixture-project",async()=>"fixture-map-token",fetch,x=>x)};
@@ -86,7 +86,15 @@ test("delegated scheduled proof uses immutable server points, not caller geometr
  const h=harness({ticket:points});
  assert.deepEqual(await h.execute("care_scheduled_route_verify_v1",body),{data:{verified_route_id:"fixture-scheduled-proof"}});
  assert.deepEqual(h.calls[0],{name:"vrixora_delegated_transport_call_v1",args:{p_project:"fixture-project",p_action:"reservation-proof-points",p_request:req,p_args:{p_reservation_id:reservationId},p_authorization_ref:ref}});
- const proof=h.calls.find(x=>x.name==="service_record_marketplace_scheduled_route");assert.deepEqual(proof.args,{p_project_id:"fixture-project",p_reservation_id:reservationId,p_actor:"fixture-actor",p_origin_lat:23.1,p_origin_lng:-82.4,p_destination_lat:23.12,p_destination_lng:-82.43,p_distance_m:3200,p_duration_seconds:600});
+ const proof=h.calls.find(x=>x.name==="service_record_vrixora_delegated_scheduled_route_v1");assert.deepEqual(proof.args,{p_project_id:"fixture-project",p_reservation_id:reservationId,p_actor:"fixture-actor",p_request_id:req,p_origin_lat:23.1,p_origin_lng:-82.4,p_destination_lat:23.12,p_destination_lng:-82.43,p_distance_m:3200,p_duration_seconds:600});
  const cached=harness({ticket:{...points,verified_route_id:"already-stored"}});assert.deepEqual(await cached.execute("care_scheduled_route_verify_v1",body),{data:{verified_route_id:"already-stored"}});assert.equal(cached.calls.length,1);
  const denied=harness();await assert.rejects(denied.execute("care_scheduled_route_verify_v1",body),/SCHEDULED_ROUTE_NOT_FOUND/);assert.equal(denied.calls.length,1);
+});
+
+test("ordinary scheduled route keeps existing service RPC without delegated fields",async()=>{
+ const reservationId="00000000-0000-4000-8000-000000000002";
+ const h=harness({points:{origin_lat:23.1,origin_lng:-82.4,destination_lat:23.12,destination_lng:-82.43,verified_route_id:null}});
+ await h.execute("care_scheduled_route_verify_v1",{reservation_id:reservationId});
+ const proof=h.calls.find(x=>x.name==="service_record_marketplace_scheduled_route");
+ assert.equal(proof.args.p_actor,"fixture-actor");assert.equal(Object.hasOwn(proof.args,"p_request_id"),false);
 });

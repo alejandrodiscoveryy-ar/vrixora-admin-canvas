@@ -92,7 +92,14 @@ test('actual Care and private reservation canonical functions from source use sc
  await db.exec(pilot.slice(0,pilot.indexOf('alter function public.marketplace_scheduled_push_current'))+'\ncommit;');
  await db.exec("insert into app_private.marketplace_scheduled_commercial_policy values ('"+project+"',true)");
  await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
+ const nativeProofBefore=(await db.query("select md5(pg_get_functiondef('public.service_record_marketplace_scheduled_route(uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer)'::regprocedure)) as hash")).rows[0].hash;
  await db.exec(await read('docs/security/vrixora-delegated-transport-v1-candidate.sql'));
+ assert.equal((await db.query("select md5(pg_get_functiondef('public.service_record_marketplace_scheduled_route(uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer)'::regprocedure)) as hash")).rows[0].hash,nativeProofBefore);
+ // A normal route proof continues to be accepted before any delegated release.
+ const legacyProof="insert into public.marketplace_admin_care_verified_routes(project_id,actor_user_id,service_code,vehicle_category_code,origin_point,destination_point,distance_km,duration_seconds,recommended_price,care_immediate_v2,passenger_count,delegated_request_id) values($1,$2,'passenger','tricycle','{\"lat\":23.11,\"lon\":-82.36}','{\"lat\":23.12,\"lon\":-82.37}',5.9,1200,1975,true,2,$3) returning id";
+ assert.ok((await db.query(legacyProof,[project,owner,null])).rows[0].id);
+ await assert.rejects(db.query(legacyProof,[project,delegate,req4]),/DELEGATED_/);
+
  // Synthetic reviewed releases for this isolated fixture only.
  await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('customer-lookup','fixture only'),('customer-register','fixture only'),('reservation-ready','fixture only'),('reservation-drivers','fixture only'),('reservation-list','fixture only'),('reservation-create','fixture only'),('reservation-proof-points','fixture only'),('reservation-confirm','fixture only'),('care-ready','fixture only'),('care-manual-ready','fixture only'),('care-list','fixture only'),('care-prepare','fixture only'),('care-prepare-manual','fixture only'),('care-correct','fixture only'),('care-mark-sent','fixture only'),('care-confirm','fixture only'),('care-publish','fixture only'),('care-publish-manual','fixture only'),('care-job-detail','fixture only'),('care-proof-ticket','fixture only')");
  await db.query('insert into app_private.marketplace_scheduled_assignment_policy values($1,true)',[project]);
@@ -104,7 +111,7 @@ test('actual Care and private reservation canonical functions from source use sc
  }
  await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
  const write=['customer-register','reservation-create','reservation-proof-points','reservation-confirm','care-prepare','care-prepare-manual','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-proof-ticket'];
- const invoke=(action,args)=>db.query('select public.vrixora_delegated_transport_call_v1($1,$2,gen_random_uuid(),$3::jsonb,$4) as r',[project,action,JSON.stringify(args),write.includes(action)?'Orden fixture':null]).then(r=>r.rows[0].r);
+ const invoke=(action,args,request=null)=>db.query('select public.vrixora_delegated_transport_call_v1($1,$2,coalesce($5::uuid,gen_random_uuid()),$3::jsonb,$4) as r',[project,action,JSON.stringify(args),write.includes(action)?'Orden fixture':null,request]).then(r=>r.rows[0].r);
  await actor(delegate);
  assert.equal((await invoke('customer-lookup',{target_phone:'55555555'})).customer.id,customer);
  assert.equal((await invoke('customer-register',{target_phone:'55555556',target_display_name:'Nuevo fixture'})).created,true);
@@ -133,13 +140,19 @@ test('actual Care and private reservation canonical functions from source use sc
  const reservation=await invoke('reservation-create',reservationArgs);assert.equal(reservation.status,'pending');
  assert.equal((await invoke('reservation-create',reservationArgs)).id,reservation.id);
  await assert.rejects(invoke('reservation-confirm',{p_reservation_id:reservation.id,p_price_cup:3500,p_pickup_at:reservationArgs.p_pickup_at,p_channel:'phone'}),/SCHEDULED_PROOF_REQUIRED/);
- await invoke('reservation-proof-points',{p_reservation_id:reservation.id});
+ await invoke('reservation-proof-points',{p_reservation_id:reservation.id},req3);
+ const recordProof=(request=req3,origin=23.11)=>db.query('select public.service_record_vrixora_delegated_scheduled_route_v1($1,$2,$3,$4,$5,-82.36,23.12,-82.37,5900,1200)',[project,reservation.id,delegate,request,origin]);
+ assert.equal((await db.query("select has_function_privilege('authenticated','public.service_record_vrixora_delegated_scheduled_route_v1(uuid,uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer)','execute') as allowed")).rows[0].allowed,false);
  await db.exec('reset role');await db.query("update app_private.marketplace_scheduled_pilot_accounts set enabled=false where project_id=$1 and user_id=$2 and access_role='admin'",[project,delegate]);
- await assert.rejects(db.query('select public.service_record_marketplace_scheduled_route($1,$2,$3,23.11,-82.36,23.12,-82.37,5900,1200)',[project,reservation.id,delegate]),/SCHEDULED_PILOT_NOT_AUTHORIZED/);
+ await assert.rejects(recordProof(),/SCHEDULED_PILOT_NOT_AUTHORIZED/);
  await db.query("update app_private.marketplace_scheduled_pilot_accounts set enabled=true where project_id=$1 and user_id=$2 and access_role='admin'",[project,delegate]);
  // Emulate already-trusted provider inserting its receipt in the disposable
  // database as fixture owner, never grant or use a real service-role secret.
- await db.exec('reset role');await db.query('select public.service_record_marketplace_scheduled_route($1,$2,$3,23.11,-82.36,23.12,-82.37,5900,1200)',[project,reservation.id,delegate]);
+ await db.exec('reset role;set role service_role');
+ await assert.rejects(recordProof(req4),/DELEGATED_RESERVATION_TICKET_MISMATCH/);
+ await assert.rejects(recordProof(req3,23.15),/DELEGATED_RESERVATION_TICKET_MISMATCH/);
+ await recordProof();
+ await assert.rejects(recordProof(),/DELEGATED_RESERVATION_TICKET_MISMATCH/);
  await actor(delegate);assert.equal((await invoke('reservation-confirm',{p_reservation_id:reservation.id,p_price_cup:3500,p_pickup_at:reservationArgs.p_pickup_at,p_channel:'phone'})).reservation_id,reservation.id);
  const row=(await invoke('reservation-list',{})).find(r=>r.id===reservation.id);assert.equal(row.route_verified,true);assert.equal(row.customer_confirmed,true);assert.equal(row.price_cup,3500);
  assert.equal(await invoke('care-ready',{}),true);

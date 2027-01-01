@@ -2,6 +2,8 @@
 -- operator core, canonical Care v2 and scheduled route/confirmation contracts.
 -- Never install until exact installed definitions and full isolated tests pass.
 begin;
+set local lock_timeout='3s';
+set local statement_timeout='30s';
 alter table app_private.vrixora_delegated_operator_grants_v1 drop constraint vrixora_delegated_operator_grants_v1_action_check;
 alter table app_private.vrixora_delegated_operator_grants_v1 add constraint vrixora_delegated_operator_grants_v1_action_check check(action in ('company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet','driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-job-detail','care-proof-ticket'));
 create or replace function public.vrixora_owner_set_delegated_action_v1(
@@ -115,8 +117,8 @@ end $patch$;
 
 -- The existing trusted Edge map provider remains the sole route-price proof
 -- writer. No credential is given to the operator. Ticket binds actor, action,
--- actual geometry and request; stored proof trigger rechecks current grant
--- under lock and consumes it, including revocation during upstream fetch.
+-- actual geometry and request. Care's explicit ticket trigger and scheduled
+-- service-only wrapper recheck grant/revocation under lock before consuming.
 create table app_private.vrixora_delegated_route_tickets_v1(
  project_id uuid not null references public.projects(id),actor_id uuid not null references auth.users(id),
  request_id uuid not null,action text not null check(action in ('care-proof-ticket','reservation-proof-points')),
@@ -151,7 +153,10 @@ create function app_private.vrixora_guard_care_route_ticket_v1() returns trigger
 language plpgsql security definer set search_path='' as $$
 declare ticket app_private.vrixora_delegated_route_tickets_v1%rowtype;
 begin
- if new.delegated_request_id is null and exists(select 1 from public.project_members m where m.project_id=new.project_id and m.user_id=new.actor_user_id) then return new;end if;
+ -- Ordinary/admin proof rows carry no delegated ticket. Leave their trusted
+ -- existing service-only path strictly unchanged, even when release is off.
+ -- Delegated preparation/publication separately requires a non-null receipt.
+ if new.delegated_request_id is null then return new;end if;
  perform app_private.vrixora_lock_live_route_grant_v1(new.project_id,new.actor_user_id,'care-proof-ticket');
  select * into ticket from app_private.vrixora_delegated_route_tickets_v1 t where t.project_id=new.project_id and t.actor_id=new.actor_user_id and t.request_id=new.delegated_request_id and t.action='care-proof-ticket' and t.consumed_at is null and t.expires_at>clock_timestamp() for update;
  if not found or new.service_code<>'passenger' or new.care_immediate_v2 is distinct from true or new.cargo_weight_kg is not null
@@ -161,26 +166,44 @@ begin
  return new;
 end $$;
 create trigger vrixora_guard_care_route_ticket_v1 before insert on public.marketplace_admin_care_verified_routes for each row execute function app_private.vrixora_guard_care_route_ticket_v1();
-create function app_private.vrixora_guard_scheduled_route_ticket_v1() returns trigger
-language plpgsql security definer set search_path='' as $$
-declare ticket app_private.vrixora_delegated_route_tickets_v1%rowtype;
+-- Independent scheduled proof wrapper, exclusively called by the trusted
+-- Edge service AFTER Auth and exact route-ticket issuance. No new trigger on
+-- legacy scheduled proof rows, no modification to their canonical service RPC.
+create function public.service_record_vrixora_delegated_scheduled_route_v1(
+ p_project_id uuid,p_reservation_id uuid,p_actor uuid,p_request_id uuid,
+ p_origin_lat numeric,p_origin_lng numeric,p_destination_lat numeric,p_destination_lng numeric,
+ p_distance_m integer,p_duration_seconds integer
+) returns uuid language plpgsql security definer set search_path='' as $$
+declare ticket app_private.vrixora_delegated_route_tickets_v1%rowtype; proof uuid;
 begin
- if exists(select 1 from public.project_members m where m.project_id=new.project_id and m.user_id=new.actor_user_id) then return new;end if;
- perform app_private.vrixora_lock_live_route_grant_v1(new.project_id,new.actor_user_id,'reservation-proof-points');
- -- The pilot can be revoked during the upstream map request, independently
- -- of the delegated operator lease. Never write a proof for a revoked pilot.
- if not app_private.marketplace_scheduled_pilot_member(new.project_id,new.actor_user_id,'admin')
+ if p_actor is null or p_request_id is null or p_reservation_id is null then
+  raise exception 'DELEGATED_RESERVATION_TICKET_MISMATCH' using errcode='42501';end if;
+ perform app_private.vrixora_lock_live_route_grant_v1(p_project_id,p_actor,'reservation-proof-points');
+ -- Pilot actor/driver authorization is independent and may change during
+ -- upstream routing. Never infer permission from an existing ride.
+ if not app_private.marketplace_scheduled_pilot_member(p_project_id,p_actor,'admin')
  or not exists(select 1 from app_private.marketplace_scheduled_assignments a
- where a.project_id=new.project_id and a.id=new.reservation_id and app_private.marketplace_scheduled_pilot_driver_live(a.project_id,a.driver_id))
+ where a.project_id=p_project_id and a.id=p_reservation_id and app_private.marketplace_scheduled_pilot_driver_live(a.project_id,a.driver_id))
  then raise exception 'SCHEDULED_PILOT_NOT_AUTHORIZED' using errcode='42501';end if;
- select * into ticket from app_private.vrixora_delegated_route_tickets_v1 t where t.project_id=new.project_id and t.actor_id=new.actor_user_id and t.reservation_id=new.reservation_id and t.action='reservation-proof-points' and t.consumed_at is null and t.expires_at>clock_timestamp() order by t.expires_at desc limit 1 for update;
- if not found or row(new.origin_lat,new.origin_lng,new.destination_lat,new.destination_lng) is distinct from row((ticket.route_facts->>'origin_lat')::numeric,(ticket.route_facts->>'origin_lng')::numeric,(ticket.route_facts->>'destination_lat')::numeric,(ticket.route_facts->>'destination_lng')::numeric)
+ select * into ticket from app_private.vrixora_delegated_route_tickets_v1 t
+ where t.project_id=p_project_id and t.actor_id=p_actor and t.request_id=p_request_id
+ and t.reservation_id=p_reservation_id and t.action='reservation-proof-points'
+ and t.consumed_at is null and t.expires_at>clock_timestamp() for update;
+ if not found or row(p_origin_lat,p_origin_lng,p_destination_lat,p_destination_lng) is distinct from
+ row((ticket.route_facts->>'origin_lat')::numeric,(ticket.route_facts->>'origin_lng')::numeric,(ticket.route_facts->>'destination_lat')::numeric,(ticket.route_facts->>'destination_lng')::numeric)
  then raise exception 'DELEGATED_RESERVATION_TICKET_MISMATCH' using errcode='42501';end if;
- update app_private.vrixora_delegated_route_tickets_v1 set consumed_at=clock_timestamp() where project_id=ticket.project_id and actor_id=ticket.actor_id and request_id=ticket.request_id;
- return new;
+ -- Native service RPC preserves immutable saved geometry, pending state,
+ -- duration/distance limits and proof uniqueness. No DML bypass.
+ proof:=public.service_record_marketplace_scheduled_route(p_project_id,p_reservation_id,p_actor,
+ p_origin_lat,p_origin_lng,p_destination_lat,p_destination_lng,p_distance_m,p_duration_seconds);
+ if proof is null then raise exception 'SCHEDULED_ROUTE_PROOF_STORE_FAILED';end if;
+ update app_private.vrixora_delegated_route_tickets_v1 set consumed_at=clock_timestamp()
+ where project_id=ticket.project_id and actor_id=ticket.actor_id and request_id=ticket.request_id;
+ return proof;
 end $$;
-create trigger vrixora_guard_scheduled_route_ticket_v1 before insert on app_private.marketplace_scheduled_route_proofs for each row execute function app_private.vrixora_guard_scheduled_route_ticket_v1();
-revoke all on function app_private.vrixora_valid_care_point_v1(jsonb),app_private.vrixora_lock_live_route_grant_v1(uuid,uuid,text),app_private.vrixora_guard_care_route_ticket_v1(),app_private.vrixora_guard_scheduled_route_ticket_v1() from public,anon,authenticated,service_role;
+revoke all on function public.service_record_vrixora_delegated_scheduled_route_v1(uuid,uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer) from public,anon,authenticated,service_role;
+grant execute on function public.service_record_vrixora_delegated_scheduled_route_v1(uuid,uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer) to service_role;
+revoke all on function app_private.vrixora_valid_care_point_v1(jsonb),app_private.vrixora_lock_live_route_grant_v1(uuid,uuid,text),app_private.vrixora_guard_care_route_ticket_v1() from public,anon,authenticated,service_role;
 create function public.vrixora_delegated_transport_call_v1(
  p_project uuid,p_action text,p_request uuid,p_args jsonb,p_authorization_ref text default null
 ) returns jsonb language plpgsql volatile security definer set search_path='' as $$

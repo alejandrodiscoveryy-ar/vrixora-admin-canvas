@@ -604,3 +604,34 @@ activos, y transporte/directa aún ausentes. Antes de promoción se requiere CI
 PG17, PGlite y revisión del diff. Los pagos reales conservan la obligación de
 referencia y la evidencia de autorización; una revisión de contrato no altera
 jornadas históricas. La concesión grupal de lecturas no admite escrituras.
+
+### Instalación dormida de transporte: revisión de compatibilidad
+
+Después de la promoción de Empresas (migración 20270101173004), el
+renderer transport-install protege los cuerpos y ACL exactos de 29
+dependencias nativas y todas las fronteras instaladas. La comprobación
+metadata-only en producción devolvió cero diferencias. No libera acciones,
+no concede leases ni cambia los pilotos; el registro de 18 acciones queda
+intacto. En particular, care-job-detail ya instalado se conserva solo si
+su hash exacto coincide.
+
+Corrección de compatibilidad: el nuevo trigger de Care devuelve sin modificar
+una prueba ordinaria sin delegated_request_id; el gateway delegado exige
+el ticket no nulo. Para pruebas programadas NO se instala trigger adicional
+en la tabla nativa. Se introduce un RPC service-only que requiere el ID
+exacto de ticket, actor, reserva y geometría inmutable, vuelve a comprobar
+política, permiso y pilotos, llama exclusivamente al RPC nativo y consume
+el ticket una sola vez. La llamada ordinaria conserva el mismo RPC y cuerpo,
+sin campo adicional. No se entrega la credencial de servicio al navegador.
+PGlite prueba ticket equivocado, geometría alterada, piloto revocado, replay,
+no concesión antes de liberación, y el cuerpo inalterado de prueba nativa.
+El handler Edge se prueba con proveedor simulado, normal y delegado.
+
+Orden: (1) candidato SQL guardado y revisado, postflight sin nuevo scope o
+lease; (2) actualización del Edge gateway existente con su JWT validado,
+sin modificar configuración/secrets; (3) prueba sin escritura real; (4)
+liberación separada Care inmediata y concesión por propietario. No habilitar
+reserva programada ni directa hasta revisión de piloto y aceptación.
+Los fixtures de precios/despacho son deterministas, no reproducen todos los
+triggers de producción. El despliegue SQL dormido no es una certificación
+de operación write real.

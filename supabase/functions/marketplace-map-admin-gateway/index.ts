@@ -998,10 +998,11 @@ Deno.serve(async (request: Request) => {
 
       // Service-only receipt, for later atomic acceptance. No quote call.
       const { data: proof, error: proofError } = await serviceClient.rpc(
-        "service_record_marketplace_scheduled_route",
+        delegated ? "service_record_vrixora_delegated_scheduled_route_v1" : "service_record_marketplace_scheduled_route",
         {
           p_project_id: projectId, p_reservation_id: reservationId,
-          p_actor: actor.user.id, p_origin_lat: points.origin_lat,
+          p_actor: actor.user.id, ...(delegated ? { p_request_id: delegatedRequestId } : {}),
+          p_origin_lat: points.origin_lat,
           p_origin_lng: points.origin_lng, p_destination_lat: points.destination_lat,
           p_destination_lng: points.destination_lng, p_distance_m: meters,
           p_duration_seconds: seconds,

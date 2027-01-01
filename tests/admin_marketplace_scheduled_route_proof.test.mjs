@@ -18,7 +18,7 @@ test("programar verifica geometría persistida, sin aceptar coordenadas del nave
 });
 
 test("la prueba de ruta no cotiza, acepta, publica ni despacha", () => {
-  assert.match(route, /serviceClient\.rpc\(\s*"service_record_marketplace_scheduled_route"/);
+  assert.match(route, /serviceClient\.rpc\(\s*delegated \? "service_record_vrixora_delegated_scheduled_route_v1" : "service_record_marketplace_scheduled_route"/);
   assert.doesNotMatch(route, /preview_marketplace_customer_quote|publish_marketplace|accept_job|notification_outbox/);
   assert.doesNotMatch(proof, /public\.(jobs|wallets|marketplace_notification_outbox)\b/);
 });
