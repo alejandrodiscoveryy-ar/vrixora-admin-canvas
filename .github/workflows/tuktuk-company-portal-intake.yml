@@ -48,8 +48,8 @@ jobs:
       - name: Browser fixture isolated from production
         run: |
           mkdir -p "$RUNNER_TEMP/intake" "$RUNNER_TEMP/intake-pw"
-          bun build tests/company_portal_intake_fixture.tsx --target browser --outfile "$RUNNER_TEMP/intake/app.js"
-          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/intake/index.html"
+          ./node_modules/.bin/esbuild tests/company_portal_intake_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/intake/app.js" --jsx=automatic --define:import.meta.env='{}'
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./app.css"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/intake/index.html"
           npm install --prefix "$RUNNER_TEMP/intake-pw" playwright@1.51.1
           "$RUNNER_TEMP/intake-pw/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m http.server 8920 --bind 127.0.0.1 --directory "$RUNNER_TEMP/intake" &
