@@ -37,7 +37,7 @@ begin
  from public.project_exchange_settings e where e.project_id=target_project_id and e.rate_source='elTOQUE' and e.base_currency='USD' and e.charge_currency='CUP' and e.auto_currency='USD' and e.auto_sync_enabled and e.last_auto_sync_status='ok'
  and e.current_rate>0 and e.current_rate<=100000 and e.rate_updated_at<=now() and timezone('America/Havana',e.rate_updated_at)::date=timezone('America/Havana',now())::date;
  return result||jsonb_build_object('valuation_fx',valuation);
-end $;
+end $$;
 revoke all on function public.admin_get_company_commission_summary_v1(uuid) from public,anon,authenticated,service_role;
 grant execute on function public.admin_get_company_commission_summary_v1(uuid) to authenticated;
 commit;
