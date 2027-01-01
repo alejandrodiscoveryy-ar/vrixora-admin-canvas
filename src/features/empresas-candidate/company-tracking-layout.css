@@ -1,0 +1,30 @@
+/* One map workspace: current or historical map beside the day's selectable services.
+   Use container width (Admin sidebar), not screen width. No forced shared heights. */
+.company-tracking-shell{container:company-tracking / inline-size;min-width:0;width:100%}
+.company-tracking-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:12px;min-width:0}
+.company-tracking-map-pane{display:flex;flex-direction:column;gap:8px;min-width:0}
+.company-tracking-canvas{position:relative;width:100%;max-width:100%;aspect-ratio:640/420;max-height:460px;overflow:hidden}
+.company-tracking-canvas>canvas,.company-tracking-canvas>svg{position:absolute;inset:0;width:100%;height:100%;max-width:100%;display:block}
+.company-tracking-reference{min-width:0;width:100%;box-sizing:border-box;padding:10px}
+.company-tracking-reference h3{margin:0}
+.company-tracking-sidebar{min-width:0;padding:10px;box-sizing:border-box}
+.company-tracking-sidebar-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:8px}
+.company-tracking-sidebar-head h3,.company-tracking-sidebar-head p{margin:0;overflow-wrap:anywhere}
+.company-tracking-driver-list{display:grid;gap:6px;min-width:0}
+.company-tracking-driver{width:100%;min-width:0;overflow-wrap:anywhere;box-sizing:border-box;padding:9px 10px;text-align:left;cursor:pointer}
+.company-tracking-driver[aria-pressed=true]{outline:2px solid #e5a84e;outline-offset:-2px;background:color-mix(in srgb,#e5a84e 9%,transparent)}
+.company-tracking-driver:focus-visible{outline:2px solid #e5a84e;outline-offset:2px}
+.company-tracking-driver p{margin:3px 0 0}
+.company-tracking-empty{min-height:210px;border:1px dashed #64748b80;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:7px;padding:18px;box-sizing:border-box}
+.company-tracking-empty h3,.company-tracking-empty p{margin:0;max-width:360px}
+@container company-tracking (min-width:740px){
+ .company-tracking-layout{grid-template-columns:minmax(0,2.15fr) minmax(245px,1fr)}
+ .company-tracking-driver-list{max-height:500px;overflow:auto;padding:2px}
+}
+
+.company-tracking-empty-note{display:grid;gap:4px;padding:7px 0}
+.company-tracking-empty-note h3,.company-tracking-empty-note p{margin:0}
+.company-tracking-zoom{position:absolute;z-index:2;bottom:9px;left:9px;display:grid;gap:4px}
+.company-tracking-zoom button{min-width:32px;min-height:30px;padding:2px 7px;font-size:17px;line-height:1;background:#25323d;color:#fff;border:1px solid #526575;border-radius:5px}
+.company-tracking-zoom button:disabled{opacity:.55}
+.company-tracking-attribution{position:absolute;bottom:4px;right:6px;z-index:1;color:#e7edf1;background:#273742d9;padding:2px 4px;font-size:10px;border-radius:3px}
