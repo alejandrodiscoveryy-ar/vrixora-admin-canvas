@@ -18,6 +18,14 @@ try {
     const operation = page.locator('[data-pulse-block="operation"]');
     const activity = page.locator('[data-pulse-block="activity"]');
     const finance = page.locator('[data-pulse-block="finance"]');
+    const collections=finance.getByRole("region",{name:"Ingresos reales por comisiones de la agencia"});
+    const direct=collections.getByRole("region",{name:"Comisiones por contratación directa"});
+    await direct.getByText(/5,50 USD|5\.50 USD/,{exact:true}).waitFor();
+    assert.match(await direct.innerText(),/9,50 USD|9\.50 USD/);
+    assert.match(await direct.innerText(),/4,00 USD|4\.00 USD/);
+    assert.match(await direct.innerText(),/sin cobro registrado/);
+    assert.match(await collections.getByRole("region",{name:"Comisiones de carreras"}).innerText(),/9876,00 CUP|9\.876,00 CUP|9,876\.00 CUP/);
+
     assert.equal(await page.locator("[data-pulse-block]").count(),3);
     const working = operation.getByRole("link",{name:"Abrir Conductores trabajando en conductores"});
     assert.ok(await working.isVisible());
