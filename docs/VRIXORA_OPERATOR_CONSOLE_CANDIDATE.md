@@ -658,3 +658,17 @@ duplicados, scopes de reserva o saldo, y fallo del segundo lease que
 revierte el lote. No tomar esta prueba como validación de una carrera
 real publicada; eso solo podrá verificarse con el primer encargo real
 autorizado, sin publicar carreras de prueba.
+
+### Instalación dormida de asignación directa, sin concesiones
+Tras Care (20270101174854), direct-install exige las 31 acciones
+previas y ausencia de scope de reserva/directa. Valida firmas y hashes
+del flujo nativo de asignación atestada, conductor candidato, readiness
+y trigger de notificación, además de la totalidad del núcleo de
+transporte ya instalado y lote Care. No libera ningún scope. Conserva
+la aceptación nativa, identidad de conductor, precio, reserva de
+comisión, saldo y cierre de radar existentes. No crea otra referencia.
+La prueba ejecuta el código nativo real en un ledger aislado y revisa
+una sola asignación, una reserva de 150 CUP, evento con actor delegado
+y notificación única; rechaza precio cambiado y falta de consentimiento.
+El piloto programado existente no se cambia. El postflight comprueba
+31 acciones, 0 grants nuevos, 0 scopes, ACL exacta y trigger intacto.

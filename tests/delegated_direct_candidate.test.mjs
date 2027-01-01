@@ -45,6 +45,9 @@ test('delegated direct assignment invokes actual native acceptance and preserves
  `);
  await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
  await db.exec(await read('docs/security/vrixora-delegated-direct-assignment-v1-candidate.sql'));
+ assert.equal((await db.query("select count(*)::int as n from app_private.vrixora_delegated_release_actions_v1")).rows[0].n,0);
+ assert.equal((await db.query("select count(*)::int as n from app_private.vrixora_delegated_operator_grants_v1")).rows[0].n,0);
+
  // Synthetic reviewed releases for this isolated fixture only.
  await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('direct-ready','fixture only'),('direct-drivers','fixture only'),('direct-assign','fixture only')");
  const job=(await db.query('select public.direct_fixture_job(31) as j')).rows[0].j;
