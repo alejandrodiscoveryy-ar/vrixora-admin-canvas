@@ -1,0 +1,21 @@
+name: Admin - verificar SDK de operaciones delegadas sin red
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/vrixora-ops/**'
+      - 'tests/delegated_operations_sdk.test.mjs'
+      - 'src/lib/marketplace-care-comfort.mjs'
+      - '.github/workflows/delegated-operations-sdk.yml'
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Probar SDK/CLI con transporte de prueba (sin credenciales ni tráfico real)
+        run: node --test tests/delegated_operations_sdk.test.mjs
