@@ -26,7 +26,8 @@ begin
  join public.tuktuk_company_routes r on r.id=x.route_id and r.company_id=x.company_id and r.project_id=x.project_id and r.order_id=x.order_id
  join app_private.tuktuk_company_route_proofs f on f.id=x.proof_id and f.company_id=x.company_id and f.project_id=x.project_id and f.order_id=x.order_id
  join app_private.tuktuk_company_route_proof_routes rr on rr.proof_id=f.id and rr.route_id=x.route_id and rr.company_id=x.company_id and rr.project_id=x.project_id
- join public.tuktuk_company_route_plans plan on plan.id=f.plan_id and plan.company_id=x.company_id and plan.project_id=x.project_id and plan.order_id=x.order_id
+ join public.tuktuk_company_route_plans plan on plan.id=f.plan_id and plan.company_id=x.company_id and plan.project_id=x.project_id and plan.order_id=x.order_id and rr.order_id=x.order_id and rr.plan_id=plan.id and rr.batch_id=f.batch_id
+ join app_private.tuktuk_company_geocode_batches pickup on pickup.id=f.batch_id and pickup.company_id=x.company_id and pickup.project_id=x.project_id and pickup.order_id=x.order_id and pickup.plan_id=plan.id
  join app_private.tuktuk_company_route_proof_stops st on st.proof_id=f.id and st.route_id=x.route_id and st.company_id=x.company_id and st.project_id=x.project_id and st.order_id=x.order_id and st.plan_id=plan.id and st.batch_id=f.batch_id and st.ordinal=p_ordinal
  join app_private.tuktuk_company_geocode_parcels g on g.batch_id=st.batch_id and g.parcel_id=st.parcel_id and g.company_id=x.company_id and g.project_id=x.project_id and g.order_id=x.order_id and g.plan_id=plan.id
  join public.tuktuk_company_parcels par on par.id=st.parcel_id and par.order_id=x.order_id and par.company_id=x.company_id and par.project_id=x.project_id
@@ -36,6 +37,8 @@ begin
  and x.private_offer_id is not null and x.native_job_id is null and x.native_assignment_id is null
  and (plan.depart_at at time zone 'America/Havana')::date=p_day
  and g.lat between 22.7 and 23.35 and g.lon between -82.75 and -81.95
+ and pickup.pickup_lat between 22.7 and 23.35 and pickup.pickup_lon between -82.75 and -81.95
+ and case when jsonb_typeof(rr.geometry)='array' then jsonb_array_length(rr.geometry) between 2 and 26000 else false end
  ), own as (
  select par.recipient_name,par.address,par.phone,z.disposition status
  from app_private.tuktuk_own_fleet_execution_days_v1 d
