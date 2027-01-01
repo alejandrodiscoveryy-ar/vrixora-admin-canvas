@@ -75,3 +75,6 @@ export function verifyAfter(plan,before,receipt,after,history){
  if(action==='company-contract-terms'){const v=history?.[0];return after.contract_version===receipt.version&&v?.version===receipt.version&&v.usd_cents===args.p_gross&&v.commission_bps===args.p_commission&&v.helper_cup_cents===args.p_helper;}
  return false;
 }
+
+// Setup-only Google login is pinned to the authorized production origin.
+export const setupOriginAllowed=origin=>origin==='https://admin.vrixora.com';

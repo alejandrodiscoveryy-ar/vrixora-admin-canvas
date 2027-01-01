@@ -1,6 +1,6 @@
 import {getSupabaseClient} from '@/lib/supabase';
 import {createDedicatedOperatorClient,operatorSetupBuildEnabled} from './operator-api';
-import {PROJECT_ID} from './console-model.mjs';
+import {PROJECT_ID,setupOriginAllowed} from './console-model.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type SetupState={actor_id:string;eligible:boolean;setup_only:true};
 export interface SetupAPI{status():Promise<SetupState|null>;signIn():Promise<void>;signOut():Promise<void>;}
@@ -18,7 +18,7 @@ export function createSetupAPI():SetupAPI|null{
  };
 }
 export function createOwnerSetupAPI():OwnerSetupAPI|null{
- if(!operatorSetupBuildEnabled())return null;
+ if(!operatorSetupBuildEnabled()||typeof window==='undefined'||!setupOriginAllowed(window.location.origin)||window.location.pathname!=='/admin/operador')return null;
  const client=getSupabaseClient();
  return {async check(actor){if(actor!==undefined&&!uuid.test(actor))throw Error('UUID_NO_VÁLIDO');
  const {data,error}=await client.rpc('vrixora_owner_check_delegated_actor_setup_v1',{p_project:PROJECT_ID,p_actor:actor??null});

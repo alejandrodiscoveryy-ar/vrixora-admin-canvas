@@ -444,3 +444,22 @@ despliegue mediante migración revisada, después de deshabilitar y comprobar
 cero scopes activos; conservar auditoría. El registro de liberaciones no
 es editable desde Administración: solo una nueva revisión/migración puede
 ampliarlo. No instalar y revertir toda la plataforma para probar login.
+
+### Instalación autorizada, etapa 0 (1 de enero de 2027)
+
+Alejandro autorizó habilitar exclusivamente la preparación de identidad,
+sin permisos de escritura. La migración Supabase registrada
+`20270101155417_vrixora_delegated_bootstrap_setup_v1` se aplicó
+mediante el SQL exacto de la etapa bootstrap generado desde main
+`4004ebefa2d62aec9ce3b86143556828ee501424`.
+SHA-256 del SQL generado: `313e93e0690a3e90ab035c64544302f05e736e3b6f6e2dbea6da37e59ea6e867`.
+Preflight de catálogo 20/20 satisfactorio; postflight 3/3:
+los dos RPC de preparación tienen ACL correcta, no existe gateway operativo
+ni registro de acciones liberadas, y no hay triggers Auth de negocio.
+No se creó cuenta, membresía, concesión, política ni dato operativo.
+La configuración de compilación de producción únicamente habilita
+`VITE_VRIXORA_OPERATOR_CONSOLE_SETUP_ENABLED=true` y mantiene
+`VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED=false`; preparación restringida al
+origen exacto https://admin.vrixora.com. Se usa Workers Builds automático
+existente, sin cambios de infraestructura ni allowlist OAuth. Las etapas
+núcleo, lectura y transporte no se han instalado.

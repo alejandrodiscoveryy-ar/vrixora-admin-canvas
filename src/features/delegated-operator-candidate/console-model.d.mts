@@ -6,3 +6,4 @@ export function prepare(action:string,values:Record<string,string>,evidence?:str
 export function validateBefore(plan:Plan,before:any):void;
 export function preflightCall(plan:Plan):{action:string;args:Record<string,string|number|boolean|null>};
 export function verifyAfter(plan:Plan,before:any,receipt:any,after:any,history?:any):boolean;
+export function setupOriginAllowed(origin:string):boolean;
