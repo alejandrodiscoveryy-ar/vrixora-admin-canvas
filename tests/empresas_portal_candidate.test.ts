@@ -59,9 +59,9 @@ test("synthetic route intentions and business contacts stay outside company proj
  expect(p).toContain('permissions.includes("members.manage")');expect(cfile).toContain("admin_tuktuk_company_print_market_contact_save");expect(cfile).toContain("No requiere habilitar Google");expect(cfile).not.toContain("tuktuk_company_prepare_print_market");
 });
 
-test("real intake is independent, opt-in and restricted to its two baseline tenant RPCs and explicitly gated v5 operations",()=>{
+test("real intake is independent, opt-in and restricted to baseline and independently gated contents/operations",()=>{
  const p=file("src/features/empresas-candidate/portal-api.ts"), [adapter,access]=p.split("export function createAccessPilotAPI");
- expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY})}:{}');
+ expect(access).toContain('VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled');expect(access).toContain('intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true")}:{}');
  const only=adapter.split("function createCompanyIntakeAPI")[1].split("// Production access-only pilot:")[0];
  expect(only).toContain('const list=async(company:Company,expectedActor?:string):Promise<IntakeSummary[]>=>{const actor=await requireAccess(company,expectedActor);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25})');
  expect(only).toContain('async submit(company,deliveries,key){const actor=await requireAccess(company);');
@@ -70,7 +70,7 @@ test("real intake is independent, opt-in and restricted to its two baseline tena
  expect(only).toContain('client.rpc("tuktuk_company_portal_quote_action_v5"');
  expect(only).toContain('client.rpc("tuktuk_company_portal_receipts_v5"');
  expect(only).toContain('client.rpc("tuktuk_company_materialize_latest_draft_v4"');
- expect((only.match(/client\.rpc\(/g)||[]).length).toBe(5);
+ expect(only).toContain('...(contentsEnabled?{async submitContents(');expect(only).toContain('client.rpc("tuktuk_company_portal_intake_submit_v4"');expect((only.match(/client\.rpc\(/g)||[]).length).toBe(6);
  expect(only).not.toMatch(/\.from\(|accept\s*\(|service_role|marketplace_jobs|wallet|mapbox|admin_tuktuk/);
  expect(only).toContain('await requireAccess(company)');expect(only).toContain('await requireAccess(company,actor)');
  expect(only).toContain('parseIntake(x,company)');

@@ -6,7 +6,8 @@ import type {Delivery} from "./portal-model";
 const header=SPREADSHEET_HEADER+";Pedido;Bultos;Producto;Cantidad;Unidad";
 const button="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-40";
 const input="mt-1 block w-full rounded border bg-background p-2 text-sm";
-export function OwnFleetOrderImport({existing,onAdd,disabled=false}:{existing:readonly Delivery[];onAdd:(rows:OrderImport[])=>boolean;disabled?:boolean}){
+export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}:{existing:readonly Delivery[];onAdd:(rows:OrderImport[])=>boolean;disabled?:boolean;direct?:boolean}){
+ const template=header+(direct?";Municipio;Reparto;Observaciones particulares":"");
  const [text,setText]=useState(""),[result,setResult]=useState<OrderImportReview|null>(null),[selected,setSelected]=useState<Set<string>>(new Set()),[ignored,setIgnored]=useState(false),[status,setStatus]=useState(""),[reading,setReading]=useState(false),[book,setBook]=useState<LocalXlsxWorkbook|null>(null),[sheet,setSheet]=useState("");
  const readId=useRef(0),file=useRef<HTMLInputElement|null>(null), reviewedExisting=useRef("");
  useEffect(()=>()=>{readId.current++},[]);
@@ -15,19 +16,19 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false}:{existing:re
  function review(r:OrderImportReview){reviewedExisting.current=JSON.stringify(existing);setResult(r);setIgnored(false);setSelected(new Set(r.orders.filter(o=>!o.possibleDuplicate).map(o=>o.rowKey)));setStatus("Revisión local; selecciona pedidos completos. No se guardó nada.")}
  function clear(){setResult(null);setSelected(new Set());setIgnored(false);setStatus("")}
  function fail(){setResult(null);setStatus("No se pudo leer la hoja. Revisa cabeceras, formato y datos; no se agregó ningún pedido.")}
- function analyze(){if(blocked)return;readId.current++;setBook(null);setSheet("");clear();try{review(reviewOwnFleetOrderSpreadsheet(text,existing))}catch{fail()}}
+ function analyze(){if(blocked)return;readId.current++;setBook(null);setSheet("");clear();try{review(reviewOwnFleetOrderSpreadsheet(text,existing,direct))}catch{fail()}}
  async function readFile(f:File|undefined){
   if(!f||blocked)return;const id=++readId.current;setReading(true);clear();setBook(null);setSheet("");setText("");
   try{
    if(f.size>MAX_IMPORT_BYTES||! /\.(xlsx|csv|tsv|txt)$/i.test(f.name))throw Error("IMPORT");
    const bytes=await f.arrayBuffer();if(id!==readId.current)return;
    if(/\.xlsx$/i.test(f.name)){const workbook=await LocalXlsxWorkbook.open(bytes);if(id!==readId.current)return;setBook(workbook);
-    if(workbook.sheets.length===1){const chosen=workbook.sheets[0];setSheet(chosen.id);const rows=await workbook.rows(chosen.id);if(id===readId.current)review(reviewOwnFleetOrderRows(rows,existing))}
+    if(workbook.sheets.length===1){const chosen=workbook.sheets[0];setSheet(chosen.id);const rows=await workbook.rows(chosen.id);if(id===readId.current)review(reviewOwnFleetOrderRows(rows,existing,direct))}
     else setStatus("Selecciona la hoja que contiene los pedidos.")
-   }else{const content=new TextDecoder("utf-8",{fatal:true}).decode(bytes);if(id===readId.current)review(reviewOwnFleetOrderSpreadsheet(content,existing))}
+   }else{const content=new TextDecoder("utf-8",{fatal:true}).decode(bytes);if(id===readId.current)review(reviewOwnFleetOrderSpreadsheet(content,existing,direct))}
   }catch{if(id===readId.current)fail()}finally{if(id===readId.current){setReading(false);if(file.current)file.current.value=""}}
  }
- async function readSheet(id:string){if(!book||blocked||!id)return;const read=++readId.current;setReading(true);clear();setSheet(id);try{const rows=await book.rows(id);if(read===readId.current)review(reviewOwnFleetOrderRows(rows,existing))}catch{if(read===readId.current)fail()}finally{if(read===readId.current)setReading(false)}}
+ async function readSheet(id:string){if(!book||blocked||!id)return;const read=++readId.current;setReading(true);clear();setSheet(id);try{const rows=await book.rows(id);if(read===readId.current)review(reviewOwnFleetOrderRows(rows,existing,direct))}catch{if(read===readId.current)fail()}finally{if(read===readId.current)setReading(false)}}
  function add(){if(blocked||!result||!chosen.length||chosen.length+existing.length>500||result.ignoredHeaders.length&&!ignored)return;
   if(reviewedExisting.current!==JSON.stringify(existing)){setStatus("El borrador cambió. Vuelve a revisar la hoja.");return}
   if(onAdd(chosen)){clear();setBook(null);setSheet("");setText("");setStatus(chosen.length+" pedido(s) incorporados al borrador; los productos conservan su detalle.")}else setStatus("El borrador cambió o ya contiene esa referencia de pedido. Comprueba antes de continuar.")
@@ -35,10 +36,10 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false}:{existing:re
  return <details aria-label="Importación de pedidos con productos" className="rounded-lg border p-3 space-y-3">
   <summary className="font-semibold cursor-pointer">Importar pedidos desde hoja de cálculo</summary>
   <p className="text-sm">Excel XLSX, CSV o filas copiadas. Las líneas con la misma referencia de pedido se agrupan en una sola entrega y se seleccionan juntas. Los bultos no se deducen de los productos. No se envía el archivo durante la revisión.</p>
-  <a href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+header+"\r\n")} download="plantilla-pedidos-flota-propia.csv" className="text-sm underline">Descargar plantilla CSV vacía</a>
+  <a href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+template+"\r\n")} download={direct?"plantilla-pedidos-tuktuk.csv":"plantilla-pedidos-flota-propia.csv"} className="text-sm underline">Descargar plantilla CSV vacía</a>
   <label className="block text-sm">Archivo Excel XLSX, CSV o TSV<input type="file" accept=".xlsx,.csv,.tsv,.txt" className={input} disabled={blocked} ref={file} onChange={e=>void readFile(e.target.files?.[0])}/></label>
   {book&&<div><label>Hoja de Excel<select className={input} value={sheet} disabled={blocked} onChange={e=>void readSheet(e.target.value)}><option value="" disabled>Seleccionar hoja</option>{book.sheets.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>{book.hiddenCount>0&&<p>{book.hiddenCount} hoja(s) ocultas no se importan.</p>}</div>}
-  <label className="block text-sm">Pegar filas con cabecera<textarea className={input+" min-h-24"} value={text} disabled={blocked} placeholder={header} onChange={e=>setText(e.target.value)}/></label>
+  <label className="block text-sm">Pegar filas con cabecera<textarea className={input+" min-h-24"} value={text} disabled={blocked} placeholder={template} onChange={e=>setText(e.target.value)}/></label>
   <button type="button" className={button} disabled={blocked||!text.trim()} onClick={analyze}>Revisar pedidos</button>
   {reading&&<p role="status">Leyendo archivo local…</p>}{status&&<p role="status">{status}</p>}
   {result&&<section aria-label="Revisión de pedidos agrupados" className="space-y-2">
@@ -49,7 +50,7 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false}:{existing:re
     {result.orders.map((o,i)=><li key={o.rowKey} className="rounded border p-2 text-sm">
      <label className="flex items-start gap-2"><input type="checkbox" checked={selected.has(o.rowKey)} disabled={blocked} onChange={e=>{const checked=e.target.checked;setSelected(old=>{const x=new Set(old);if(checked)x.add(o.rowKey);else x.delete(o.rowKey);return x})}}/><span><strong>Pedido {o.contents.orderRef??("sin referencia · "+(i+1))}</strong><br/>{o.delivery.recipientName} · {o.delivery.address}<br/>{o.contents.packageCount===null?"Bultos por confirmar":o.contents.packageCount+" bulto(s)"} · {o.contents.products.length} producto(s) · filas {o.contents.sourceRows.join(", ")}</span></label>
      {o.possibleDuplicate&&<p className="text-xs">Posible duplicado de destinatario y lugar: selecciona solo si es otro pedido.</p>}
-     {o.contents.products.length>0&&<ul className="ml-6 text-xs list-disc">{o.contents.products.map((p,j)=><li key={j}>{p.quantity??"Cantidad sin confirmar"} {p.unit??""} · {p.name}</li>)}</ul>}
+     {direct&&o.contents.observations&&<p className="ml-6 text-xs">Observaciones: {o.contents.observations}</p>}{o.contents.products.length>0&&<ul className="ml-6 text-xs list-disc">{o.contents.products.map((p,j)=><li key={j}>{p.quantity??"Cantidad sin confirmar"} {p.unit??""} · {p.name}</li>)}</ul>}
     </li>)}
    </ul>
    <button type="button" className={button} disabled={blocked||!chosen.length||chosen.length+existing.length>500||result.ignoredHeaders.length>0&&!ignored} onClick={add}>Agregar {chosen.length} pedido(s) al borrador</button>
