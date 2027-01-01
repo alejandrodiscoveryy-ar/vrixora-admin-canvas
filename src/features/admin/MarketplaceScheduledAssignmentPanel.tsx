@@ -15,6 +15,7 @@ import {
   scheduledPriceCUP,
 } from "@/lib/marketplace-scheduled-assignment";
 import { getSupabaseClient } from "@/lib/supabase";
+import { useMarketplaceServerClock } from "@/lib/use-marketplace-server-clock";
 
 type Location = { text: string; lat: number; lon: number };
 type Driver = { id: string; display_name: string };
@@ -130,6 +131,7 @@ export default function MarketplaceScheduledAssignmentPanel({
   focusAssignmentId?: string;
 }) {
   const queryClient = useQueryClient();
+  const clock = useMarketplaceServerClock(active);
   const [pickup, setPickup] = useState("");
   const [price, setPrice] = useState("");
   const [duration, setDuration] = useState("30");
@@ -188,9 +190,9 @@ export default function MarketplaceScheduledAssignmentPanel({
     (driver) => driver.id !== reassignItem?.driver_id,
   );
   const replacement = alternatives.find((driver) => driver.id === reassignDriverId);
-  const reassignmentIso = scheduledPickupIso(reassignPickup);
+  const reassignmentIso = scheduledPickupIso(reassignPickup, clock.now);
   const selectedDriver = drivers.data?.find((item) => item.id === driverId);
-  const iso = scheduledPickupIso(pickup);
+  const iso = scheduledPickupIso(pickup, clock.now);
   const priceNumber = scheduledPriceCUP(price);
   const minutes = scheduledDurationMinutes(duration);
   const routeReady =
@@ -336,7 +338,8 @@ export default function MarketplaceScheduledAssignmentPanel({
   });
   const openReassign = (item: Reservation) => {
     const oldTime = new Date(item.pickup_at);
-    setReassignPickup(oldTime.getTime() > Date.now() ? formatHavanaLocalInput(oldTime) : "");
+    const now = clock.current();
+    setReassignPickup(now !== null && oldTime.getTime() > now ? formatHavanaLocalInput(oldTime) : "");
     setReassignDriverId("");
     setReassignItem(item);
   };
@@ -350,7 +353,7 @@ export default function MarketplaceScheduledAssignmentPanel({
       reassignmentDrivers.isError
     )
       return;
-    if (!scheduledPickupIso(reassignPickup)) {
+    if (scheduledPickupIso(reassignPickup, clock.current()) !== reassignmentIso) {
       return toast.error("Selecciona una recogida futura válida en Cuba.");
     }
     if (
@@ -359,6 +362,9 @@ export default function MarketplaceScheduledAssignmentPanel({
       )
     )
       return;
+    if (scheduledPickupIso(reassignPickup, clock.current()) !== reassignmentIso) {
+      return toast.error("La hora de recogida cambió o no se pudo comprobar. Actualiza la hora del servidor.");
+    }
     const keyFingerprint = JSON.stringify([
       "reassign",
       projectId,
@@ -387,11 +393,14 @@ export default function MarketplaceScheduledAssignmentPanel({
       create.isPending
     )
       return;
-    if (!scheduledPickupIso(pickup)) return toast.error("La recogida debe ser futura.");
+    if (scheduledPickupIso(pickup, clock.current()) !== iso) return toast.error("La recogida debe ser futura según la hora del servidor.");
     const ok = window.confirm(
       `¿Programar este tramo para ${customer.display_name}?\n\n${payload.p_origin_text} → ${payload.p_destination_text}\n${cubaPickup(iso)} (hora de Cuba)\n${vehicleLabel} · ${cup(payload.p_price_cup)}\nConductor: ${selectedDriver.display_name}\n\nSolo ese conductor verá la reserva. No se publicará en el radar.`,
     );
     if (!ok) return;
+    if (scheduledPickupIso(pickup, clock.current()) !== iso) {
+      return toast.error("La recogida ya no es futura o la hora del servidor no está disponible.");
+    }
     const key = request.current.get(fingerprint) ?? crypto.randomUUID();
     request.current.set(fingerprint, key);
     create.mutate({ args: payload, key });
@@ -422,7 +431,7 @@ export default function MarketplaceScheduledAssignmentPanel({
             id="care-scheduled-pickup"
             type="datetime-local"
             value={pickup}
-            aria-invalid={pickup !== "" && !iso}
+            aria-invalid={clock.now !== null && pickup !== "" && !iso}
             onChange={(event) => setPickup(event.target.value)}
             className="admin-graphite-control h-11 min-w-0"
           />
@@ -500,7 +509,15 @@ export default function MarketplaceScheduledAssignmentPanel({
       {!routeReady ? (
         <p className="text-xs text-muted-foreground">Marca la recogida y el destino en el mapa.</p>
       ) : null}
-      {pickup && !iso ? (
+      {clock.now === null ? (
+        <div role={clock.syncing ? "status" : "alert"} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <span>{clock.syncing ? "Comprobando la hora de Cuba con el servidor…" : "No se pudo comprobar la hora del servidor. Actualízala para programar."}</span>
+          <Button type="button" size="sm" variant="ghost" onClick={clock.refresh}>Actualizar hora</Button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">Hora de Cuba verificada: {formatHavanaLocalInput(new Date(clock.now)).replace("T", " · ")}</p>
+      )}
+      {clock.now !== null && pickup && !iso ? (
         <p role="alert" className="text-xs text-muted-foreground">
           Elige una recogida futura, hasta 180 días, en hora de Cuba.
         </p>
@@ -732,7 +749,7 @@ export default function MarketplaceScheduledAssignmentPanel({
                           id="care-reassign-pickup"
                           type="datetime-local"
                           value={reassignPickup}
-                          aria-invalid={reassignPickup !== "" && !reassignmentIso}
+                          aria-invalid={clock.now !== null && reassignPickup !== "" && !reassignmentIso}
                           disabled={reassign.isPending}
                           onChange={(event) => setReassignPickup(event.target.value)}
                           className="admin-graphite-control h-11 min-w-0"
@@ -816,7 +833,7 @@ export default function MarketplaceScheduledAssignmentPanel({
                 ) : null}
                 {(item.status === "pending" || item.status === "accepted") &&
                 !item.market_job_id &&
-                Date.parse(item.pickup_at) > Date.now() ? (
+                clock.now !== null && Date.parse(item.pickup_at) > clock.now ? (
                   <Button
                     type="button"
                     size="sm"

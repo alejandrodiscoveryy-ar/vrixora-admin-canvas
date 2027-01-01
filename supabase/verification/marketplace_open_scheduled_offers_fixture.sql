@@ -231,6 +231,7 @@ create trigger fixture_private_push after insert or update of status on app_priv
 -- Production already installed the guarded departure recovery; test the exact patch first.
 \ir ../migrations/20261226152200_marketplace_private_scheduled_departure_stale_tests.sql
 \ir ../migrations/20261226150000_marketplace_open_scheduled_offers.sql
+\ir ../migrations/20270101142842_marketplace_server_time_v1.sql
 create table public.fixture_offer_ids(name text primary key,id uuid);
 insert into public.projects values('00000000-0000-4000-8000-000000000001','tuktuk-control');
 insert into public.project_members values('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000010','owner'),

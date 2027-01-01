@@ -5,7 +5,8 @@ export const MAX_RESERVATION_PRICE_CUP = 100_000;
 export const MIN_RESERVATION_DURATION_MINUTES = 5;
 export const MAX_RESERVATION_DURATION_MINUTES = 720;
 
-export function scheduledPickupIso(local: string, now: number = Date.now()): string | null {
+export function scheduledPickupIso(local: string, now: number | null): string | null {
+  if (now === null || !Number.isFinite(now)) return null;
   const iso = havanaDateTimeToIso(local);
   if (!iso) return null;
   const ms = Date.parse(iso);

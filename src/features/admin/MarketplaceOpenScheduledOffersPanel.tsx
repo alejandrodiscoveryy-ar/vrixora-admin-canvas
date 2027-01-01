@@ -10,6 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { getSupabaseClient } from "@/lib/supabase";
 import { scheduledPickupIso, scheduledPriceCUP, scheduledDurationMinutes } from "@/lib/marketplace-scheduled-assignment";
+import { useMarketplaceServerClock } from "@/lib/use-marketplace-server-clock";
+import { formatHavanaLocalInput } from "@/lib/havana-official-time";
 
 type Point = { lat:number; lon:number; label:string };
 type Stop = { id: string; text: string; point: Point | null };
@@ -79,6 +81,7 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
  onOpenJob:(id:string)=>void;onNextSegment:()=>void;focusOfferId?:string;
 }){
  const client=useQueryClient();
+ const clock=useMarketplaceServerClock(active);
  const referencesReady=useDispatchReferenceReady(projectId,active);
  const focusedOffer=useRef<string|null>(null);
  const [pickup,setPickup]=useState("");
@@ -97,7 +100,7 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
  const [excerpt,setExcerpt]=useState("");
  const [channel,setChannel]=useState("whatsapp");
  const [reviewed,setReviewed]=useState(false);
- const iso=scheduledPickupIso(pickup);
+ const iso=scheduledPickupIso(pickup,clock.now);
  const passengerCount=/^[1-8]$/.test(passengers)?Number(passengers):null;
  const durationNumber=scheduledDurationMinutes(duration);
  const leadMinutes=/^\d{1,4}$/.test(lead)&&Number(lead)>=1&&Number(lead)<=1440?Number(lead):null;
@@ -110,11 +113,11 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
  }:null,[origin,destination,iso,passengerCount,vehicleCode,stops]);
  const routeFingerprint=routeInput?JSON.stringify(routeInput):"";
  const proofForForm=proofState?.key===routeFingerprint?proofState.proof:null;
- const proof=proofForForm&&Date.parse(proofForForm.expires_at)>Date.now()?proofForForm:null;
+ const proof=proofForForm&&clock.now!==null&&Date.parse(proofForForm.expires_at)>clock.now?proofForForm:null;
  const effective=mode==="manual"?scheduledPriceCUP(manualPrice):proofForForm?.official_price??null;
  const fingerprint=JSON.stringify({customer:customer?.id,routeFingerprint,proof:proofForForm?.route_proof_id,originArea,destinationArea,durationNumber,deadline,mode,effective,reason:reason.trim(),notes:notes.trim()});
  const eligible=active&&!!customer&&!!proof&&!!originArea&&!!destinationArea&&durationNumber!==null
-  &&durationNumber*60>=proof.duration_seconds&&effective!==null&&!!deadline&&Date.parse(deadline)>Date.now()+60_000
+  &&durationNumber*60>=proof.duration_seconds&&effective!==null&&!!deadline&&clock.now!==null&&Date.parse(deadline)>clock.now+60_000
   &&(mode==="platform"||reason.trim().length>=3);
  const listKey=["care-open-scheduled-offers",projectId];
  const offers=useQuery({queryKey:listKey,queryFn:()=>rpc<Offer[]>("admin_list_marketplace_open_scheduled_offers",{p_project_id:projectId}),
@@ -127,7 +130,7 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
  },[active,focusOfferId,offers.data]);
  const verify=useMutation({
   mutationFn:async()=>{
-   if(!routeInput||!routeFingerprint)throw new Error("Completa ruta, hora y pasajeros.");
+   if(!routeInput||!routeFingerprint||scheduledPickupIso(pickup,clock.current())!==iso)throw new Error("Completa ruta, hora y pasajeros; verifica la hora del servidor.");
    const {data,error}=await getSupabaseClient().functions.invoke("marketplace-map-admin-gateway",{
     body:{operation:"care_open_scheduled_route_verify_v1",project_id:projectId,...routeInput}});
    if(error||data?.error||!data?.data?.route_proof_id)throw error??new Error("No se pudo verificar la ruta.");
@@ -138,7 +141,8 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
  });
  const prepare=useMutation({
   mutationFn:async({key,currentFingerprint}:{key:string;currentFingerprint:string})=>{
-   if(!eligible||!customer||!proof||!deadline||durationNumber===null||effective===null)throw new Error("Completa la cotización.");
+   const now=clock.current();
+   if(!eligible||!customer||!proof||!deadline||durationNumber===null||effective===null||now===null||scheduledPickupIso(pickup,now)!==iso||Date.parse(proof.expires_at)<=now||Date.parse(deadline)<=now+60_000)throw new Error("Completa la cotización y verifica la hora del servidor.");
    const row=await rpc<Offer>("admin_prepare_marketplace_open_scheduled_offer",{
     p_project_id:projectId,p_customer_id:customer.id,p_request_key:key,p_route_proof_id:proof.route_proof_id,
     p_origin_area:originArea,p_destination_area:destinationArea,p_duration_minutes:durationNumber,p_claim_deadline:deadline,
@@ -152,10 +156,14 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
   onError:error=>toast.error(errorMessage(error)),
  });
  const publish=useMutation({
-  mutationFn:(row:Offer)=>rpc<Offer>("admin_publish_marketplace_open_scheduled_offer",{
-   p_project_id:projectId,p_offer_id:row.id,p_accepted_price:row.price_cup,p_accepted_pickup:row.pickup_at,
-   p_channel:channel,p_acceptance_excerpt:excerpt.trim(),
-  }),
+  mutationFn:(row:Offer)=>{
+   const now=clock.current();
+   if(now===null||Date.parse(row.quote_expires_at)<=now||Date.parse(row.claim_deadline)<=now)throw new Error("La cotización venció o no se pudo comprobar la hora del servidor.");
+   return rpc<Offer>("admin_publish_marketplace_open_scheduled_offer",{
+    p_project_id:projectId,p_offer_id:row.id,p_accepted_price:row.price_cup,p_accepted_pickup:row.pickup_at,
+    p_channel:channel,p_acceptance_excerpt:excerpt.trim(),
+   });
+  },
   onSuccess:()=>{setSelectedDraft(null);setRequest(null);setExcerpt("");setReviewed(false);setProofState(null);
    void client.invalidateQueries({queryKey:listKey});toast.success("Oferta programada publicada para conductores compatibles. Aún no asignada.");},
   onError:error=>toast.error(errorMessage(error)),
@@ -180,7 +188,7 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
   "Referencia: "+draft.id.slice(0,8).toUpperCase(),
   "Confirma este importe, recorrido y horario. La reserva todavía no está asignada.",
  ].join("\n"):"";
- const canPublish=!!draft&&draft.status==="draft"&&Date.parse(draft.quote_expires_at)>Date.now()&&draftCurrent&&reviewed&&excerpt.trim().length>=2;
+ const canPublish=!!draft&&draft.status==="draft"&&clock.now!==null&&Date.parse(draft.quote_expires_at)>clock.now&&Date.parse(draft.claim_deadline)>clock.now&&draftCurrent&&reviewed&&excerpt.trim().length>=2;
  useEffect(()=>{if(!active){setSelectedDraft(null);setProofState(null);setRequest(null);setReviewed(false);setExcerpt("");}},[active,projectId]);
  if(!active)return null;
  const reset=()=>{setSelectedDraft(null);setProofState(null);setRequest(null);setReviewed(false);setExcerpt("");setStops([]);
@@ -188,6 +196,7 @@ export default function MarketplaceOpenScheduledOffersPanel({active,projectId,cu
  return <section aria-label="Oferta abierta programada" className="min-w-0 space-y-3 rounded-[22px] border border-cyan-400/30 bg-background/85 p-4 admin-graphite-panel">
   <header><h3 className="flex items-center gap-2 text-lg font-semibold"><CalendarClock className="h-5 w-5 text-cyan-300"/>03 · Programar y ofrecer</h3>
    <p className="text-xs text-muted-foreground">Todos los conductores compatibles podrán verla y solo el primero que confirme recibirá la reserva. No es una carrera inmediata.</p></header>
+  {clock.now===null?<div role={clock.syncing?"status":"alert"} className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"><span>{clock.syncing?"Comprobando la hora de Cuba con el servidor…":"No se pudo comprobar la hora del servidor. Actualízala para programar."}</span><Button type="button" size="sm" variant="ghost" onClick={clock.refresh}>Actualizar hora</Button></div>:<p className="text-xs text-muted-foreground">Hora de Cuba verificada: {formatHavanaLocalInput(new Date(clock.now)).replace("T"," · ")}</p>}
   <div className="grid gap-3 sm:grid-cols-2">
    <div><Label htmlFor="open-pickup">Recogida (hora de Cuba)</Label><Input id="open-pickup" type="datetime-local" value={pickup} onChange={e=>setPickup(e.target.value)}/></div>
    <div><Label htmlFor="open-passengers">Pasajeros</Label><Input id="open-passengers" type="number" min={1} max={8} step={1} value={passengers} onChange={e=>setPassengers(e.target.value)}/></div>

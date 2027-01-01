@@ -19,6 +19,7 @@ function asActor(actor,fn,params,service=false){
  return JSON.parse(sql(statement));
 }
 const signatures={
+ marketplace_server_time_v1:[],
  admin_get_open_scheduled_android_policy:[["p_project_id","uuid"]],
  admin_set_open_scheduled_android_policy:[["p_project_id","uuid"],["p_mode","text"],["p_expected_revision","integer"],["p_reason","text"]],
  admin_marketplace_open_scheduled_ready:[["p_project_id","uuid"]],
