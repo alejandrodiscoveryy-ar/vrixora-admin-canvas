@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const require=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE);
+const {chromium}=require("playwright");
+const browser=await chromium.launch({headless:true,...(process.env.DRAFT_CHROMIUM_PATH?{executablePath:process.env.DRAFT_CHROMIUM_PATH}:{}),args:["--no-sandbox"]});
+try {
+ const page=await browser.newPage(); const errors=[];
+ page.on("pageerror",e=>errors.push(String(e)));
+ await page.route("**/*",r=>r.request().url().startsWith("http://127.0.0.1:8926/")?r.continue():r.abort());
+ await page.goto("http://127.0.0.1:8926/");
+ const status=async(value)=>page.waitForFunction(v=>document.querySelector('[data-testid="status"]')?.textContent===v,value);
+ const rows=()=>page.getByTestId("rows").textContent();
+ const click=name=>page.getByRole("button",{name,exact:true}).click();
+ const calls=()=>page.evaluate(()=>window.draftFixtureCalls());
+ await status("disabled");assert.equal((await calls()).length,0);
+ await click("Toggle");await status("clean");assert.equal(await rows(),"");assert.equal(await page.getByTestId("revision").textContent(),"0");
+ await click("Add");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="rows"]').textContent==="item fixture");
+ await click("Batch");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="batch"]').textContent==="2/2");assert.equal(await rows(),"item fixture|batch one|batch two");
+ await click("Ambiguous");await status("error");assert.equal(await page.getByTestId("unsynced").textContent(),"true");assert.equal(await page.getByRole("button",{name:"Add",exact:true}).isDisabled(),true);
+ const before=(await calls()).at(-1);await click("Retry");await status("clean");assert.equal((await calls()).at(-1).key,before.key);assert.equal(await rows(),"item fixture|batch one|batch two|ambiguous fixture");
+ await click("Conflict");await status("conflict");assert.equal(await page.getByRole("button",{name:"Submit",exact:true}).isDisabled(),true);await click("Reload");await status("clean");assert.equal(await rows(),"item fixture|batch one|batch two|ambiguous fixture|peer fixture");
+ await click("Delay");await status("saving");await click("Company");await status("clean");assert.equal(await rows(),"");await click("Resolve");await page.waitForTimeout(150);assert.equal(await rows(),"");
+ await click("Company");await status("clean");assert.match(await rows(),/delayed fixture$/);
+ await click("Actor");await status("clean");assert.equal(await rows(),"");
+ await click("Add");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="rows"]').textContent==="item fixture");
+ await click("Denied");await status("error");assert.equal(await rows(),"");assert.equal(await page.getByRole("button",{name:"Add",exact:true}).isDisabled(),true);
+ await click("Reload");await status("clean");assert.equal(await rows(),"item fixture");
+ await click("Submit");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="rows"]').textContent==="");assert.equal(await page.getByRole("button",{name:"Submit",exact:true}).isDisabled(),true);
+ await click("Next");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="revision"]').textContent==="0");assert.equal(await rows(),"");
+ await click("Toggle");await status("disabled");assert.equal(await rows(),"");assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
+ assert.deepEqual(errors,[]);console.log("isolated draft hook: all scope/CAS/retry/submit assertions passed");
+}finally{await browser.close()}
