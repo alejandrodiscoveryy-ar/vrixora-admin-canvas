@@ -794,3 +794,12 @@ excluyen test, mantienen estadísticas reales del fixture, no muestran
 email, rechazan falta de identidad, estado desactualizado y cruce
 de proyecto, y verifican contacto actualizado, auditoría y estado
 de verificación. Permisos/leases/release permanecen intactos.
+
+Directorio dormido instalado 20270101182256; postflight exacto 46 scopes,
+0 grants de directorio, 0 scopes, ACL correcta, identidad nativa intacta.
+Los cuatro cambios nativos verificados son solo guardas scoped;
+la consulta de verificación y edición conservaron lógica, auditoría y
+restricciones. directory-release libera 5 scopes, no concede.
+Postflight esperado 51 scopes, 0 directory grants, ACL y guard de
+identidad conservados. La concesión se agrupará aparte, no cambia
+el lote 40 activo.

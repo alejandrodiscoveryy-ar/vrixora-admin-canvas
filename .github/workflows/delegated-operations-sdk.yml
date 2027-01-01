@@ -30,6 +30,7 @@ on:
       - 'docs/security/vrixora-delegated-support-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-finance-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-directory-v1-candidate.sql'
+      - 'docs/security/vrixora-delegated-release-directory-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-release-support-v1-candidate.sql'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - 'tests/delegated_operator_console*'
