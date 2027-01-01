@@ -35,8 +35,7 @@ financieros/de conductor se amplían únicamente para el alcance privado de
 la llamada seleccionada; el permiso global no cambia. Los métodos de
 Empresas conservan su guarda original para usuarios existentes y solo
 incorporan esa llamada privada. No hay una función RPC arbitraria ni
-argumentos para actor/proyecto/permiso. El dueño puede conceder y revocar,
-Alex no. El ámbito privado no es un GUC, no puede editarlo un autenticado,
+argumentos para actor/proyecto/permiso. El dueño puede conceder y revocar, habilitar o detener nuevas operaciones globalmente; Alex no. El servidor arranca deshabilitado. Las referencias de autorización de escrituras se conservan en sus recibos (no prueban autorización humana por sí solas). El ámbito privado no es un GUC, no puede editarlo un autenticado,
 no sobrevive a la transacción ni admite peticiones concurrentes dentro de
 esa transacción. Los recibos no guardan credenciales ni material del cliente.
 Cualquier intento fallido no produce recibo de éxito; la capa de operación
@@ -103,8 +102,7 @@ uso autorizado separado, no como alternativa automática.
 - Falta despacho/asignación efectiva, cancelación atómica de carreras y
   reservas, otros módulos de Empresas, conductores/vehículos, incidentes,
   informes y otras operaciones enumeradas en el catálogo.
-- Falta interfaz administrativa de concesiones y consulta de auditoría,
-  integración PC-independiente de credenciales, entorno de preproducción
+- La interfaz administrativa de concesiones y consulta de auditoría está preparada bajo ruta deshabilitada; falta validación real e integración PC-independiente de credenciales, entorno de preproducción
   completo, revisión de seguridad, despliegue y verificación real.
 - No se abre una puerta general de acceso a tablas, SQL, roles, usuarios,
   llaves, configuración de seguridad o credenciales.

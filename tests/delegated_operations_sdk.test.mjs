@@ -208,3 +208,18 @@ test('delegated transport uses only exact static gateway and refuses unimplement
   await reject(client.execute('reservation-status',{reservation_id:reservation}),'DELEGATED_ACTION_NOT_AVAILABLE');
   assert.equal(calls.filter(c=>c.endpoint!=='user').length,1);
 });
+
+test('delegated write persists only authorization reference on gateway receipt, not owner credentials',async()=>{
+ let profile={company_id:customer,contract_version:1,name:'Before'};
+ const calls=[];const fetchImpl=async(url,opts)=>{
+  const endpoint=new URL(url).pathname.split('/').at(-1),body=opts.body?JSON.parse(opts.body):null;
+  if(endpoint==='user')return makeResponse({id:actor,role:'authenticated'});
+  assert.equal(endpoint,'vrixora_delegated_operator_call_v1');calls.push(body);
+  if(body.p_action==='company-profile'){assert.equal(body.p_authorization_ref,undefined);return makeResponse(profile);}
+  assert.equal(body.p_action,'company-rename');assert.equal(body.p_authorization_ref,'fixture-message-123');
+  profile={...profile,contract_version:2,name:body.p_args.p_name};return makeResponse({company_id:customer,version:2});
+ };
+ const client=createOpsClient({...config,transportMode:'delegated-v1'},fetchImpl);
+ assert.equal((await write(client,'company-rename',{company_id:customer,expected_version:1,name:'After'})).name,'After');
+ assert.equal(calls.filter(c=>c.p_action==='company-rename').length,1);
+});

@@ -3,6 +3,14 @@
 -- Review against installed definitions, and test full canonical stack before
 -- converting this to a migration. auth.uid() is never set by these functions.
 begin;
+create table app_private.vrixora_delegated_console_policy_v1 (
+ project_id uuid primary key references public.projects(id),
+ enabled boolean not null default false,
+ approved_by uuid not null references auth.users(id),
+ changed_at timestamptz not null default clock_timestamp()
+);
+alter table app_private.vrixora_delegated_console_policy_v1 enable row level security;
+revoke all on app_private.vrixora_delegated_console_policy_v1 from public,anon,authenticated,service_role;
 create table app_private.vrixora_delegated_operator_grants_v1 (
  project_id uuid not null references public.projects(id),
  actor_id uuid not null references auth.users(id),
@@ -21,9 +29,10 @@ create table app_private.vrixora_delegated_operator_audit_v1 (
  project_id uuid not null references public.projects(id),
  actor_id uuid not null,
  action text not null,
- event text not null check(event in ('grant','revoke','execute')),
+ event text not null check(event in ('grant','revoke','execute','enable','disable')),
  target_id uuid,
  request_id uuid,
+ authorization_reference text check(authorization_reference is null or length(btrim(authorization_reference)) between 5 and 240),
  happened_at timestamptz not null default clock_timestamp(),
  unique(project_id,actor_id,request_id)
 );
@@ -66,7 +75,7 @@ language sql stable security definer set search_path='' as $$
  'company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal']))
 $$;
 
--- Extend the only two explicitly selected read guards, never the generic
+-- Extend the only three explicitly selected read guards, never the generic
 -- has_project_permission() or require_project_permission() implementation.
 -- The original full installed definitions must be independently compared
 -- against reviewed source before promotion. Unique exact source anchors fail
@@ -78,6 +87,9 @@ begin
  ('public.admin_get_marketplace_driver_360(uuid,uuid)'::regprocedure,
   'perform app_private.require_project_permission(target_project_id,''marketplace.view'');',
   'if not app_private.vrixora_delegated_operator_scope_matches_v1(target_project_id,array[''driver-summary'',''driver-wallet'']) then perform app_private.require_project_permission(target_project_id,''marketplace.view''); end if;'),
+ ('public.admin_get_marketplace_driver_record(uuid,uuid,integer,timestamptz,uuid)'::regprocedure,
+  'perform app_private.require_project_permission(target_project_id, ''marketplace.view'');',
+  'if not app_private.vrixora_delegated_operator_scope_matches_v1(target_project_id,array[''driver-summary'']) then perform app_private.require_project_permission(target_project_id, ''marketplace.view''); end if;'),
  ('public.admin_get_marketplace_driver_financial_360(uuid,uuid)'::regprocedure,
   'perform app_private.require_project_permission('||chr(10)||'    target_project_id,'||chr(10)||'    ''payments.manage'''||chr(10)||'  );',
   'if not app_private.vrixora_delegated_operator_scope_matches_v1(target_project_id,array[''driver-wallet'']) then perform app_private.require_project_permission(target_project_id,''payments.manage''); end if;')
@@ -99,6 +111,7 @@ create function public.vrixora_owner_set_delegated_action_v1(
 declare a uuid:=auth.uid();
 begin
  if a is null or a=p_actor or not exists(select 1 from public.projects p where p.id=p_project and p.owner_id=a and p.slug='tuktuk-control')
+ or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
  then raise exception 'DELEGATED_OWNER_REQUIRED' using errcode='42501';end if;
  if p_enabled is null or p_action is null or p_action not in (
  'company-profile','company-contract-history','company-journals','company-rename','company-contact',
@@ -126,17 +139,60 @@ end $$;
 revoke all on function public.vrixora_owner_set_delegated_action_v1(uuid,uuid,text,boolean,timestamptz) from public,anon,authenticated,service_role;
 grant execute on function public.vrixora_owner_set_delegated_action_v1(uuid,uuid,text,boolean,timestamptz) to authenticated;
 
+-- Whole-console emergency stop, default disabled even after source installation.
+-- Only the current formal project owner may prepare keys or enable operation.
+create function public.vrixora_owner_set_delegated_console_v1(p_project uuid,p_enabled boolean)
+returns boolean language plpgsql security definer set search_path='' as $$
+declare a uuid:=auth.uid();
+begin
+ if a is null or p_enabled is null or not exists(select 1 from public.projects p where p.id=p_project and p.owner_id=a and p.slug='tuktuk-control')
+ or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
+ then raise exception 'DELEGATED_OWNER_REQUIRED' using errcode='42501';end if;
+ insert into app_private.vrixora_delegated_console_policy_v1 values(p_project,p_enabled,a,clock_timestamp())
+ on conflict(project_id) do update set enabled=excluded.enabled,approved_by=a,changed_at=clock_timestamp();
+ insert into app_private.vrixora_delegated_operator_audit_v1(project_id,actor_id,action,event)
+ values(p_project,a,'console',case when p_enabled then 'enable' else 'disable' end);
+ return p_enabled;
+end $$;
+create function public.vrixora_owner_delegated_console_status_v1(p_project uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare a uuid:=auth.uid();
+begin
+ if a is null or not exists(select 1 from public.projects p where p.id=p_project and p.owner_id=a and p.slug='tuktuk-control')
+ then raise exception 'DELEGATED_OWNER_REQUIRED' using errcode='42501';end if;
+ return jsonb_build_object('server_time',clock_timestamp(),'enabled',coalesce((select enabled and approved_by=a from app_private.vrixora_delegated_console_policy_v1 where project_id=p_project),false),
+ 'grants',coalesce((select jsonb_agg(jsonb_build_object('actor_id',actor_id,'action',action,'expires_at',expires_at,'revoked_at',revoked_at,'approved_by',approved_by) order by actor_id,action)
+ from app_private.vrixora_delegated_operator_grants_v1 where project_id=p_project),'[]'::jsonb),
+ 'recent_audit',coalesce((select jsonb_agg(to_jsonb(q) order by q.id desc) from (select id,actor_id,action,event,target_id,request_id,authorization_reference,happened_at from app_private.vrixora_delegated_operator_audit_v1 where project_id=p_project order by id desc limit 50) q),'[]'::jsonb));
+end $$;
+create function public.vrixora_delegated_console_status_v1(p_project uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare a uuid:=auth.uid();active boolean;
+begin
+ if a is null or exists(select 1 from public.project_members where user_id=a) or exists(select 1 from public.projects where owner_id=a)
+ or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
+ then return jsonb_build_object('enabled',false,'actions','[]'::jsonb);end if;
+ select exists(select 1 from app_private.vrixora_delegated_console_policy_v1 c join public.projects p on p.id=c.project_id and p.owner_id=c.approved_by where c.project_id=p_project and c.enabled and p.slug='tuktuk-control') into active;
+ return jsonb_build_object('enabled',active,'actions',case when active then coalesce((select jsonb_agg(g.action order by g.action) from app_private.vrixora_delegated_operator_grants_v1 g join public.projects p on p.id=g.project_id and p.owner_id=g.approved_by where g.project_id=p_project and g.actor_id=a and g.revoked_at is null and g.expires_at>clock_timestamp()),'[]'::jsonb) else '[]'::jsonb end);
+end $$;
+revoke all on function public.vrixora_owner_set_delegated_console_v1(uuid,boolean),public.vrixora_owner_delegated_console_status_v1(uuid),public.vrixora_delegated_console_status_v1(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.vrixora_owner_set_delegated_console_v1(uuid,boolean),public.vrixora_owner_delegated_console_status_v1(uuid),public.vrixora_delegated_console_status_v1(uuid) to authenticated;
+
 create function public.vrixora_delegated_operator_call_v1(
- p_project uuid,p_action text,p_request uuid,p_args jsonb
+ p_project uuid,p_action text,p_request uuid,p_args jsonb,p_authorization_ref text default null
 ) returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare a uuid:=auth.uid();g app_private.vrixora_delegated_operator_grants_v1%rowtype;
- target uuid; required_keys text[]; result jsonb; tx xid8:=pg_current_xact_id();
+ target uuid; required_keys text[]; result jsonb; activity jsonb; tx xid8:=pg_current_xact_id();
 begin
  if a is null or p_request is null or p_args is null or jsonb_typeof(p_args)<>'object' or pg_column_size(p_args)>8192
  or exists(select 1 from public.project_members m where m.user_id=a)
  or exists(select 1 from public.projects p where p.owner_id=a)
  or not exists(select 1 from auth.users u where u.id=a and u.email_confirmed_at is not null and u.deleted_at is null and not coalesce(u.is_anonymous,false) and coalesce(u.banned_until,'-infinity'::timestamptz)<=clock_timestamp())
  then raise exception 'DELEGATED_IDENTITY_REQUIRED' using errcode='42501';end if;
+ -- Lock the owner-controlled enable row against concurrent shutdown.
+ perform 1 from app_private.vrixora_delegated_console_policy_v1 c join public.projects p on p.id=c.project_id and p.owner_id=c.approved_by
+ where c.project_id=p_project and c.enabled and p.slug='tuktuk-control' for share of c;
+ if not found then raise exception 'DELEGATED_CONSOLE_DISABLED' using errcode='42501';end if;
  -- Lock grant against concurrent revoke/renew; subsequent calls cannot once revoked.
  select * into g from app_private.vrixora_delegated_operator_grants_v1
  where project_id=p_project and actor_id=a and action=p_action for share;
@@ -160,14 +216,19 @@ begin
  else null end;
  if required_keys is null or not (p_args ?& required_keys) or exists(select 1 from jsonb_object_keys(p_args) k where not k=any(required_keys))
  then raise exception 'DELEGATED_ARGUMENTS_INVALID' using errcode='22023';end if;
+ if p_action in ('company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal')
+ and (p_authorization_ref is null or length(btrim(p_authorization_ref)) not between 5 and 240 or p_authorization_ref~'[[:cntrl:]]')
+ then raise exception 'DELEGATED_AUTHORIZATION_REFERENCE_REQUIRED' using errcode='22023';end if;
+ if p_action not in ('company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal') and p_authorization_ref is not null
+ then raise exception 'DELEGATED_UNEXPECTED_AUTHORIZATION_REFERENCE' using errcode='22023';end if;
  target:=coalesce(p_args->>'p_company',p_args->>'target_driver_user_id')::uuid;
  if target is null then raise exception 'DELEGATED_TARGET_REQUIRED' using errcode='22023';end if;
  if p_action like 'company-%' and not exists(select 1 from public.tuktuk_company_accounts c where c.id=target and c.project_id=p_project and c.active)
  then raise exception 'DELEGATED_TARGET_INVALID' using errcode='42501';end if;
  -- Insert before canonical call (unique request prevents replay). On failure the
  -- receipt is rolled back; ambiguous HTTP response requires reconciliation.
- insert into app_private.vrixora_delegated_operator_audit_v1(project_id,actor_id,action,event,target_id,request_id)
- values(p_project,a,p_action,'execute',target,p_request);
+ insert into app_private.vrixora_delegated_operator_audit_v1(project_id,actor_id,action,event,target_id,request_id,authorization_reference)
+ values(p_project,a,p_action,'execute',target,p_request,p_authorization_ref);
  insert into app_private.vrixora_delegated_operator_scope_v1 values(pg_backend_pid(),tx,p_project,a,p_action,target);
  case p_action
  when 'company-profile' then result:=public.admin_tuktuk_company_profile_v2(p_project,target);
@@ -181,10 +242,11 @@ begin
  when 'company-record-journal' then result:=to_jsonb(public.tuktuk_company_manual_record_v1(p_project,target,(p_args->>'p_day')::uuid,(p_args->>'p_key')::uuid,(p_args->>'p_expected')::integer,(p_args->>'p_delivered')::integer,(p_args->>'p_not_performed')::integer,(p_args->>'p_closed')::boolean,(p_args->>'p_agency')::bigint,(p_args->>'p_driver')::bigint,(p_args->>'p_helper')::bigint,p_args->>'p_note'));
  when 'driver-summary' then
   result:=public.admin_get_marketplace_driver_360(p_project,target);
+  activity:=public.admin_get_marketplace_driver_record(p_project,target,1,null,null)->'summary';
   -- Preserve the existing SDK projection contract but no raw profile/vehicle fields.
   result:=jsonb_build_object('driver',jsonb_build_object('user_id',result#>'{driver,user_id}','project_id',result#>'{driver,project_id}','status',result#>'{driver,status}'),
     'account',jsonb_build_object('id',result#>'{account,id}','display_name',result#>'{account,display_name}'),
-    'jobs_summary',result->'jobs_summary','ratings',result->'ratings','incidents',result->'incidents');
+    'jobs_summary',activity,'ratings',jsonb_build_object('count',activity->'rating_count','average',activity->'rating_average'),'incidents',activity->'incidents');
  when 'driver-wallet' then
   result:=jsonb_build_object('wallet',public.admin_get_marketplace_driver_financial_360(p_project,target)->'wallet');
  else raise exception 'DELEGATED_ACTION_UNKNOWN' using errcode='42501';
@@ -192,6 +254,6 @@ begin
  delete from app_private.vrixora_delegated_operator_scope_v1 where backend_pid=pg_backend_pid() and transaction_id=tx;
  return result;
 end $$;
-revoke all on function public.vrixora_delegated_operator_call_v1(uuid,text,uuid,jsonb) from public,anon,authenticated,service_role;
-grant execute on function public.vrixora_delegated_operator_call_v1(uuid,text,uuid,jsonb) to authenticated;
+revoke all on function public.vrixora_delegated_operator_call_v1(uuid,text,uuid,jsonb,text) from public,anon,authenticated,service_role;
+grant execute on function public.vrixora_delegated_operator_call_v1(uuid,text,uuid,jsonb,text) to authenticated;
 commit;

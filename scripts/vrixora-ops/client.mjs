@@ -120,7 +120,7 @@ export function createOpsClient(config,fetchImpl=fetch) {
     input=JSON.parse(stable(input));
     if(WRITES.has(op))checkAuthorization(authorization,actor,op,input);
     await t.verifyActor();
-    if(phase2Reads.includes(op)||phase2Writes.includes(op))return executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fail,obj,PROJECT_ID});
+    if(phase2Reads.includes(op)||phase2Writes.includes(op))return executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fail,obj,PROJECT_ID,ownerReference:authorization?.source_reference});
     if(op==='identify'){keys(input,[]);return {actor_id:actor,project_id:PROJECT_ID};}
     if(op==='lookup-customer'||op==='register-customer'){
       keys(input,op==='lookup-customer'?['phone']:['phone','display_name']);

@@ -40,8 +40,7 @@ Si expira la sesión, el dueño puede completar el nuevo ingreso por el
 formulario privado o toma de control documentada.
 
 La consola candidata en `src/features/delegated-operator-candidate`:
-- no está registrada como ruta ni desplegada; `/operador` es solo el
-  callback propuesto, pendiente de allowlist y verificación;
+- tiene rutas de fuente `/operador` y `/admin/operador` **deshabilitadas por defecto** con `VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED=true` requerido para preparar clientes. No se ha configurado esa variable ni desplegado. El callback sigue pendiente de allowlist y verificación;
 - usa un storageKey dedicado y únicamente el publishable/anon key del
   proyecto esperado. Comprueba por Auth el mismo actor antes de cada llamada;
 - muestra un formulario tipado por acción permitida, consulta la versión
@@ -54,12 +53,10 @@ La consola candidata en `src/features/delegated-operator-candidate`:
   hasta reconciliarla. No hay SQL, formulario JSON libre, llamada arbitraria,
   modo legacy, reintento ciego o navegación de módulos;
 - la auditoría guarda actor, acción, objeto, fecha y recibo en servidor; la
-  referencia de autorización y la instrucción se conservan en el chat y
-  resultado, no se persisten todavía en el recibo SQL. El registro de pagos
+  referencia de autorización se conserva también en el recibo SQL de cada escritura (una referencia no sensible, sin credenciales ni mensajes completos). La instrucción completa se conserva en el chat. El registro de pagos
   manuales tiene además la referencia financiera de dominio. No es prueba
   criptográfica de aprobación humana.
-- permisos/caducidad/revocación siguen en Administración del propietario,
-  no en la consola de operador. No activa identidades, invitaciones,
+- permisos/caducidad/revocación están preparados en la ruta de Administración del propietario, no en la consola de operador. La política servidor está deshabilitada por defecto y solo el propietario real puede habilitar, conceder/revocar acciones específicas o detener nuevas operaciones. No activa identidades, invitaciones,
   cuentas ni roles. El usuario mantiene autoridad sobre operaciones
   sensibles.
 
@@ -101,10 +98,7 @@ intercambio de códigos. No se ha creado cuenta ni solicitado credenciales.
   corregido de diez a ocho entregas, cierre sin inventar pagos, conservación
   de términos históricos y actor delegado real en auditoría; también
   rechazo de invitaciones/acceso y cero membresías nuevas.
-- Las definiciones fuente reales de las dos funciones de conductor/wallet
-  se cargan y pasan anclas de guarda, pero no se ejecutan con tablas
-  financieras completas. Las dependencias de proyecto/Auth y roles son
-  fixtures mínimos. **No es una réplica íntegra de producción.**
+- Las definiciones fuente reales de conductor, desglose de actividad y proyección financiera se ejecutan con el cálculo fuente de billetera, reservas financieras y retenciones. El fixture verifica 2 carreras reales terminadas, exclusión de pruebas y saldo disponible de 321,95 CUP sin exponer documentos. Las dependencias de proyecto/Auth/roles y tablas marketplace son fixtures mínimos. **No es una réplica íntegra de producción.**
 - Faltan pruebas contra todas las definiciones instaladas revisadas y
   completar los módulos operativos: Atención al Cliente, cotización,
   autenticación Edge de mapas/prueba, pasajeros/equipaje, publicar,
@@ -120,6 +114,77 @@ intercambio de códigos. No se ha creado cuenta ni solicitado credenciales.
   No se puede aprobar el despliegue con fixtures mínimos.
 
 Antes de pedir acceso al dueño: aprobar la arquitectura y pruebas completas,
-preparar la UI separada de concesión/revocación, verificar callback/login de
+verificar UI separada de concesión/revocación y callback/login de
 cuenta dedicada, y comprobar una consulta segura en un entorno autorizado.
 Solo después, activar capacidades exactas y periódicamente revisar vigencia.
+
+## Orden de ampliación después de validar la primera etapa
+
+La fuente de esta etapa incorpora dos barreras independientes: bandera de
+compilación apagada y política servidor sin fila/false; aunque una esté
+activa, la otra debe impedir trabajos reales. El propietario verifica el UUID
+de la cuenta dedicada, concede acciones concretas con caducidad calculada
+según UTC de servidor y puede parar la consola; la identidad operacional
+nunca recibe acciones de control. La revocación bloquea nuevas peticiones;
+una transacción ya iniciada puede completar de forma atómica antes de que
+la revocación obtenga el bloqueo. Verificar en PostgreSQL concurrente antes
+de promover la política a migración.
+
+1. **Care: búsqueda/registro de cliente y cotización inmediata.** Usar
+   `admin_lookup_marketplace_care_customer`,
+   `admin_register_marketplace_care_customer`,
+   `admin_prepare_marketplace_whatsapp_quote`,
+   `admin_prepare_marketplace_care_manual_quote`,
+   `admin_prepare_marketplace_care_corrected_quote` y lista de cotizaciones.
+   Revisar los guardas exactos de cada función, en especial
+   `require_marketplace_care_manual_admin`,
+   `require_care_immediate_v2_admin` y filtro de miembros admin/owner
+   de la lista. Solo ampliar los guardas para una llamada de acción
+   específica, no `has_project_permission` global ni membresía.
+   El gateway de mapas `marketplace-map-admin-gateway` necesita validar por
+   acción la identidad dedicada, decisión y proyecto en su propia frontera,
+   con prueba de ruta de vida corta generada por el servidor y consumida por
+   la cotización exacta. No conceder acceso de servicio general ni transferir
+   token de la cuenta del dueño; no etiquetar ruta aproximada como verificada.
+2. **Care: aceptación y publicación.** Mantener
+   `admin_confirm_marketplace_care_quote_attested`,
+   `admin_publish_marketplace_whatsapp_accepted_job`,
+   `admin_publish_marketplace_care_manual_job`. Pruebas completas de
+   pasajero/modalidad, importe y ruta, aceptación literal y natural
+   con evidencia, concurrencia, publicación única, referencia e historial.
+   La autorización del propietario es para efectuar la operación, no una
+   aceptación ficticia del cliente; la excepción de propietario que solicita
+   un viaje queda atribuida a él. No notificar por WhatsApp sin canal autorizado.
+3. **Reservas.** `marketplace_server_time_v1` y validación de hora Cuba,
+   `admin_list_marketplace_scheduled_drivers`,
+   `admin_create_marketplace_scheduled_assignment`,
+   prueba `care_scheduled_route_verify_v1` y
+   `admin_record_marketplace_scheduled_customer_confirmation`.
+   Probar guardas `marketplace_scheduled_admin_actor`, activación, estado
+   del conductor, ruta, hora, idempotencia y concurrencia. La confirmación
+   del conductor continúa en su aplicación, no se suplanta desde la consola.
+   No publicar una reserva privada a todos ni sustituir una carrera inmediata
+   por una reserva futura; cancelar/reasignar requieren contrato atómico.
+4. **Asignación directa (PR #650 es candidato independiente).**
+   `admin_marketplace_direct_assignment_ready_v1`,
+   `admin_list_marketplace_direct_assignment_drivers_v1`,
+   `admin_assign_marketplace_job_attested_v1`: habilitar solo tras revisión
+   de su propuesta de seguridad, prueba de carrera publicada existente,
+   atestación real del conductor, exclusión de aceptación concurrente,
+   reserva de comisión única, notificación y cierre del radar sobre la
+   misma referencia. Nunca cancelar y recrear como sustituto. No habilitar
+   el wrapper delegado hasta disponer de la función instalada revisada y
+   nueva prueba aislada con sus guardas exactos.
+5. **Finanzas y resto de módulos.** Mantener separado leer de conciliar.
+   Para recargas/transferencias/reembolsos, crear acción estrecha exigente
+   en evidencia bancaria real, titular, monto, referencia, ledger idempotente
+   y autorización específica; nunca una API de saldo libre. Después
+   conductores/vehículos/Impulsa, incidentes, Empresas paquetería y rutas,
+   informes/auditoría y tarifas según catálogo. No delegar gestión de
+   miembros ni configuración de seguridad.
+
+Para cada fase: comprobar definiciones fuente completas contra las
+instaladas, construir una réplica mínima con dependencias reales y después
+ejecutar preproducción completa sin registros personales, casos negativos,
+lectura posterior y pruebas de carreras concurrentes. No se activan
+acciones no validadas, no se solicitan credenciales para módulos pendientes.

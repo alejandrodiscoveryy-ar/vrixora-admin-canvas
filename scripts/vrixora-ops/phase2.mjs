@@ -1,7 +1,7 @@
 // Narrow wrappers for checked RPC contracts. All execution passes the SDK actor and approval gates.
 export const phase2Reads=['company-contract-history','company-journals','driver-summary','driver-wallet','server-time'];
 export const phase2Writes=['company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','reservation-create','reservation-verify-route','reservation-confirm-customer'];
-export async function executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fail,obj,PROJECT_ID}) {
+export async function executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fail,obj,PROJECT_ID,ownerReference}) {
   const integer=(n,min,max=Number.MAX_SAFE_INTEGER)=>{if(!Number.isSafeInteger(n)||n<min||n>max)fail('INVALID_INTEGER');return n;};
   const nullable=(n,min,max)=>n===null?null:integer(n,min,max);
   const readProfile=async(company)=>{const p=await t.rpc('admin_tuktuk_company_profile_v2',{p_company:company});if(p?.company_id!==company)fail('COMPANY_ID_MISMATCH');return p;};
@@ -67,7 +67,7 @@ export async function executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fa
         const d=integer(input.driver_usd_cents,1,1000000),a=integer(input.agency_usd_cents,0,1000000),h=integer(input.helper_cup_cents,0,100000000);if(d+a>1000000)fail('INVALID_AMOUNT');
         rpc='admin_tuktuk_company_manual_terms_v2';args={...base,p_key:key,p_driver:d,p_agency:a,p_helper:h,p_reason:s(input.reason,8,300)};match=p=>[expected,expected+1].includes(p.manual_terms?.version)&&p.manual_terms.driver_usd_cents===d&&p.manual_terms.agency_usd_cents===a&&p.manual_terms.helper_cup_cents===h;
       }
-      const saved=await t.rpc(rpc,args,key);
+      const saved=await t.rpc(rpc,args,key,ownerReference);
       return after(async()=>{if(saved?.company_id!==company||![expected,expected+1].includes(saved.version))fail('SAVE_MISMATCH');const p=await readProfile(company);if(!await match(p)||(op==='company-contact'?p.contact?.version:op==='company-manual-terms'?p.manual_terms?.version:p.contract_version)!==saved.version)fail('SAVE_MISMATCH');return p;},key);
     }
     // Journals: exact day and revision; manual register only, never transfers.
@@ -89,7 +89,7 @@ export async function executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fa
       args={...base,p_delivered:d,p_not_performed:m,p_closed:closed,p_agency:a,p_driver:r,p_helper:h,p_note:note};
       match=x=>x.assigned===before.assigned&&x.delivered===d&&x.not_performed===m&&x.closed===closed&&x.agency_received_usd_cents===a&&x.driver_paid_usd_cents===r&&x.helper_paid_cup_cents===h;
     }
-    const saved=await t.rpc(adj?'tuktuk_company_manual_adjust_assignment_v1':'tuktuk_company_manual_record_v1',args,key);
+    const saved=await t.rpc(adj?'tuktuk_company_manual_adjust_assignment_v1':'tuktuk_company_manual_record_v1',args,key,ownerReference);
     return after(async()=>{const x=(await journalRows()).find(x=>x.id===day);if(saved!==expected+1||x?.version!==saved||!match(x))fail('SAVE_MISMATCH');return x;},key);
   }
   if(op.startsWith('reservation-')){
