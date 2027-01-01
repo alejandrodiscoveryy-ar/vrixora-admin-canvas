@@ -725,3 +725,14 @@ El proveedor de despacho es un adaptador sintético que cuenta una llamada,
 no valida tráfico real. Guard de producción compara 10 dependencias
 nativas y las fronteras anteriores. No hay cambios de registro fiscal,
 ajuste de wallet, recargas, usuarios o permisos.
+
+Instalación dormida comprobada en producción mediante 20270101180558:
+40 scopes anteriores, 0 support leases, 0 scopes, ACL exacta y
+settlement/pilot trigger sin cambios. El candidato support-release
+libera solo las 6 acciones adicionales después del guard de los cuerpos
+instalados; no amplía el lote anterior 40 ni renueva ningún lease.
+Los cuatro cambios nativos de permiso son únicamente las ramas scoped
+nuevas: el algoritmo de liquidación y cancelación privada no cambian.
+Postflight: 46 scopes liberados, cero support leases, ACL exacta,
+liquidación y piloto intactos. Requerirá aprobación de propietario
+separada antes de operar, no la crea este despliegue.

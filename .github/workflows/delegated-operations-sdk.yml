@@ -26,6 +26,7 @@ on:
       - 'docs/security/vrixora-delegated-transport-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-direct-assignment-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-support-v1-candidate.sql'
+      - 'docs/security/vrixora-delegated-release-support-v1-candidate.sql'
       - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - 'tests/delegated_operator_console*'
       - 'tests/delegated_operator_company_schema.test.mjs'
