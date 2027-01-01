@@ -11,4 +11,4 @@ const rpc=async(name:string,args:Record<string,unknown>)=>{
  if(name==="admin_tuktuk_company_review_intake_load_v3"){const items=args.p_estimates as Record<string,unknown>[];if(items.length!==1||items[0].parcel_key!=="PK1"||items[0].weight_g!==2500||items[0].width_mm!==200||items[0].height_mm!==150||"length_mm" in items[0])throw Error("INVALID");reviewed=true;return id}
  throw Error("Unexpected");
 };
-createRoot(document.getElementById("root")!).render(<CompanyIntakePanel projectId={project} canReview rpc={rpc}/>);
+createRoot(document.getElementById("root")!).render(<CompanyIntakePanel projectId={project} canReview contentsEnabled rpc={rpc}/>);
