@@ -43,6 +43,7 @@ try{
  const desktop=await page.locator(".company-tracking-layout").evaluate(e=>{const m=e.querySelector(".company-tracking-map-pane").getBoundingClientRect(),s=e.querySelector(".company-tracking-sidebar").getBoundingClientRect();return {width:e.clientWidth,mRight:m.right,sLeft:s.left,mTop:m.top,sTop:s.top,sWidth:s.width}});
  assert.ok(Math.abs(desktop.mTop-desktop.sTop)<2&&desktop.sLeft>=desktop.mRight&&desktop.sWidth>=245,"desktop uses the space to the right of the map");
  assert.ok(await ref.evaluate(e=>e.scrollWidth<=e.clientWidth+1),"desktop historical reference fits");
+ const aspect=await ref.locator(".company-tracking-canvas").evaluate(e=>e.clientWidth/e.clientHeight);assert.ok(Math.abs(aspect-640/420)<.02,"map canvas and SVG preserve a common projection aspect");
  await sidebar.getByRole("button",{name:/Otro conductor histórico/}).click();
  await page.getByRole("heading",{name:"Recorrido sin puntos guardados"}).waitFor();
  assert.equal(await ref.count(),0,"no owner reference attached to unrelated journal");
