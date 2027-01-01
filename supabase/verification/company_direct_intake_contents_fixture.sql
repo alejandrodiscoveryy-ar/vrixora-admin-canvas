@@ -2,7 +2,7 @@
 \ir ../../docs/security/tuktuk-company-direct-intake-contents-v4-candidate.sql
 -- Previous exact fixture ended with the intake policy disabled.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000240',false);
-select set_config('intake.contents','[{"parcel_key":"A","order_ref":"ORD-42","package_count":2,"products":[{"name":"Synthetic eggs","quantity":"2.250","unit":"kg"},{"name":"Synthetic bread","quantity":null,"unit":null}]}]',false);
+select set_config('intake.contents','[{"parcel_key":"A","order_ref":"ORD-42","package_count":2,"observations":"Synthetic leave at door","products":[{"name":"Synthetic eggs","quantity":"2.250","unit":"kg"},{"name":"Synthetic bread","quantity":null,"unit":null}]}]',false);
 do $$begin
  if has_function_privilege('authenticated','public.tuktuk_company_portal_intake_submit_v4(uuid,uuid,jsonb,jsonb,integer)','execute') or has_function_privilege('authenticated','public.admin_tuktuk_company_intake_contents_v4(uuid,uuid)','execute') or has_function_privilege('anon','public.tuktuk_company_portal_intake_contents_v4(uuid,uuid)','execute') or has_table_privilege('authenticated','app_private.tuktuk_company_intake_contents_v4','SELECT') then raise exception 'Release unexpectedly enabled';end if;
  begin perform app_private.tuktuk_company_portal_intake_submit_v4(current_setting('intake.company')::uuid,gen_random_uuid(),current_setting('intake.deliveries')::jsonb,current_setting('intake.contents')::jsonb,2);raise exception 'Disabled submit accepted';exception when insufficient_privilege then null;end;
@@ -22,10 +22,12 @@ do $$declare q jsonb;k uuid:=gen_random_uuid();d jsonb:=current_setting('intake.
  begin perform app_private.tuktuk_company_portal_intake_submit_v4(company,k,d,jsonb_set(c,'{0,parcel_key}','"wrong"'),2);raise exception 'Invalid key accepted';exception when invalid_parameter_value then null;end;
  if exists(select 1 from app_private.tuktuk_company_intakes_v3 where request_key=k) then raise exception 'Failed request persisted';end if;
  begin perform app_private.tuktuk_company_portal_intake_submit_v4(company,k,d,jsonb_set(c,'{0,products,0,quantity}','"0"'),2);raise exception 'Invalid product accepted';exception when invalid_parameter_value then null;end;
+ begin perform app_private.tuktuk_company_portal_intake_submit_v4(company,k,d,jsonb_set(c,'{0,observations}','"=malicious"'),2);raise exception 'Invalid observation accepted';exception when invalid_parameter_value then null;end;
+ begin perform app_private.tuktuk_company_portal_intake_submit_v4(company,'00000000-0000-0000-0000-000000000304',d,jsonb_set(c,'{0,observations}','"Changed"'),2);raise exception 'Observation replay accepted';exception when invalid_parameter_value then null;end;
  begin perform app_private.tuktuk_company_portal_intake_submit_v4(company,k,d,c,4);raise exception 'Invalid vehicles accepted';exception when invalid_parameter_value then null;end;
  begin perform app_private.tuktuk_company_portal_intake_submit_v4(company,k,d||jsonb_set(d,'{0,parcel_key}','"B"'),c||jsonb_set(c,'{0,parcel_key}','"B"'),1);raise exception 'Duplicate order ref accepted';exception when invalid_parameter_value then null;end;
  if exists(select 1 from app_private.tuktuk_company_intakes_v3 where request_key=k) then raise exception 'Failed validation persisted';end if;
- q:=app_private.tuktuk_company_portal_intake_submit_v4(company,k,d,'[{"parcel_key":"A","order_ref":null,"package_count":null,"products":[]}]',null);
+ q:=app_private.tuktuk_company_portal_intake_submit_v4(company,k,d,'[{"parcel_key":"A","order_ref":null,"package_count":null,"observations":null,"products":[]}]',null);
  if q->>'id' is null then raise exception 'Optional unknown data rejected';end if;
  q:=app_private.tuktuk_company_portal_intake_contents_v4(company,(q->>'id')::uuid);
  if q->'contents'->0->'package_count' is distinct from 'null'::jsonb or q->'preferred_vehicles' is distinct from 'null'::jsonb then raise exception 'Unknown data altered';end if;
