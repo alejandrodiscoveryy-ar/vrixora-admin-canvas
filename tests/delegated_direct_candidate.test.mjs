@@ -45,6 +45,8 @@ test('delegated direct assignment invokes actual native acceptance and preserves
  `);
  await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
  await db.exec(await read('docs/security/vrixora-delegated-direct-assignment-v1-candidate.sql'));
+ // Synthetic reviewed releases for this isolated fixture only.
+ await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('direct-ready','fixture only'),('direct-drivers','fixture only'),('direct-assign','fixture only')");
  const job=(await db.query('select public.direct_fixture_job(31) as j')).rows[0].j;
  await db.query("insert into public.notification_outbox(project_id,user_id,kind,notification_date,dedupe_key,title,body,data) values($1,$2,'marketplace_job_available',current_date,'offer-test','Offer','Offer',jsonb_build_object('job_id',$3::text))",[project,driver,job]);
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('app.test_actor',$1,false)",[v]);};

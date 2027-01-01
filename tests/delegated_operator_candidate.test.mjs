@@ -14,6 +14,8 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
  create role authenticated nologin;create role anon nologin;create role service_role nologin;
  create schema auth;create schema app_private;grant usage on schema auth,app_private to authenticated;
  create table auth.users(id uuid primary key,email_confirmed_at timestamptz,deleted_at timestamptz,is_anonymous boolean,banned_until timestamptz);
+ create table auth.identities(user_id uuid,provider text);
+ create table public.profiles(id uuid primary key);
  -- Test rig emulates verified Supabase auth.uid() only in isolated database.
  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
  create table public.projects(id uuid primary key,owner_id uuid not null,slug text);
@@ -46,18 +48,41 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
  end$$;
  create function public.fixture_invite(p_project uuid) returns boolean language plpgsql security definer set search_path='' as $$begin if not app_private.tuktuk_company_manager(p_project) then raise exception 'DENIED' using errcode='42501';end if;return true;end$$;
  insert into auth.users values ('${owner}',now(),null,false,null),('${delegate}',now(),null,false,null),('${outsider}',now(),null,false,null);
+ insert into auth.identities values ('${delegate}','google'),('${owner}','google');
  insert into public.projects values('${project}','${owner}','tuktuk-control');
  insert into public.project_members values('${project}','${owner}','owner');
  insert into public.tuktuk_company_accounts values('${company}','${project}',true,'Empresa',1);
  `);
- await db.exec(sql);
+ await db.exec(await fs.readFile(new URL('../docs/security/vrixora-delegated-bootstrap-v1-candidate.sql',import.meta.url),'utf8'));
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('test.actor',$1,false)",[v]);};
+ await actor(delegate);
+ const setup=(await db.query('select public.vrixora_delegated_actor_setup_v1($1) as r',[project])).rows[0].r;
+ assert.deepEqual(setup,{actor_id:delegate,eligible:true,setup_only:true});
+ await assert.rejects(db.query('select public.vrixora_owner_check_delegated_actor_setup_v1($1,$2)',[project,delegate]),/DELEGATED_OWNER_REQUIRED/);
+ await actor(owner);
+ assert.equal((await db.query('select public.vrixora_delegated_actor_setup_v1($1) as r',[project])).rows[0].r.eligible,false);
+ assert.equal((await db.query('select public.vrixora_owner_check_delegated_actor_setup_v1($1,$2) as r',[project,delegate])).rows[0].r.eligible,true);
+ assert.equal((await db.query('select public.vrixora_owner_check_delegated_actor_setup_v1($1,$2) as r',[project,outsider])).rows[0].r.eligible,false);
+ await db.exec('reset role');
+ assert.equal((await db.query("select to_regprocedure('public.vrixora_delegated_operator_call_v1(uuid,text,uuid,jsonb,text)') is null as absent")).rows[0].absent,true);
+ assert.equal((await db.query("select has_function_privilege('anon','public.vrixora_delegated_actor_setup_v1(uuid)','execute') as allowed")).rows[0].allowed,false);
+ await db.exec(sql);
  const grant=(action,on=true,who=delegate)=>db.query('select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,$4,now()+interval \'1 day\')',[project,who,action,on]);
  const call=(action,args,key=req,pid=project,ref=action==='company-rename'?'Orden fixture 123':null)=>db.query('select public.vrixora_delegated_operator_call_v1($1,$2,$3,$4::jsonb,$5) as result',[pid,action,key,JSON.stringify(args),ref]).then(r=>r.rows[0].result);
  await actor(delegate);await assert.rejects(call('company-profile',{p_company:company}),/DELEGATED_CONSOLE_DISABLED/);
  await assert.rejects(db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]),/DELEGATED_OWNER_REQUIRED/);
  await assert.rejects(grant('company-profile'),/DELEGATED_OWNER_REQUIRED/);
- await actor(owner);await grant('company-profile');await grant('company-rename');await grant('driver-summary');
+ await actor(owner);await assert.rejects(grant('company-profile'),/DELEGATED_ACTION_NOT_RELEASED/);
+ await assert.rejects(db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]),/DELEGATED_NO_ACTIONS_RELEASED/);
+ await db.exec('reset role');
+ await db.exec(await fs.readFile(new URL('../docs/security/vrixora-delegated-release-profile-read-v1-candidate.sql',import.meta.url),'utf8'));
+ await actor(owner);assert.deepEqual((await db.query('select public.vrixora_owner_delegated_console_status_v1($1) as r',[project])).rows[0].r.released_actions,['company-profile']);
+ await assert.rejects(grant('company-rename'),/DELEGATED_ACTION_NOT_RELEASED/);
+ await grant('company-profile');
+ // Further releases in this synthetic fixture only. Production first-release
+ // candidate contains one read scope, not these additional test actions.
+ await db.exec('reset role');await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('company-rename','fixture only'),('driver-summary','fixture only'),('driver-wallet','fixture only'),('company-contact','fixture only')");
+ await actor(owner);await grant('company-rename');await grant('driver-summary');
  assert.equal((await db.query('select public.vrixora_owner_delegated_console_status_v1($1) as r',[project])).rows[0].r.enabled,false);
  await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
  await assert.rejects(grant('members.manage'),/DELEGATED_ACTION_UNKNOWN/);

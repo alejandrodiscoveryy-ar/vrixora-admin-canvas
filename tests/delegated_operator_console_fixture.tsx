@@ -1,6 +1,8 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {OperatorConsole} from '../src/features/delegated-operator-candidate/OperatorConsole';
+import {SetupConsole,OwnerSetupConsole} from '../src/features/delegated-operator-candidate/SetupConsole';
+import type {SetupAPI,OwnerSetupAPI} from '../src/features/delegated-operator-candidate/setup-api';
 import {OwnerConsole} from '../src/features/delegated-operator-candidate/OwnerConsole';
 import type {OwnerAPI,OwnerState} from '../src/features/delegated-operator-candidate/owner-api';
 import type {OperatorAPI} from '../src/features/delegated-operator-candidate/operator-api';
@@ -8,6 +10,9 @@ const company='00000000-0000-4000-8000-000000000001',actor='00000000-0000-4000-8
 let profile={company_id:company,contract_version:1,name:'Empresa fixture',contact:null};
 let calls:any[]=[];(window as any).testCalls=calls;
 const api:OperatorAPI={workflow(){throw Error('Company-only fixture');},async actor(){return actor;},async status(){return new URLSearchParams(location.search).get('mode')==='blocked'?{enabled:false,actions:[]}:{enabled:true,actions:['company-profile','company-rename']};},async signIn(){throw Error('Fixture never signs in');},async signOut(){},async call(a,op,args,rid,authorizationReference){if(a!==actor||args.p_company!==company||!rid)throw Error('Wrong scope');calls.push({op,args,rid,authorizationReference});if(op==='company-profile')return structuredClone(profile);if(op==='company-rename'){if(authorizationReference!=='Orden fixture 123')throw Error('Missing reference');if(args.p_expected!==profile.contract_version)throw Error('Stale');profile={...profile,name:String(args.p_name),contract_version:2};return {company_id:company,version:2};}throw Error('Unexpected');}};
-let ownerState:OwnerState={server_time:'2027-01-01T15:00:00Z',enabled:false,grants:[],recent_audit:[]};
+const mode=new URLSearchParams(location.search).get('mode');
+let ownerState:OwnerState={server_time:'2027-01-01T15:00:00Z',enabled:false,released_actions:mode==='owner-read-only'?['company-profile']:['company-profile','company-rename'],grants:[],recent_audit:[]};
 const ownerAPI:OwnerAPI={async status(){return structuredClone(ownerState);},async enable(value){calls.push({op:'enable',value});ownerState={...ownerState,enabled:value};return structuredClone(ownerState);},async grant(actor,action,days){calls.push({op:'grant',actor,action,days});ownerState={...ownerState,grants:[{actor_id:actor,action,expires_at:'2027-01-08T15:00:00Z',revoked_at:days===null?'2027-01-01T15:00:00Z':null,approved_by:company}]};return structuredClone(ownerState);}};
-createRoot(document.getElementById('root')!).render(new URLSearchParams(location.search).get('mode')==='owner'?<OwnerConsole api={ownerAPI}/>:<OperatorConsole api={api}/>);
+const setup:SetupAPI={async status(){calls.push({op:'identity-status'});return {actor_id:actor,eligible:true,setup_only:true};},async signIn(){throw Error('fixture never signs in');},async signOut(){}};
+const ownerSetup:OwnerSetupAPI={async check(candidate){calls.push({op:'identity-check',candidate});return {owner_verified:true,actor_id:candidate??null,eligible:candidate===actor,setup_only:true};}};
+createRoot(document.getElementById('root')!).render(mode==='setup'?<SetupConsole api={setup}/>:mode==='owner-setup'?<OwnerSetupConsole api={ownerSetup}/>:mode==='owner'||mode==='owner-read-only'?<OwnerConsole api={ownerAPI}/>:<OperatorConsole api={api}/>);

@@ -21,6 +21,8 @@ begin
    values(p_project,a,p_action,'revoke',p_actor);end if;
   return false;
  end if;
+ perform 1 from app_private.vrixora_delegated_release_actions_v1 where action=p_action for share;
+ if not found then raise exception 'DELEGATED_ACTION_NOT_RELEASED' using errcode='42501';end if;
  if p_expires_at is null or p_expires_at<=clock_timestamp() or p_expires_at>clock_timestamp()+interval '30 days'
  or exists(select 1 from public.project_members m where m.user_id=p_actor)
  or exists(select 1 from public.projects p where p.owner_id=p_actor)
@@ -70,6 +72,8 @@ begin
  perform 1 from app_private.vrixora_delegated_console_policy_v1 c join public.projects p on p.id=c.project_id and p.owner_id=c.approved_by
  where c.project_id=p_project and c.enabled and p.slug='tuktuk-control' for share of c;
  if not found then raise exception 'DELEGATED_CONSOLE_DISABLED' using errcode='42501';end if;
+ perform 1 from app_private.vrixora_delegated_release_actions_v1 where action=p_action for share;
+ if not found then raise exception 'DELEGATED_ACTION_NOT_RELEASED' using errcode='42501';end if;
  -- Lock grant against concurrent revoke/renew; subsequent calls cannot once revoked.
  select * into g from app_private.vrixora_delegated_operator_grants_v1
  where project_id=p_project and actor_id=a and action=p_action for share;
