@@ -84,6 +84,44 @@ do $$declare d uuid:=current_setting('draft.id')::uuid;begin
  if exists(select 1 from app_private.tuktuk_company_intake_draft_items_v1 where draft_id=d) or (select count(*) from app_private.tuktuk_company_intakes_v3 i join app_private.tuktuk_company_intake_drafts_v1 t on t.submit_key=i.request_key where t.id=d)<>1 then raise exception 'Transient PII or duplicate submit';end if;
  if to_regclass('public.jobs') is not null then raise exception 'Native job changed';end if;
 end $$;
+-- Bulk import: one revision for two valid mixed-supplier items,
+-- exact replay, duplicate/invalid second item rollback and 50-item cap.
+set role authenticated;
+do $$declare c uuid:=current_setting('intake.company')::uuid;d uuid:=current_setting('draft.next')::uuid;q jsonb;row1 jsonb;row2 jsonb;rows jsonb;k uuid:=gen_random_uuid();begin
+ row1:=jsonb_build_object('delivery',current_setting('intake.deliveries')::jsonb->0,'contents',current_setting('intake.contents')::jsonb->0);
+ row2:=jsonb_set(jsonb_set(jsonb_set(row1,'{delivery,parcel_key}','"B"'),'{contents,parcel_key}','"B"'),'{contents,supplier}','"Another provider"');
+ rows:=jsonb_build_object('items',jsonb_build_array(row1,row2));
+ begin perform public.tuktuk_company_intake_draft_apply_v1(c,d,0,gen_random_uuid(),'upsert_many',jsonb_build_object('items',jsonb_build_array(row1,row1)));raise exception 'Duplicate batch keys accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.tuktuk_company_intake_draft_apply_v1(c,d,0,gen_random_uuid(),'upsert_many',jsonb_build_object('items',jsonb_build_array(row1,jsonb_set(row2,'{contents,supplier}','"Proveedor Alfa"'))));raise exception 'Duplicate supplier/order batch accepted';exception when invalid_parameter_value then null;end;
+ begin perform public.tuktuk_company_intake_draft_apply_v1(c,d,0,gen_random_uuid(),'upsert_many',jsonb_build_object('items',jsonb_build_array(row1,jsonb_set(row2,'{contents,observations}','"=bad"'))));raise exception 'Malformed second item accepted';exception when invalid_parameter_value then null;end;
+ q:=public.tuktuk_company_intake_draft_read_v1(c,d);
+ if q->>'revision' is distinct from '0' or q->'deliveries' is distinct from '[]'::jsonb then raise exception 'Failed batch partially saved';end if;
+ q:=public.tuktuk_company_intake_draft_apply_v1(c,d,0,k,'upsert_many',rows);
+ if q->>'revision' is distinct from '1' or jsonb_array_length(q->'deliveries')<>2 or q->'contents'->1->>'supplier' is distinct from 'Another provider' then raise exception 'Bulk atomic upsert mismatch';end if;
+ if q is distinct from public.tuktuk_company_intake_draft_apply_v1(c,d,0,k,'upsert_many',rows) then raise exception 'Batch replay changed';end if;
+ begin perform public.tuktuk_company_intake_draft_apply_v1(c,d,1,gen_random_uuid(),'upsert_many',jsonb_build_object('items',(select jsonb_agg(row1) from generate_series(1,51))));raise exception 'Oversize batch accepted';exception when invalid_parameter_value then null;end;
+ q:=public.tuktuk_company_intake_draft_apply_v1(c,d,1,gen_random_uuid(),'clear','{}');
+ if q->>'revision' is distinct from '2' or q->'deliveries' is distinct from '[]'::jsonb then raise exception 'Clear after batch mismatch';end if;
+end $$;
+reset role;
+-- Aggregate canonical storage limits also apply across multiple bounded calls.
+set role authenticated;
+do $$declare c uuid:=current_setting('intake.company')::uuid;d uuid:=current_setting('draft.next')::uuid;q jsonb;items jsonb;first jsonb;second jsonb;begin
+ select jsonb_agg(jsonb_build_object('delivery',jsonb_set(current_setting('intake.deliveries')::jsonb->0,'{parcel_key}',to_jsonb('BIG-'||n)),
+ 'contents',jsonb_set(jsonb_set(jsonb_set(current_setting('intake.contents')::jsonb->0,'{parcel_key}',to_jsonb('BIG-'||n)),'{order_ref}','null'),'{products}',
+  (select jsonb_agg(jsonb_build_object('name',repeat(md5(n::text||':'||m::text),7),'quantity',null,'unit',null)) from generate_series(1,100) m))) order by n)
+ into items from generate_series(1,20) n;
+ select jsonb_agg(z order by o) into first from jsonb_array_elements(items) with ordinality a(z,o) where o<=10;
+ select jsonb_agg(z order by o) into second from jsonb_array_elements(items) with ordinality a(z,o) where o>10;
+ q:=public.tuktuk_company_intake_draft_apply_v1(c,d,2,gen_random_uuid(),'upsert_many',jsonb_build_object('items',first));
+ if q->>'revision' is distinct from '3' or jsonb_array_length(q->'deliveries')<>10 then raise exception 'First bounded batch failed';end if;
+ begin perform public.tuktuk_company_intake_draft_apply_v1(c,d,3,gen_random_uuid(),'upsert_many',jsonb_build_object('items',second));raise exception 'Aggregate size overflow accepted';exception when invalid_parameter_value then null;end;
+ q:=public.tuktuk_company_intake_draft_read_v1(c,d);
+ if q->>'revision' is distinct from '3' or jsonb_array_length(q->'deliveries')<>10 then raise exception 'Aggregate overflow partially committed';end if;
+ q:=public.tuktuk_company_intake_draft_apply_v1(c,d,3,gen_random_uuid(),'clear','{}');
+ if q->>'revision' is distinct from '4' then raise exception 'Aggregate clear failed';end if;
+end $$;
+reset role;
 -- Fill 500 valid synthetic rows directly only in isolated fixture to
 -- exercise bounded append without O(n^2) request simulation.
 insert into app_private.tuktuk_company_intake_draft_items_v1(draft_id,parcel_key,ordinal,delivery,contents)
@@ -93,8 +131,8 @@ select current_setting('draft.next')::uuid,'LIMIT-'||n,n,
 from generate_series(1,500) n;
 set role authenticated;
 do $$declare c uuid:=current_setting('intake.company')::uuid;d uuid:=current_setting('draft.next')::uuid;q jsonb;begin
- begin perform public.tuktuk_company_intake_draft_apply_v1(c,d,0,gen_random_uuid(),'upsert',jsonb_build_object('delivery',current_setting('intake.deliveries')::jsonb->0,'contents',current_setting('intake.contents')::jsonb->0));raise exception 'Draft exceeded 500';exception when invalid_parameter_value then null;end;
- q:=public.tuktuk_company_intake_draft_apply_v1(c,d,0,gen_random_uuid(),'clear','{}');
+ begin perform public.tuktuk_company_intake_draft_apply_v1(c,d,4,gen_random_uuid(),'upsert',jsonb_build_object('delivery',current_setting('intake.deliveries')::jsonb->0,'contents',current_setting('intake.contents')::jsonb->0));raise exception 'Draft exceeded 500';exception when invalid_parameter_value then null;end;
+ q:=public.tuktuk_company_intake_draft_apply_v1(c,d,4,gen_random_uuid(),'clear','{}');
  if q->'deliveries' is distinct from '[]'::jsonb then raise exception 'Bounded clear failed';end if;
 end $$;
 reset role;

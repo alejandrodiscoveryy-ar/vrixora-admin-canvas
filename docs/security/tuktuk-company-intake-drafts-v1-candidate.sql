@@ -20,7 +20,7 @@ create table app_private.tuktuk_company_intake_draft_items_v1(
 );
 create table app_private.tuktuk_company_intake_draft_events_v1(
  company_id uuid not null,project_id uuid not null,actor uuid not null,request_key uuid not null,draft_id uuid not null,
- action text not null check(action in ('open','upsert','delete','clear','preference','submit')),digest bytea not null check(octet_length(digest)=32),
+ action text not null check(action in ('open','upsert','upsert_many','delete','clear','preference','submit')),digest bytea not null check(octet_length(digest)=32),
  resulting_revision integer not null check(resulting_revision>=0),created_at timestamptz not null default clock_timestamp(),
  primary key(company_id,actor,request_key),foreign key(draft_id,company_id,project_id,actor) references app_private.tuktuk_company_intake_drafts_v1(id,company_id,project_id,actor)
 );
@@ -139,9 +139,9 @@ begin
 end $$;
 create function app_private.tuktuk_company_intake_draft_apply_v1(p_company uuid,p_draft uuid,p_expected_revision integer,p_key uuid,p_action text,p_payload jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare project uuid;a uuid:=app_private.tuktuk_company_actor();d app_private.tuktuk_company_intake_drafts_v1%rowtype;e app_private.tuktuk_company_intake_draft_events_v1%rowtype;dg bytea;k text;pos integer;pv integer;c jsonb;r jsonb;delivery_row jsonb;
+declare project uuid;a uuid:=app_private.tuktuk_company_actor();d app_private.tuktuk_company_intake_drafts_v1%rowtype;e app_private.tuktuk_company_intake_draft_events_v1%rowtype;dg bytea;k text;pos integer;pv integer;c jsonb;r jsonb;delivery_row jsonb;items jsonb;item jsonb;
 begin
- if p_key is null or p_expected_revision is null or p_expected_revision<0 or p_action is null or p_action not in ('upsert','delete','clear','preference') or jsonb_typeof(p_payload) is distinct from 'object' or pg_column_size(p_payload)>120000 then raise exception 'DRAFT_INVALID' using errcode='22023';end if;
+ if p_key is null or p_expected_revision is null or p_expected_revision<0 or p_action is null or p_action not in ('upsert','upsert_many','delete','clear','preference') or jsonb_typeof(p_payload) is distinct from 'object' or pg_column_size(p_payload)>(case when p_action='upsert_many' then 500000 else 120000 end) then raise exception 'DRAFT_INVALID' using errcode='22023';end if;
  project:=app_private.tuktuk_company_intake_draft_scope_v1(p_company,true);
  select * into d from app_private.tuktuk_company_intake_drafts_v1 where id=p_draft and company_id=p_company and project_id=project and actor=a for update;
  if not found then raise exception 'DRAFT_FORBIDDEN' using errcode='42501';end if;
@@ -153,11 +153,18 @@ begin
  end if;
  if d.state<>'open' then raise exception 'DRAFT_CLOSED' using errcode='22023';end if;
  if d.revision<>p_expected_revision then raise exception 'DRAFT_VERSION_CONFLICT' using errcode='40001';end if;
- if p_action='upsert' then
-  if p_payload-array['delivery','contents']::text[]<>'{}'::jsonb or not(p_payload ?& array['delivery','contents']) then raise exception 'DRAFT_INVALID' using errcode='22023';end if;
-  perform app_private.tuktuk_company_intake_draft_validate_item_v1(p_payload->'delivery',p_payload->'contents');
-  delivery_row:=p_payload->'delivery';
-  k:=delivery_row->>'parcel_key';c:=p_payload->'contents';
+ if p_action in ('upsert','upsert_many') then
+  if p_action='upsert' then items:=jsonb_build_array(p_payload);
+  else
+   if p_payload-array['items']::text[]<>'{}'::jsonb or jsonb_typeof(p_payload->'items') is distinct from 'array' or jsonb_array_length(p_payload->'items') not between 1 and 50 then raise exception 'DRAFT_INVALID' using errcode='22023';end if;
+   items:=p_payload->'items';
+   if (select count(distinct z->'delivery'->>'parcel_key') from jsonb_array_elements(items) z)<>jsonb_array_length(items) then raise exception 'DRAFT_DUPLICATE_KEY' using errcode='22023';end if;
+  end if;
+  for item in select value from jsonb_array_elements(items) loop
+  if jsonb_typeof(item) is distinct from 'object' or item-array['delivery','contents']::text[]<>'{}'::jsonb or not(item ?& array['delivery','contents']) then raise exception 'DRAFT_INVALID' using errcode='22023';end if;
+  perform app_private.tuktuk_company_intake_draft_validate_item_v1(item->'delivery',item->'contents');
+  delivery_row:=item->'delivery';
+  k:=delivery_row->>'parcel_key';c:=item->'contents';
   -- Store complete normalized v3 payload, no extra fields or inferred data.
   delivery_row:=jsonb_build_object('parcel_key',k,'recipient_name',btrim(delivery_row->>'recipient_name'),'address',btrim(delivery_row->>'address'),
    'phone',regexp_replace(btrim(delivery_row->>'phone'),'[[:space:]().-]','','g'),'alternate_phone',nullif(regexp_replace(btrim(coalesce(delivery_row->>'alternate_phone','')),'[[:space:]().-]','','g'),''),
@@ -171,6 +178,7 @@ begin
   end if;
   insert into app_private.tuktuk_company_intake_draft_items_v1(draft_id,parcel_key,ordinal,delivery,contents) values(d.id,k,pos,delivery_row,c)
    on conflict(draft_id,parcel_key) do update set delivery=excluded.delivery,contents=excluded.contents;
+  end loop;
  elsif p_action='delete' then
   if p_payload-array['parcel_key']::text[]<>'{}'::jsonb or jsonb_typeof(p_payload->'parcel_key') is distinct from 'string' then raise exception 'DRAFT_INVALID' using errcode='22023';end if;
   delete from app_private.tuktuk_company_intake_draft_items_v1 where draft_id=d.id and parcel_key=p_payload->>'parcel_key';
