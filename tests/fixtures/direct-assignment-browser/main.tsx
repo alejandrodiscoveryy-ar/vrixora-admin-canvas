@@ -1,0 +1,12 @@
+import React from "react";
+import "@/styles.css";
+import {createRoot} from "react-dom/client";
+import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
+import {Toaster} from "sonner";
+import MarketplaceDirectAssignmentButton from "@/features/admin/MarketplaceDirectAssignmentButton";
+import type {MarketplaceJob} from "@/lib/services/types";
+const params=new URLSearchParams(location.search);
+if(params.get("theme")==="dark")document.documentElement.classList.add("dark");
+const job:MarketplaceJob={jobId:"job-fixture",status:params.get("status")||"published",serviceCode:"passenger",originText:"Origen de prueba",destinationText:"Destino de prueba",scheduledFor:params.has("scheduled")?"2027-01-03T12:00:00Z":null,finalPrice:4089,currency:"CUP",publishedAt:null,expiresAt:null,customerDisplayName:null,customerWhatsappPhone:null,driverUserId:null,driverDisplayName:null,driverPhone:null,vehicleId:null,vehicleName:null,billingMode:null,commissionAmountSnapshot:null,reservationStatus:null,incidentFromStatus:null,incidentOpenedAt:null,incidentReason:null,createdAt:"2027-01-01T00:00:00Z",isTest:false};
+const q=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={q}><main className="m-3"><h1>Operaciones</h1><MarketplaceDirectAssignmentButton projectId="project-fixture" job={job} canManage={!params.has("denied")}/></main><Toaster/></QueryClientProvider>);

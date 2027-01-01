@@ -1,3 +1,4 @@
+import MarketplaceDirectAssignmentButton from "@/features/admin/MarketplaceDirectAssignmentButton";
 import MarketplaceBalanceTransferPanel from "./MarketplaceBalanceTransferPanel";
 import MarketplaceCashRefundPanel, { RefundBalanceSummary, downloadReceipt } from "@/features/admin/MarketplaceCashRefundPanel";
 import MarketplaceServiceShareButton from "@/features/admin/MarketplaceServiceShareButton";
@@ -2209,6 +2210,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                                       Abrir detalle
                                     </Button>
   
+                                    <MarketplaceDirectAssignmentButton projectId={projectId} job={job} canManage={canManageMarketplace} />
                                     {canManageMarketplace &&
                                     assistedJobIds.data?.has(job.jobId) &&
                                     ["published", "accepted", "en_route", "pickup"]
