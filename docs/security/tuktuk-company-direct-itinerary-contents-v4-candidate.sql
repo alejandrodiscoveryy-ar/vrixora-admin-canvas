@@ -27,7 +27,7 @@ begin
  -- Only stops already on the caller's exact canonical itinerary. A declared
  -- commercial reference is not an identity: the immutable materialization
  -- binds order plus plan, and the exact parcel UUID resolves the parcel_key.
- select coalesce(jsonb_agg(z.stop||jsonb_build_object('order_ref',c.order_ref,'package_count',c.package_count,'products',c.products,'observations',c.observations) order by z.n),'[]'::jsonb),count(*)::integer into b,n
+ select coalesce(jsonb_agg(z.stop||jsonb_build_object('order_ref',c.order_ref,'package_count',c.package_count,'products',c.products,'observations',c.observations,'supplier',c.supplier) order by z.n),'[]'::jsonb),count(*)::integer into b,n
  from jsonb_array_elements(raw->'stops') with ordinality z(stop,n)
  join app_private.tuktuk_company_route_proof_stops s on s.proof_id=x.proof_id and s.route_id=x.route_id and s.company_id=x.company_id and s.project_id=x.project_id and s.order_id=x.order_id and s.parcel_id=(z.stop->>'parcel_id')::uuid and s.ordinal=(z.stop->>'ordinal')::integer
  join app_private.tuktuk_company_route_proofs f on f.id=s.proof_id and f.company_id=s.company_id and f.project_id=s.project_id and f.order_id=s.order_id and f.plan_id=s.plan_id and f.batch_id=s.batch_id
