@@ -33,10 +33,10 @@ test('journal correction and close preserve historical assignment, nulls and pay
  assert.ok(verifyAfter(close,[next],3,[{...next,version:3,delivered:8,not_performed:0,closed:true}]));
 });
 
-test('owner-approved production enables identity setup only and restricts login to the exact Admin origin',()=>{
+test('owner-approved production enables first-read console only and restricts login to the exact Admin origin',()=>{
  const flags=readFileSync(new URL('../.env.production',import.meta.url),'utf8');
- assert.match(flags,/^VITE_VRIXORA_OPERATOR_CONSOLE_SETUP_ENABLED=true$/m);
- assert.match(flags,/^VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED=false$/m);
+ assert.match(flags,/^VITE_VRIXORA_OPERATOR_CONSOLE_SETUP_ENABLED=false$/m);
+ assert.match(flags,/^VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED=true$/m);
  assert.equal(setupOriginAllowed('https://admin.vrixora.com'),true);
  for(const origin of ['https://vrixora.com','https://admin.vrixora.com.example.test','http://admin.vrixora.com','http://localhost:3000','https://preview.example.test'])
   assert.equal(setupOriginAllowed(origin),false);

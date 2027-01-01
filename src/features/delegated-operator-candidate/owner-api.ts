@@ -1,6 +1,6 @@
 import {getSupabaseClient} from '@/lib/supabase';
 import {TRANSPORT_GRANTS} from './browser-workflow-api';
-import {ACTIONS,PROJECT_ID} from './console-model.mjs';
+import {ACTIONS,PROJECT_ID,setupOriginAllowed} from './console-model.mjs';
 export type Grant={actor_id:string;action:string;expires_at:string;revoked_at:string|null;approved_by:string};
 export type OwnerState={server_time:string;enabled:boolean;released_actions:string[];grants:Grant[];recent_audit:Record<string,unknown>[]};
 export interface OwnerAPI{
@@ -16,6 +16,7 @@ function state(data:unknown):OwnerState{
  return x;
 }
 export function createOwnerAPI():OwnerAPI{
+ if(typeof window==='undefined'||!setupOriginAllowed(window.location.origin)||window.location.pathname!=='/admin/operador')throw Error('ORIGEN_NO_AUTORIZADO');
  const client=getSupabaseClient();
  async function status(){
   const {data,error}=await client.rpc('vrixora_owner_delegated_console_status_v1',{p_project:PROJECT_ID});
