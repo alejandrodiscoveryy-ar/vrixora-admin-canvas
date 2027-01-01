@@ -1347,6 +1347,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
     queryKey: ["marketplace-driver-financial-360", projectId, driver360Id],
     queryFn: () => supabaseServices.marketplace.getDriverFinancial360(projectId, driver360Id!),
     enabled: Boolean(driver360Id) && canManagePayments,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const customer360 = useQuery({
@@ -1427,6 +1430,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         "marketplace-job-detail",
         "marketplace-drivers",
         "marketplace-wallets",
+        "marketplace-driver-360-record",
+        "marketplace-driver-cancellations",
+        "marketplace-driver-financial-360",
         "marketplace-incidents",
         "marketplace-operational-map-live",
       );
@@ -1468,6 +1474,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         "marketplace-overview",
         "marketplace-drivers",
         "marketplace-wallets",
+        "marketplace-driver-360-record",
+        "marketplace-driver-cancellations",
+        "marketplace-driver-financial-360",
         "marketplace-job-detail",
         "marketplace-operational-map-live",
         "marketplace-assisted-job-ids",
@@ -1493,6 +1502,9 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
         "marketplace-drivers",
         "marketplace-incidents",
         "marketplace-wallets",
+        "marketplace-driver-360-record",
+        "marketplace-driver-cancellations",
+        "marketplace-driver-financial-360",
       );
     },
     onError: (mutationError) => setError(errorText(mutationError)),
@@ -1538,6 +1550,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
       void invalidate(
         "marketplace-topups",
         "marketplace-wallets",
+        "marketplace-driver-financial-360",
         "marketplace-overview",
         "marketplace-drivers",
         "marketplace-financial-documents",

@@ -1,3 +1,4 @@
+import { parseDriverActivitySummary } from "@/lib/driver-activity.mjs";
 import type { Employee, HistoryEntry, Project } from "@/lib/mock-data";
 import { getSupabaseClient } from "@/lib/supabase";
 import type {
@@ -2151,16 +2152,7 @@ export const supabaseServices: AdminServices = {
       const rows = Array.isArray(root.items) ? root.items as Record<string, unknown>[] : [];
       const cursor = root.next_cursor as Record<string, unknown> | null;
       return {
-        summary: {
-          services: Number(summary.services ?? 0),
-          completed: Number(summary.completed ?? 0),
-          active: Number(summary.active ?? 0),
-          incidents: Number(summary.incidents ?? 0),
-          cancelled: Number(summary.cancelled ?? 0),
-          testServices: Number(summary.test_services ?? 0),
-          ratingCount: Number(summary.rating_count ?? 0),
-          ratingAverage: summary.rating_average == null ? null : Number(summary.rating_average),
-        },
+        summary: parseDriverActivitySummary(summary),
         items: rows.map((item) => ({
           jobId: String(item.job_id),
           createdAt: String(item.created_at),

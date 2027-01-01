@@ -1115,6 +1115,9 @@ export interface MarketplaceDriverRecordSummary {
   active: number;
   incidents: number;
   cancelled: number;
+  cancelledByDriver: number | null;
+  cancelledByCustomer: number | null;
+  cancelledOther: number | null;
   testServices: number;
   ratingCount: number;
   ratingAverage: number | null;
