@@ -27,4 +27,4 @@ async function rpc(name:string,args:Record<string,unknown>){
  }
  throw Error("unexpected rpc");
 }
-createRoot(document.getElementById("root")!).render(<><section className="company-card"><CompanyProfileData projectId={projectId} company={company} rpc={rpc} agreement={{usd_cents:250,commission_bps:2000,helper_cup_cents:300000,version:1,name:company.name}} agreementCards={null} fxRate={400}/></section><section className="company-card"><CompanyProfileAccess projectId={projectId} company={company} rpc={rpc}/></section></>);
+createRoot(document.getElementById("root")!).render(<><section className="company-card"><CompanyProfileData projectId={projectId} company={company} rpc={rpc} agreement={{usd_cents:250,commission_bps:2000,helper_cup_cents:300000,version:1,name:company.name}} agreementCards={null} fxRate={400}/></section><section className="company-card"><CompanyProfileAccess projectId={projectId} company={company} rpc={rpc} legacyAccess={()=> <span data-testid="prepared-continuation">Acceso privado fixture</span>}/></section></>);
