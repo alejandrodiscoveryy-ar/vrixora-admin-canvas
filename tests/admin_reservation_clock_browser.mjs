@@ -56,7 +56,7 @@ try {
  await page.getByRole("button",{name:"Programar y ofrecer",exact:true}).click();
  await page.getByText("No se pudo comprobar la hora del servidor. Actualízala para programar.").waitFor();
  await identifyAndRoute(page);
- await page.getByLabel("Recogida (hora de Cuba)").fill("2027-01-01T10:35");
+ await page.locator("#open-pickup").fill("2027-01-01T10:35");
  const verify=page.getByRole("button",{name:"Verificar ruta y calcular tarifa para la hora programada"});
  assert.equal(await verify.isDisabled(),true,"unverified clock must block open flow");
  await page.getByRole("button",{name:"Actualizar hora",exact:true}).click();
