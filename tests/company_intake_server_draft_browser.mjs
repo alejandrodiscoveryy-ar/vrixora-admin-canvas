@@ -16,9 +16,10 @@ try {
  await click("Toggle");await status("clean");assert.equal(await rows(),"");assert.equal(await page.getByTestId("revision").textContent(),"0");
  await click("Add");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="rows"]').textContent==="item fixture");
  await click("Batch");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="batch"]').textContent==="2/2");assert.equal(await rows(),"item fixture|batch one|batch two");
+ await click("Partial batch");await status("conflict");await page.waitForFunction(()=>document.querySelector('[data-testid="batch"]').textContent==="1/3");assert.equal(await rows(),"item fixture|batch one|batch two|partial one");await click("Reload");await status("clean");assert.equal(await rows(),"item fixture|batch one|batch two|partial one|peer fixture");
  await click("Ambiguous");await status("error");assert.equal(await page.getByTestId("unsynced").textContent(),"true");assert.equal(await page.getByRole("button",{name:"Add",exact:true}).isDisabled(),true);
- const before=(await calls()).at(-1);await click("Retry");await status("clean");assert.equal((await calls()).at(-1).key,before.key);assert.equal(await rows(),"item fixture|batch one|batch two|ambiguous fixture");
- await click("Conflict");await status("conflict");assert.equal(await page.getByRole("button",{name:"Submit",exact:true}).isDisabled(),true);await click("Reload");await status("clean");assert.equal(await rows(),"item fixture|batch one|batch two|ambiguous fixture|peer fixture");
+ const before=(await calls()).at(-1);await click("Retry");await status("clean");assert.equal((await calls()).at(-1).key,before.key);assert.equal(await rows(),"item fixture|batch one|batch two|partial one|peer fixture|ambiguous fixture");
+ await click("Conflict");await status("conflict");assert.equal(await page.getByRole("button",{name:"Submit",exact:true}).isDisabled(),true);await click("Reload");await status("clean");assert.equal(await rows(),"item fixture|batch one|batch two|partial one|peer fixture|ambiguous fixture|peer fixture");
  await click("Delay");await status("saving");await click("Company");await status("clean");assert.equal(await rows(),"");await click("Resolve");await page.waitForTimeout(150);assert.equal(await rows(),"");
  await click("Company");await status("clean");assert.match(await rows(),/delayed fixture$/);
  await click("Actor");await status("clean");assert.equal(await rows(),"");
@@ -27,6 +28,8 @@ try {
  await click("Reload");await status("clean");assert.equal(await rows(),"item fixture");
  await click("Submit");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="rows"]').textContent==="");assert.equal(await page.getByRole("button",{name:"Submit",exact:true}).isDisabled(),true);
  await click("Next");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="revision"]').textContent==="0");assert.equal(await rows(),"");
+ assert.deepEqual(await page.evaluate(()=>window.draftFixtureChunks()),{count:[50,50,1],bytes:[2,2,1]});
+ const callCount=(await calls()).length;await click("Spreadsheet");await status("clean");await page.waitForFunction(()=>document.querySelector('[data-testid="batch"]').textContent==="51/51");assert.equal((await calls()).slice(callCount).filter(c=>c.action==="upsert_many").length,2);assert.equal(await page.getByTestId("revision").textContent(),"2");assert.equal((await rows()).split("|").length,51);
  await click("Toggle");await status("disabled");assert.equal(await rows(),"");assert.equal(await page.evaluate(()=>localStorage.length+sessionStorage.length),0);
  assert.deepEqual(errors,[]);console.log("isolated draft hook: all scope/CAS/retry/submit assertions passed");
 }finally{await browser.close()}

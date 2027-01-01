@@ -1,6 +1,6 @@
 import React,{StrictMode,useState} from "react";
 import {createRoot} from "react-dom/client";
-import {DraftAccessError,DraftConflictError,useCompanyIntakeServerDraft,type DraftScope,type ServerDraftAPI,type ServerDraftSnapshot} from "../src/features/empresas-candidate/company-intake-server-draft";
+import {DraftAccessError,DraftConflictError,useCompanyIntakeServerDraft,splitDraftItems,type DraftScope,type ServerDraftAPI,type ServerDraftSnapshot} from "../src/features/empresas-candidate/company-intake-server-draft";
 
 const companyA="10000000-0000-4000-8000-000000000001";
 const companyB="10000000-0000-4000-8000-000000000002";
@@ -33,11 +33,12 @@ const api:ServerDraftAPI<Value>={
  },
  async read(s,draftId){const x=snapshot(s);if(x.draftId!==draftId)throw new DraftAccessError();return clone(x)},
  async apply(s,r){
-   const f=fault;fault=null;
+   const f=r.payload==="conflict batch two"?"conflict":fault;fault=null;
    if(f==="conflict"){const old=snapshot(s);records.set(key(s),{...old,revision:old.revision+1,value:{rows:[...old.value.rows,"peer fixture"]}});throw new DraftConflictError()}
    if(f==="denied")throw new DraftAccessError();
    if(f==="delay")await new Promise<void>(resolve=>{releaseDelay=resolve});
-   const x=mutate(s,r,r.action,old=>({...old,revision:old.revision+1,value:{rows:r.action==="clear"?[]:[...old.value.rows,String(r.payload)]}}));
+   const added=r.action==="upsert_many"?(r.payload as {items:{delivery:string;contents:unknown}[]}).items.map(v=>v.delivery):[String(r.payload)];
+   const x=mutate(s,r,r.action,old=>({...old,revision:old.revision+1,value:{rows:r.action==="clear"?[]:[...old.value.rows,...added]}}));
    if(f==="ambiguous")throw Error("NETWORK");
    return x;
  },
@@ -54,6 +55,8 @@ function Screen(){
   <output data-testid="batch">{batch}</output><output data-testid="unsynced">{String(draft.unsynced)}</output>
   <button disabled={!draft.canMutate} onClick={()=>void draft.apply("upsert","item fixture")}>Add</button>
   <button disabled={!draft.canMutate} onClick={()=>void draft.applyMany([{action:"upsert",payload:"batch one"},{action:"upsert",payload:"batch two"}]).then(r=>setBatch(`${r.applied}/${r.total}`))}>Batch</button>
+  <button disabled={!draft.canMutate} onClick={()=>void draft.applyItems(Array.from({length:51},(_,i)=>({delivery:"sheet "+i,contents:{}}))).then(r=>setBatch(`${r.applied}/${r.total}`))}>Spreadsheet</button>
+  <button disabled={!draft.canMutate} onClick={()=>void draft.applyMany([{action:"upsert",payload:"partial one"},{action:"upsert",payload:"conflict batch two"},{action:"upsert",payload:"unattempted three"}]).then(r=>setBatch(`${r.applied}/${r.total}`))}>Partial batch</button>
   <button disabled={!draft.canMutate} onClick={()=>{fault="ambiguous";void draft.apply("upsert","ambiguous fixture")}}>Ambiguous</button>
   <button disabled={!draft.canMutate} onClick={()=>{fault="conflict";void draft.apply("upsert","conflict fixture")}}>Conflict</button>
   <button disabled={!draft.canMutate} onClick={()=>{fault="denied";void draft.apply("upsert","denied fixture")}}>Denied</button>
@@ -63,5 +66,8 @@ function Screen(){
   <button disabled={!draft.canSubmit} onClick={()=>void draft.submit()}>Submit</button><button onClick={()=>void draft.openNext()}>Next</button>
  </main>
 }
-Object.assign(window,{draftFixtureCalls:()=>clone(calls),draftFixtureFault:(value:typeof fault)=>{fault=value}});
+Object.assign(window,{draftFixtureChunks:()=>({
+ count:splitDraftItems(Array.from({length:101},(_,i)=>({delivery:i,contents:{}}))).map(c=>c.length),
+ bytes:splitDraftItems(Array.from({length:5},()=>({delivery:"ñ".repeat(60000),contents:{}}))).map(c=>c.length),
+}),draftFixtureCalls:()=>clone(calls),draftFixtureFault:(value:typeof fault)=>{fault=value}});
 createRoot(document.getElementById("root")!).render(<StrictMode><Screen/></StrictMode>);

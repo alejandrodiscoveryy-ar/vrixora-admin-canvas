@@ -8,8 +8,23 @@ export type ServerDraftSnapshot<T> = Readonly<{
   value: T; submittedIntakeId: string | null;
 }>;
 export type DraftMutation = Readonly<{
-  action: "upsert" | "delete" | "clear" | "preference"; payload: unknown;
+  action: "upsert" | "upsert_many" | "delete" | "clear" | "preference"; payload: unknown;
 }>;
+export type DraftItem = Readonly<{delivery:unknown;contents:unknown}>;
+/** Conservative UTF-8 envelope below the server's 500k JSONB cap. A large
+ * import stays atomic within each ≤50-item CAS; no partial chunk mutation. */
+export function splitDraftItems(items: readonly DraftItem[]): DraftItem[][] {
+  if(items.length>500)throw Error("DRAFT_IMPORT_LIMIT");
+  const chunks:DraftItem[][]=[];let chunk:DraftItem[]=[];
+  const bytes=(v:DraftItem[])=>new TextEncoder().encode(JSON.stringify({items:v})).byteLength;
+  for(const item of structuredClone(items)) {
+    if(bytes([item])>350000)throw Error("DRAFT_IMPORT_SIZE");
+    if(chunk.length&&(chunk.length>=50||bytes([...chunk,item])>350000)){chunks.push(chunk);chunk=[];}
+    chunk.push(item);
+  }
+  if(chunk.length)chunks.push(chunk);
+  return chunks;
+}
 export type DraftCAS = Readonly<{ draftId: string; expectedRevision: number; key: string }>;
 export type ServerDraftAPI<T> = {
   open(scope: DraftScope, key: string): Promise<ServerDraftSnapshot<T>>;
@@ -160,6 +175,12 @@ export function useCompanyIntakeServerDraft<T>(options: Options<T>) {
       return {applied,total};
     } finally {ctx.release();}
   }
+  async function applyItems(items:readonly DraftItem[]) {
+    let chunks:DraftItem[][];
+    try {chunks=splitDraftItems(items);}catch{return {applied:0,total:items.length};}
+    const result=await applyMany(chunks.map(items=>({action:"upsert_many",payload:{items}})));
+    return {applied:chunks.slice(0,result.applied).reduce((count,chunk)=>count+chunk.length,0),total:items.length};
+  }
   const apply=async(action:DraftMutation["action"],payload:unknown)=>
     (await applyMany([{action,payload}])).applied===1;
   async function retry() {
@@ -199,5 +220,5 @@ export function useCompanyIntakeServerDraft<T>(options: Options<T>) {
   const canMutate=status==="clean"&&snapshot?.state==="open"&&!lock.current;
   return {snapshot,status,canMutate,canSubmit:canMutate,
     unsynced:status==="conflict"||(status==="error"&&visible?.pending!==null),
-    apply,applyMany,retry,reload,submit,openNext};
+    apply,applyMany,applyItems,retry,reload,submit,openNext};
 }
