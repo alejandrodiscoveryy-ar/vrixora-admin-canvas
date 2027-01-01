@@ -28,3 +28,11 @@
 .company-tracking-zoom button{min-width:32px;min-height:30px;padding:2px 7px;font-size:17px;line-height:1;background:#25323d;color:#fff;border:1px solid #526575;border-radius:5px}
 .company-tracking-zoom button:disabled{opacity:.55}
 .company-tracking-attribution{position:absolute;bottom:4px;right:6px;z-index:1;color:#e7edf1;background:#273742d9;padding:2px 4px;font-size:10px;border-radius:3px}
+
+.company-tracking-reference-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.company-tracking-reference-head details{max-width:220px}
+.company-tracking-reference-head summary{cursor:pointer}
+.company-tracking-reference-head details p{margin:3px 0 0}
+.company-tracking-reference-metrics,.company-tracking-reference-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.company-tracking-reference-metrics{justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #64748b45}
+.company-tracking-reference-legend{gap:10px;padding-top:5px}
