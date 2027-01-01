@@ -8,6 +8,9 @@ begin
  if app_private.tuktuk_company_actor() is null or p_project is null or p_company is null or p_execution is null or p_day is null or p_ordinal is null or p_ordinal<1 or p_ordinal>500
  or p_day>(now() at time zone 'America/Havana')::date
  or not app_private.tuktuk_company_manager(p_project)
+ -- The actual manager helper also recognizes delegated non-PII operator scopes.
+ -- Require the same real project permission as the Admin map UI itself.
+ or not coalesce(app_private.has_project_permission(p_project,'members.manage'),false)
  or not exists(select 1 from public.tuktuk_company_accounts c where c.id=p_company and c.project_id=p_project and c.active)
  then raise exception 'TRACKING_FORBIDDEN' using errcode='42501';end if;
  -- Same exact approved execution/proof/quote chain as the map, restricted
