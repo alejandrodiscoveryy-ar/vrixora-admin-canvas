@@ -53,4 +53,13 @@ describe("company tracking projection",()=>{
   expect(()=>parseTrackingSnapshot({own_fleet_enabled:false,truncated:false,routes:[{...route(1,"contracted"),geometry:[],stops:[]}]},company,now)).toThrow("TRACKING_ROUTE");
   expect(havanaTrackingDay(new Date("2026-12-31T04:59:00Z"))).toBe("2026-12-30");
  });
+ it("validates historical manual results and refuses any GPS in history",()=>{
+  const manual={...route(3,"contracted"),manual:true,vehicle_name:null,service_date:"2026-12-30",geometry:[],stops:[],pickup:null,distance_m:null,duration_s:null,gps:null,state:"completed",assigned:15,delivered:11,not_performed:4};
+  const hist={own_fleet_enabled:false,truncated:false,owner_reference_available:true,routes:[manual]};
+  const x=parseTrackingSnapshot(hist,company,now,"2026-12-30");
+  expect(x.routes[0].delivered).toBe(11);expect(x.owner_reference_available).toBe(true);
+  expect(()=>parseTrackingSnapshot({...hist,routes:[{...manual,gps:route(3,"contracted").gps}]},company,now,"2026-12-30")).toThrow("TRACKING_HISTORY_GPS");
+  expect(()=>parseTrackingSnapshot({...hist,routes:[{...manual,delivered:12}]},company,now,"2026-12-30")).toThrow("TRACKING_MANUAL_COUNTS");
+  expect(()=>parseTrackingSnapshot(hist,other,now,"2026-12-30")).toThrow("TRACKING_SCOPE");
+ });
 });
