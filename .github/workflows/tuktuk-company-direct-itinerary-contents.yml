@@ -1,0 +1,31 @@
+name: Empresas private direct itinerary contents candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-direct-itinerary-contents-v4-candidate.sql'
+      - 'docs/security/tuktuk-company-direct-intake-contents-v4-candidate.sql'
+      - 'supabase/verification/company_direct_itinerary_contents_fixture.sql'
+      - '.github/workflows/tuktuk-company-direct-itinerary-contents.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic
+          POSTGRES_DB: company_roster
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres -d company_roster" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Reconstruct exact intake baseline and test private driver content projection
+        env:
+          PGPASSWORD: synthetic
+        run: |
+          psql -h 127.0.0.1 -U postgres -d company_roster -v ON_ERROR_STOP=1 -f supabase/verification/company_direct_applied_baseline_fixture.sql -f supabase/verification/company_orders_disposable_fixture.sql -f supabase/verification/company_route_proof_disposable_fixture.sql -f supabase/verification/company_verified_quote_disposable_fixture.sql -f supabase/verification/company_quote_revision_v2_fixture.sql -f supabase/verification/company_dispatch_selection_v2_fixture.sql -f supabase/verification/company_real_inbox_fixture.sql -f supabase/verification/company_real_inbox_operator_fixture.sql -f supabase/verification/company_private_offer_v2_fixture.sql -f supabase/verification/company_private_dispatch_api_fixture.sql -f supabase/verification/company_shared_occupancy_fixture.sql -f supabase/verification/company_direct_itinerary_contents_fixture.sql
