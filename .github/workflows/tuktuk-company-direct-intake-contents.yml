@@ -1,0 +1,29 @@
+name: Empresas direct intake contents candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-direct-intake-contents-v4-candidate.sql'
+      - 'supabase/verification/company_direct_intake_contents_fixture.sql'
+      - '.github/workflows/tuktuk-company-direct-intake-contents.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: intake_fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact applied intake baseline plus candidate
+        env:
+          PGPASSWORD: fixture
+        run: |
+          psql -h 127.0.0.1 -U postgres -d intake_fixture -v ON_ERROR_STOP=1 -f supabase/verification/company_applied_migrations_fixture.sql -f supabase/verification/company_intake_admin_only_fixture.sql -f supabase/verification/company_portal_intake_fixture.sql -f supabase/verification/company_direct_intake_contents_fixture.sql
