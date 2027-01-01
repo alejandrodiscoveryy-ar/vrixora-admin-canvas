@@ -24,6 +24,9 @@ try {
     assert.match(await direct.innerText(),/9,50 USD|9\.50 USD/);
     assert.match(await direct.innerText(),/4,00 USD|4\.00 USD/);
     assert.match(await direct.innerText(),/sin cobro registrado/);
+    assert.match(await collections.innerText(),/Total cobrado · equivalente CUP/);
+    assert.match(await collections.innerText(),/15\.211,00 CUP|15211,00 CUP/);
+    assert.match(await collections.innerText(),/elTOQUE/);
     assert.match(await collections.getByRole("region",{name:"Comisiones de carreras"}).innerText(),/9876,00 CUP|9\.876,00 CUP|9,876\.00 CUP/);
 
     assert.equal(await page.locator("[data-pulse-block]").count(),3);
