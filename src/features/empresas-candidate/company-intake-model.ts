@@ -2,7 +2,23 @@ import {invitationId,validDelivery,validPhone,type Delivery,type Company} from "
 export type IntakeState="cancelled"|"pending_load_review"|"measurements_reviewed"|"route_draft_ready"|"plan_confirmed"|"quote_ready"|"quote_accepted"|"revision_ready"|"revision_accepted"|"assigned"|"in_service"|"completed";
 export type IntakeSummary={id:string;company_id:string;created_at:string;deliveries:number;state:IntakeState;draft_id?:string|null;order_id?:string|null;plan_id?:string|null;quote_id?:string|null;quote_cup_cents?:number|null;revision_id?:string|null;revision_cup_cents?:number|null;route_count?:number|null;delivered_count?:number};
 export type CompanyReceipt={receipt_id:string;parcel_id:string;recipient_name:string;delivered_at:string};
-export type IntakeAPI={list(company:Company):Promise<IntakeSummary[]>;submit(company:Company,deliveries:Delivery[],key:string):Promise<IntakeSummary>;prepareQuote?(company:Company,intake:IntakeSummary):Promise<void>;acceptPrice?(company:Company,intake:IntakeSummary):Promise<void>;listReceipts?(company:Company,intake:IntakeSummary):Promise<CompanyReceipt[]>;receiptMedia?(company:Company,intake:IntakeSummary,receipt:string,kind:'signature'|'photo'):Promise<Blob>};
+import {groupDeliveryOrders,type ProductLine} from "./own-fleet-order-lines";
+export type IntakeContent={orderRef:string|null;packageCount:number|null;products:ProductLine[]};
+export type IntakeContents=Record<string,IntakeContent>;
+export const emptyIntakeContent=():IntakeContent=>({orderRef:null,packageCount:null,products:[]});
+export function intakeContentsPayload(deliveries:Delivery[],contents:IntakeContents,preferredVehicles:number|null){
+ if(preferredVehicles!==null&&(!Number.isInteger(preferredVehicles)||preferredVehicles<1||preferredVehicles>3))throw Error("VEHICLES");
+ if(Object.keys(contents).some(k=>!deliveries.some(d=>d.key===k)))throw Error("CONTENTS");
+ const refs=new Set<string>();
+ return deliveries.map(d=>{
+  const x=contents[d.key]??emptyIntakeContent();
+  if(x.products.length>100||x.orderRef!==null&&refs.has(x.orderRef.trim()))throw Error("CONTENTS");
+  if(x.orderRef!==null)refs.add(x.orderRef.trim());
+  groupDeliveryOrders((x.products.length?x.products:[null]).map((product,i)=>({sourceRow:i+1,orderRef:x.orderRef,recipient:d.recipientName,phone:d.phone,address:d.address,reference:d.reference,packageCount:x.packageCount,product})));
+  return {parcel_key:d.key,order_ref:x.orderRef?.trim()??null,package_count:x.packageCount,products:x.products.map(p=>({name:p.name.trim(),quantity:p.quantity,unit:p.unit?.trim()??null}))};
+ });
+}
+export type IntakeAPI={list(company:Company):Promise<IntakeSummary[]>;submit(company:Company,deliveries:Delivery[],key:string):Promise<IntakeSummary>;submitContents?(company:Company,deliveries:Delivery[],key:string,contents:IntakeContents,preferredVehicles:number|null):Promise<IntakeSummary>;prepareQuote?(company:Company,intake:IntakeSummary):Promise<void>;acceptPrice?(company:Company,intake:IntakeSummary):Promise<void>;listReceipts?(company:Company,intake:IntakeSummary):Promise<CompanyReceipt[]>;receiptMedia?(company:Company,intake:IntakeSummary,receipt:string,kind:'signature'|'photo'):Promise<Blob>};
 export function parseCompanyReceipts(value:unknown):CompanyReceipt[]{if(!Array.isArray(value)||value.length>500)throw Error('RECEIPTS');return value.map(x=>{if(!x||typeof x!=='object'||!invitationId(x.receipt_id)||!invitationId(x.parcel_id)||typeof x.recipient_name!=='string'||x.recipient_name.length<1||x.recipient_name.length>120||typeof x.delivered_at!=='string'||!Number.isFinite(Date.parse(x.delivered_at))||x.signature!==true||x.photo!==true)throw Error('RECEIPTS');return {receipt_id:String(x.receipt_id),parcel_id:String(x.parcel_id),recipient_name:x.recipient_name,delivered_at:x.delivered_at}})}
 export function parseIntake(value:unknown,company:Company):IntakeSummary{
  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("INTAKE");
