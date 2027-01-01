@@ -135,3 +135,9 @@ test("production Print Market familiarization is exact and cannot widen with oth
  expect(file("src/features/empresas-candidate/own-fleet-api.ts")).toContain('if(env.VITE_EMPRESAS_ACCESS_ONLY_FAMILIARIZATION_ENABLED==="true"||typeof window===');
  expect(api).toContain('tuktuk_company_access_pilot_claim",{p_company:companyId');
 });
+
+test("manual distinguishes universal future delivery workflow from local visual practice",()=>{
+ const manual=file("src/features/empresas-candidate/CompanyProcedureManual.tsx");
+ for(const term of ["datos ficticios","no registra ni envía pedidos","varios productos, cantidades, observaciones","Cuballama es solo un ejemplo","uno, dos o tres vehículos","conductores verificados","flota propia se gestiona por separado"])expect(manual).toContain(term);
+ expect(file("src/features/empresas-candidate/CompanyPortal.tsx")).toContain("<CompanyProcedureManual reviewPilot={reviewPilot}/>");
+});
