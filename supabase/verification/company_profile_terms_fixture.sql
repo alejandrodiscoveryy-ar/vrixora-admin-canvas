@@ -48,6 +48,9 @@ end $$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000202',false);
 do $$begin
  begin perform public.admin_tuktuk_company_profile_v2('00000000-0000-0000-0000-000000000100',current_setting('profile.print')::uuid);raise exception 'outsider profile read';exception when insufficient_privilege then null;end;
+ begin perform public.admin_tuktuk_company_prepare_access_v2('00000000-0000-0000-0000-000000000100',current_setting('profile.print')::uuid,'profile-manager@example.test');raise exception 'outsider prepared access';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_company_issue_print_market_invite(current_setting('profile.print')::uuid);raise exception 'outsider minted invite';exception when insufficient_privilege then null;end;
+ begin perform public.tuktuk_company_set_access_pilot_enabled(current_setting('profile.print')::uuid,true);raise exception 'outsider enabled access';exception when insufficient_privilege then null;end;
  if has_table_privilege('authenticated','app_private.tuktuk_company_manual_term_versions_v2','SELECT') or has_function_privilege('anon','public.admin_tuktuk_company_profile_v2(uuid,uuid)','execute') then raise exception 'unexpected grant';end if;
 end $$;
 reset role;
