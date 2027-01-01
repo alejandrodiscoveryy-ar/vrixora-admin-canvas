@@ -2,6 +2,8 @@
 \ir company_tracking_history_fixture.sql
 reset role;
 \ir company_tracking_stop_detail_fixture_support.sql
+update app_private.tuktuk_company_geocode_batches g set plan_id=f.plan_id from app_private.tuktuk_company_route_proofs f where f.batch_id=g.id;
+update app_private.tuktuk_company_route_proof_routes r set order_id=f.order_id,plan_id=f.plan_id,batch_id=f.batch_id from app_private.tuktuk_company_route_proofs f where f.id=r.proof_id;
 update app_private.tuktuk_company_route_proof_stops s set order_id=f.order_id,plan_id=f.plan_id from app_private.tuktuk_company_route_proofs f where f.id=s.proof_id;
 update app_private.tuktuk_company_geocode_parcels g set plan_id=f.plan_id from app_private.tuktuk_company_route_proofs f where f.batch_id=g.batch_id;
 insert into public.tuktuk_company_parcels(id,company_id,project_id,order_id,recipient_name,address,phone,alternate_phone,reference)
