@@ -20,7 +20,7 @@ export async function runCli({argv,env,stdin,stdout,stderr,fetchImpl}) {
       stdout.write(JSON.stringify({operation:payload.operation,project_id:PROJECT_ID,actor_id:env.VRIXORA_OPS_ACTOR_ID,intent_sha256:intentDigest(env.VRIXORA_OPS_ACTOR_ID,payload.operation,payload.input),executed:false})+'\n');return 0;
     }
     if(Object.keys(payload).some(k=>!['input','authorization'].includes(k)))throw new OpsError('INVALID_INPUT_FIELDS');
-    const client=createOpsClient({actorId:env.VRIXORA_OPS_ACTOR_ID,projectId:env.VRIXORA_OPS_PROJECT_ID,accessToken:env.VRIXORA_OPS_ACCESS_TOKEN,publishableKey:env.VRIXORA_OPS_PUBLISHABLE_KEY},fetchImpl);
+    const client=createOpsClient({actorId:env.VRIXORA_OPS_ACTOR_ID,projectId:env.VRIXORA_OPS_PROJECT_ID,accessToken:env.VRIXORA_OPS_ACCESS_TOKEN,publishableKey:env.VRIXORA_OPS_PUBLISHABLE_KEY,transportMode:env.VRIXORA_OPS_TRANSPORT_MODE},fetchImpl);
     const result=await client.execute(op,payload.input??{},payload.authorization);
     stdout.write(JSON.stringify({ok:true,operation:op,result})+'\n');return 0;
   } catch(error){
