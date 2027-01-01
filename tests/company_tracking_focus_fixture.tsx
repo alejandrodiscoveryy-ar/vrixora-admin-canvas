@@ -9,5 +9,6 @@ const calls:{lists:number;positions:string[]}={lists:0,positions:[]};
 (globalThis as unknown as {trackingFixture:typeof calls}).trackingFixture=calls;
 const load=async():Promise<TrackingSnapshot>=>{calls.lists++;return {routes,own_fleet_enabled:true,truncated:false}};
 const position=async(route:TrackingRoute)=>{calls.positions.push(route.id);return {...p,accuracy_m:20,captured_at:new Date().toISOString()}};
-function App(){const [open,setOpen]=useState(true);return <><button onClick={()=>setOpen(false)}>Salir de seguimiento</button>{open&&<CompanyTrackingMap load={load} loadPosition={position}/>}</>}
+const history=async():Promise<TrackingSnapshot>=>{calls.lists++;return {own_fleet_enabled:false,truncated:false,owner_reference_available:true,routes:[{id:id(3),company_id:id(10),company_name:"Empresa fixture",mode:"contracted",driver_name:"Conductor histórico",route_ordinal:1,state:"completed",geometry:[],pickup:null,stops:[],distance_m:null,duration_s:null,gps:null,manual:true,service_date:"2026-12-30",assigned:15,delivered:11,not_performed:4}]}};
+function App(){const [open,setOpen]=useState(true),[past,setPast]=useState(false);return <><button onClick={()=>setOpen(false)}>Salir de seguimiento</button><button onClick={()=>{setOpen(true);setPast(true)}}>Abrir historial</button>{open&&(past?<CompanyTrackingMap key="history" load={history} historyDay="2026-12-30" initialSelected={id(3)}/>:<CompanyTrackingMap load={load} loadPosition={position}/>)}</>}
 createRoot(document.getElementById("root")!).render(<App/>);
