@@ -80,4 +80,13 @@ try{
  await finance.getByRole('button',{name:'Revisar operación'}).click();await finance.getByRole('region',{name:'Vista previa'}).waitFor();assert.deepEqual((await finance.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['finance-topup-state']);
  await finance.getByLabel('Confirmo que coincide con la instrucción autorizada.').check();await finance.getByRole('button',{name:'Ejecutar una vez'}).click();await finance.getByText(/Confirmado mediante nueva lectura/).waitFor();
  assert.deepEqual((await finance.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['finance-topup-state','finance-topup-state','finance-confirm-verified-topup','finance-topup-state']);await finance.close();
+
+ const directory=await browser.newPage();await directory.goto(url+'?mode=directory');await directory.getByText('Sesión verificada').waitFor();
+ await directory.getByRole('combobox',{name:'Acción'}).selectOption('directory-driver-contact-update');
+ await directory.getByLabel('ID de conductor',{exact:true}).fill('00000000-0000-4000-8000-000000000002');
+ await directory.getByLabel('Nombre actual comprobado').fill('Conductor anterior');await directory.getByLabel('Teléfono actual comprobado').fill('+5355555555');await directory.getByLabel('Nombre corregido').fill('Conductor corregido');await directory.getByLabel('Teléfono internacional corregido').fill('+5355555557');
+ await directory.getByLabel('Motivo y referencia real').fill('Solicitud verificada');await directory.getByLabel('Identidad del conductor y solicitud de corrección verificadas').selectOption('true');await directory.getByLabel('Referencia de autorización de Alejandro').fill('Orden fixture 123');
+ await directory.getByRole('button',{name:'Revisar operación'}).click();await directory.getByRole('region',{name:'Vista previa'}).waitFor();assert.deepEqual((await directory.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['directory-driver-contact-state']);
+ await directory.getByLabel('Confirmo que coincide con la instrucción autorizada.').check();await directory.getByRole('button',{name:'Ejecutar una vez'}).click();await directory.getByText(/Confirmado mediante nueva lectura/).waitFor();
+ assert.deepEqual((await directory.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['directory-driver-contact-state','directory-driver-contact-state','directory-driver-contact-update','directory-driver-contact-state']);await directory.close();
 }finally{await browser.close();}
