@@ -13,10 +13,10 @@ try{
  assert.equal(await page.locator("svg path[aria-label='Secuencia de paradas, no trazado vial']").count(),1,"configured stop order is visible without inventing roads");
  const counts=()=>page.evaluate(()=>({lists:window.trackingFixture.lists,positions:[...window.trackingFixture.positions]}));
  assert.equal((await counts()).lists,1);assert.equal((await counts()).positions.length,0);
- await page.getByRole("button",{name:"Entrega 1 de Conductor 1",exact:true}).click();await page.clock.runFor(150);
- const directPopup=page.getByRole("region",{name:"Entrega 1"});await directPopup.getByText("Destinatario ejecución fixture",{exact:true}).waitFor();assert.match(await directPopup.innerText(),/Dirección registrada fixture[\s\S]*Teléfono sin registrar/);await directPopup.getByRole("button",{name:"Cerrar ficha de entrega"}).click();
  await page.locator(".company-tracking-sidebar").getByRole("button",{name:/^Conductor 1/}).click();
  await page.waitForFunction(()=>window.trackingFixture.positions.length===1);
+ await page.getByRole("button",{name:"Entrega 1 de Conductor 1",exact:true}).click();await page.clock.runFor(150);
+ const directPopup=page.getByRole("region",{name:"Entrega 1"});await directPopup.getByText("Destinatario ejecución fixture",{exact:true}).waitFor();assert.match(await directPopup.innerText(),/Dirección registrada fixture[\s\S]*Teléfono sin registrar/);await directPopup.getByRole("button",{name:"Cerrar ficha de entrega"}).click();
  await page.clock.runFor(8000);
  await page.waitForFunction(()=>window.trackingFixture.positions.length===2);
  assert.equal((await counts()).lists,1);assert.ok((await counts()).positions.every(id=>id.endsWith("001")));
