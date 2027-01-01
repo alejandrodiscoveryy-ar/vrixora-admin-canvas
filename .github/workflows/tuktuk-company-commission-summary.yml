@@ -1,0 +1,32 @@
+name: Direct company commission reporting candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-commission-summary-v1-candidate.sql'
+      - 'supabase/verification/company_commission_summary_fixture.sql'
+      - 'src/features/admin/AgencyCommissionCollections.tsx'
+      - '.github/workflows/tuktuk-company-commission-summary.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: direct_commission_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disposable database commission summary
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: direct_commission_fixture
+          PGPASSWORD: fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/company_commission_summary_fixture.sql
