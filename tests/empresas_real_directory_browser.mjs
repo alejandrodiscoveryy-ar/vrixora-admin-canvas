@@ -3,8 +3,8 @@ import {createRequire} from "node:module";
 const {chromium}=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE)("playwright");
 const browser=await chromium.launch({headless:true,...(process.env.EMPRESAS_CHROMIUM?{executablePath:process.env.EMPRESAS_CHROMIUM}:{})});
 try{
- for(const width of [360,390,768,1440])for(const theme of ["light","dark"]){
- const page=await browser.newPage({viewport:{width,height:900}}),errors=[];
+ for(const width of [360,390,768,1345,1440])for(const theme of ["light","dark"]){
+ const page=await browser.newPage({viewport:{width,height:width===1345?630:900}}),errors=[];
  page.on("pageerror",e=>errors.push(e.message));
  await page.goto(process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937");
  await page.evaluate(t=>document.documentElement.classList.toggle("dark",t==="dark"),theme);
@@ -29,6 +29,7 @@ try{
  assert.equal(await profile.locator(".company-terms-group").count(),3);
  assert.equal(await profile.locator('.company-summary-terms [data-kpi-tone="primary"]').count(),0);
  const chart=page.locator(".company-operation-chart");
+ assert.equal(await chart.locator(".company-outcome-ring circle[stroke-dasharray]").count(),3,"only positive result segments drawn");
  assert.match(await chart.innerText(),/44%[\s\S]*25 entregas asignadas[\s\S]*Entregadas confirmadas\s+11[\s\S]*No realizadas\s+4[\s\S]*Por confirmar\s+10/);
  assert.equal(await page.getByRole("button",{name:"Acceso",exact:true}).count(),0);
  const access=page.getByRole("button",{name:"Gestionar acceso"});
@@ -50,9 +51,14 @@ try{
  if(bounds.w>=850){
  assert.ok(Math.abs(bounds.identity.top-bounds.commercial.top)<2&&Math.abs(bounds.commercial.top-bounds.activity.top)<2,"all three columns aligned");
  assert.ok(bounds.identity.right<bounds.commercial.left&&bounds.commercial.right<bounds.activity.left,"agreement centered between identity and activity");
- assert.ok(Math.abs(bounds.identity.left-bounds.access.left)<2&&bounds.access.top>=bounds.identity.bottom,"access below identity");
- assert.ok(Math.abs(bounds.activity.left-bounds.results.left)<2&&bounds.results.top>=bounds.activity.bottom,"delivery chart below activity");
+ assert.ok(Math.abs(bounds.identity.left-bounds.access.left)<2&&bounds.access.top-bounds.identity.bottom<=12&&bounds.access.top>=bounds.identity.bottom,"access directly below identity");
+ assert.ok(Math.abs(bounds.activity.left-bounds.results.left)<2&&bounds.results.top-bounds.activity.bottom<=12&&bounds.results.top>=bounds.activity.bottom,"delivery chart directly below activity");
  }else assert.ok(bounds.access.top>=bounds.identity.bottom&&bounds.commercial.top>=bounds.access.bottom&&bounds.activity.top>=bounds.commercial.bottom&&bounds.results.top>=bounds.activity.bottom,"mobile sections stack in logical order");
+ const navColors=await page.locator(".company-360-nav").evaluate(e=>({nav:getComputedStyle(e).backgroundColor,active:getComputedStyle(e.querySelector("[aria-pressed=true]")).backgroundColor,card:getComputedStyle(document.querySelector(".company-summary-identity")).backgroundColor}));
+ assert.notEqual(navColors.nav,navColors.card,"navigation visibly distinct from information cards");assert.notEqual(navColors.active,navColors.nav,"active tab visibly distinct");
+ const blank=await activity.evaluate(e=>e.getBoundingClientRect().bottom-e.querySelector(".company-360-grid").getBoundingClientRect().bottom);
+ assert.ok(blank>=0&&blank<=16,`activity has only normal bottom padding: ${blank}px`);
+ if(bounds.w>=850)assert.ok(bounds.activity.height<200,"compact desktop activity");
  assert.ok((await chart.innerText()).includes("Asignadas en jornadas abiertas, aún sin resultado confirmado."));
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"summary overflow");
  assert.equal(await page.evaluate(()=>window.journalWrites.length+window.commissionWrites.length),0);
