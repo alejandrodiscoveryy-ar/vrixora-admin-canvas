@@ -32,6 +32,10 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
   perform app_private.require_project_permission(target_project_id,'marketplace.view');
   return jsonb_build_object('driver',jsonb_build_object('user_id',target_driver_user_id,'project_id',target_project_id,'status','active','private','secret'),'account',jsonb_build_object('id',target_driver_user_id,'display_name','Driver','private','secret'),'jobs_summary',jsonb_build_object('total',2));
  end$$;
+ create function public.admin_get_marketplace_driver_record(target_project_id uuid,target_driver_user_id uuid,target_limit integer,target_before_created_at timestamptz,target_before_job_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
+  perform app_private.require_project_permission(target_project_id, 'marketplace.view');
+  return jsonb_build_object('summary',jsonb_build_object('services',2,'completed',1,'rating_count',0,'incidents',0),'items',jsonb_build_array('private'));
+ end$$;
  create function public.admin_get_marketplace_driver_financial_360(target_project_id uuid,target_driver_user_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
   perform app_private.require_project_permission(
     target_project_id,
@@ -48,14 +52,19 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
  await db.exec(sql);
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('test.actor',$1,false)",[v]);};
  const grant=(action,on=true,who=delegate)=>db.query('select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,$4,now()+interval \'1 day\')',[project,who,action,on]);
- const call=(action,args,key=req,pid=project)=>db.query('select public.vrixora_delegated_operator_call_v1($1,$2,$3,$4::jsonb) as result',[pid,action,key,JSON.stringify(args)]).then(r=>r.rows[0].result);
- await actor(delegate);await assert.rejects(call('company-profile',{p_company:company}),/DELEGATED_ACTION_DENIED/);
+ const call=(action,args,key=req,pid=project,ref=action==='company-rename'?'Orden fixture 123':null)=>db.query('select public.vrixora_delegated_operator_call_v1($1,$2,$3,$4::jsonb,$5) as result',[pid,action,key,JSON.stringify(args),ref]).then(r=>r.rows[0].result);
+ await actor(delegate);await assert.rejects(call('company-profile',{p_company:company}),/DELEGATED_CONSOLE_DISABLED/);
+ await assert.rejects(db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]),/DELEGATED_OWNER_REQUIRED/);
  await assert.rejects(grant('company-profile'),/DELEGATED_OWNER_REQUIRED/);
  await actor(owner);await grant('company-profile');await grant('company-rename');await grant('driver-summary');
+ assert.equal((await db.query('select public.vrixora_owner_delegated_console_status_v1($1) as r',[project])).rows[0].r.enabled,false);
+ await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
  await assert.rejects(grant('members.manage'),/DELEGATED_ACTION_UNKNOWN/);
  await assert.rejects(grant('company-profile',true,owner),/DELEGATED_OWNER_REQUIRED/);
  await assert.rejects(db.query('select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval \'31 days\')',[project,delegate,'company-contact']),/DELEGATED_IDENTITY_OR_LEASE_INVALID/);
  await actor(delegate);
+ assert.equal((await db.query('select public.vrixora_delegated_console_status_v1($1) as r',[project])).rows[0].r.actions.includes('company-rename'),true);
+ await assert.rejects(db.query('select public.vrixora_owner_delegated_console_status_v1($1)',[project]),/DELEGATED_OWNER_REQUIRED/);
  assert.equal((await call('company-profile',{p_company:company})).name,'Empresa');
  await assert.rejects(call('company-profile',{p_company:company}),/duplicate key/);
  await assert.rejects(db.query('select public.admin_tuktuk_company_profile_v2($1,$2)',[project,company]),/DENIED/);
@@ -65,12 +74,13 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
  await assert.rejects(call('company-profile',{p_company:company,p_project:project},other),/DELEGATED_ARGUMENTS_INVALID/);
  await assert.rejects(call('company-profile',{p_company:other},other),/DELEGATED_TARGET_INVALID/);
  await assert.rejects(call('company-contact',{p_company:company},other),/DELEGATED_ACTION_DENIED/);
- await assert.rejects(call('company-profile',{p_company:company},other,other),/DELEGATED_ACTION_DENIED/);
+ await assert.rejects(call('company-profile',{p_company:company},other,other),/DELEGATED_CONSOLE_DISABLED/);
  const rename={p_company:company,p_expected:1,p_name:'Nuevo'};
+ await assert.rejects(call('company-rename',rename,other,project,null),/DELEGATED_AUTHORIZATION_REFERENCE_REQUIRED/);
  assert.equal((await call('company-rename',rename,other)).version,2);
  await assert.rejects(call('company-rename',rename,'00000000-0000-4000-8000-000000000031'),/STALE/);
  const d=await call('driver-summary',{target_driver_user_id:outsider},'00000000-0000-4000-8000-000000000032');
- assert.equal(d.account.display_name,'Driver');assert.ok(!JSON.stringify(d).includes('secret'));
+ assert.equal(d.account.display_name,'Driver');assert.equal(d.jobs_summary.services,2);assert.equal(d.jobs_summary.completed,1);assert.ok(!JSON.stringify(d).includes('secret'));
  await assert.rejects(call('driver-wallet',{target_driver_user_id:outsider},'00000000-0000-4000-8000-000000000033'),/DELEGATED_ACTION_DENIED/);
  await assert.rejects(db.query('select public.admin_get_marketplace_driver_360($1,$2)',[project,outsider]),/DENIED/);
  await actor(owner);await grant('driver-wallet');await grant('company-rename',false);
@@ -81,9 +91,12 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
  assert.equal((await db.query('select count(*)::int as n from app_private.vrixora_delegated_operator_scope_v1')).rows[0].n,0);
  assert.equal((await db.query('select count(*)::int as n from public.project_members')).rows[0].n,1);
  assert.equal((await db.query('select actor from app_private.fixture_business_audit')).rows[0].actor,delegate);
+ assert.equal((await db.query("select authorization_reference from app_private.vrixora_delegated_operator_audit_v1 where action='company-rename' and event='execute'")).rows[0].authorization_reference,'Orden fixture 123');
  assert.equal((await db.query("select count(*)::int as n from app_private.vrixora_delegated_operator_audit_v1 where event='execute'")).rows[0].n,4);
  await actor(owner);assert.equal((await db.query('select public.admin_tuktuk_company_profile_v2($1,$2) as r',[project,company])).rows[0].r.name,'Nuevo');
  await db.exec('reset role');await db.query('update app_private.vrixora_delegated_operator_grants_v1 set expires_at=now()-interval \'1 sec\' where actor_id=$1 and action=\'company-profile\'',[delegate]);
  await actor(delegate);await assert.rejects(call('company-profile',{p_company:company},'00000000-0000-4000-8000-000000000035'),/DELEGATED_ACTION_DENIED/);
+ await actor(owner);await db.query('select public.vrixora_owner_set_delegated_console_v1($1,false)',[project]);
+ await actor(delegate);await assert.rejects(call('driver-wallet',{target_driver_user_id:outsider},'00000000-0000-4000-8000-000000000036'),/DELEGATED_CONSOLE_DISABLED/);
  }finally{await db.close();}
 });

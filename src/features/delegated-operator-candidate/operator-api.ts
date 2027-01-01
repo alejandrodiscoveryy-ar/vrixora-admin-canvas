@@ -3,9 +3,10 @@ import {ACTIONS,PROJECT_ID} from './console-model.mjs';
 type Args=Readonly<Record<string,string|number|boolean|null>>;
 export interface OperatorAPI {
  actor():Promise<string|null>;
+ status(actor:string):Promise<{enabled:boolean;actions:string[]}>;
  signIn():Promise<void>;
  signOut():Promise<void>;
- call(actor:string,action:string,args:Args,requestId:string):Promise<unknown>;
+ call(actor:string,action:string,args:Args,requestId:string,authorizationReference?:string):Promise<unknown>;
 }
 // Unmounted source candidate: activation requires a separate route, allowlisted
 // callback, reviewed gateway deployment and owner-created dedicated identity.
@@ -21,7 +22,9 @@ function publicKey(key:string):boolean{
   return claims.role==='anon'&&claims.ref==='vvxvnywzgtqhlaqpxyqh';
  }catch{return false;}
 }
+export const operatorBuildEnabled=()=>import.meta.env.VITE_VRIXORA_OPERATOR_CONSOLE_ENABLED==='true';
 export function createOperatorAPI():OperatorAPI|null{
+ if(!operatorBuildEnabled())return null;
  if(typeof window==='undefined'||window.location.pathname!==CALLBACK)return null;
  const configured=import.meta.env.VITE_SUPABASE_URL;
  const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -29,14 +32,15 @@ export function createOperatorAPI():OperatorAPI|null{
  const client:SupabaseClient=createClient(URL,key,{auth:{storageKey:'vrixora-dedicated-operator-auth-v1',flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  return {
   async actor(){const {data,error}=await client.auth.getUser();return error?null:data.user?.id??null;},
+  async status(actor){const {data:user,error:authError}=await client.auth.getUser();if(authError||user.user?.id!==actor)return {enabled:false,actions:[]};const {data,error}=await client.rpc('vrixora_delegated_console_status_v1',{p_project:PROJECT_ID});if(error||data?.enabled!==true||!Array.isArray(data.actions))return {enabled:false,actions:[]};return {enabled:true,actions:data.actions.filter((x:unknown)=>typeof x==='string'&&Object.hasOwn(ACTIONS,x))};},
   async signIn(){const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+CALLBACK,queryParams:{prompt:'select_account'}}});if(error)throw Error('NO_SE_PUDO_INICIAR_SESIÓN');},
   async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw Error('NO_SE_PUDO_CERRAR_SESIÓN');},
-  async call(actor,action,args,requestId){
+  async call(actor,action,args,requestId,authorizationReference){
    if(!Object.hasOwn(ACTIONS,action))throw Error('ACCIÓN_NO_DISPONIBLE');
    const {data:user,error:authError}=await client.auth.getUser();
    if(authError||user.user?.id!==actor)throw Error('SESIÓN_NO_VERIFICADA');
    // No direct/legacy fallback; candidate gateway is the sole operational entry.
-   const {data,error}=await client.rpc('vrixora_delegated_operator_call_v1',{p_project:PROJECT_ID,p_action:action,p_request:requestId,p_args:args});
+   const {data,error}=await client.rpc('vrixora_delegated_operator_call_v1',{p_project:PROJECT_ID,p_action:action,p_request:requestId,p_args:args,...(ACTIONS[action].write?{p_authorization_ref:authorizationReference}:{})});
    if(error)throw Error('OPERACIÓN_NO_CONFIRMADA');
    return data;
   },

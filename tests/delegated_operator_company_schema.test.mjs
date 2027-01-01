@@ -1,6 +1,5 @@
-// In-memory canonical Empresas migrations, not production. Minimal shared
-// prerequisites are fixture-shaped; financial/driver bodies loaded to verify
-// candidate patch anchors, not executed against missing marketplace tables.
+// In-memory canonical Empresas migrations and real marketplace read functions.
+// Shared prerequisites are fixture-shaped; no deployed full schema or real records.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -22,6 +21,22 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  create table public.project_exchange_settings(project_id uuid primary key,base_currency text,charge_currency text,auto_currency text,auto_sync_enabled boolean,rate_mode text,rate_source text,last_auto_sync_status text,current_rate numeric,rate_updated_at timestamptz);
  create table public.profiles(id uuid primary key,display_name text);
  create table public.driver_profiles(project_id uuid,user_id uuid,status text,primary key(project_id,user_id));
+ create table public.driver_vehicle_assignments(project_id uuid,driver_user_id uuid,vehicle_id uuid,created_at timestamptz);
+ create table public.vehicles(project_id uuid,id uuid);
+ create table public.vehicle_services(project_id uuid,vehicle_id uuid,service_code text);
+ create table public.marketplace_work_trials(project_id uuid,user_id uuid);
+ create table public.jobs(id uuid,project_id uuid,assigned_driver_user_id uuid,status text,is_test boolean default false,test_deleted_at timestamptz,created_at timestamptz default now(),service_code text,final_price numeric,currency text,service_request_id uuid);
+ create table public.service_requests(id uuid,project_id uuid,origin_text text,destination_text text);
+ create table public.marketplace_driver_customer_ratings(id uuid,project_id uuid,job_id uuid,driver_user_id uuid,stars integer,created_at timestamptz default now());
+ create table public.project_referral_codes(project_id uuid,user_id uuid,code text);
+ create table public.referral_relationships(project_id uuid,referrer_user_id uuid);
+ create table public.marketplace_referral_rewards(project_id uuid,referrer_user_id uuid,id uuid,qualified_at timestamptz);
+ create table public.wallet_transactions(project_id uuid,user_id uuid,id uuid,created_at timestamptz,transaction_type text,real_delta numeric,promotional_delta numeric,impulsa_delta numeric,amount_delta numeric,balance_after numeric);
+ create table public.commission_reservations(project_id uuid,user_id uuid,status text,amount numeric,real_reserved_amount numeric,promotional_reserved_amount numeric,credit_reserved_amount numeric,impulsa_reserved_amount numeric);
+ create table public.topups(project_id uuid,user_id uuid,id uuid,requested_at timestamptz,private_note text);
+ create table public.marketplace_financial_documents(project_id uuid,user_id uuid,id uuid,issued_at timestamptz,private_note text);
+ create table app_private.marketplace_cash_refunds(project_id uuid,user_id uuid,id uuid,amount numeric,currency text,status text,created_at timestamptz,paid_at timestamptz,reason text,payment_reference text,topup_id uuid,ledger_transaction_id uuid);
+ create table app_private.marketplace_impulsa_withdrawals(project_id uuid,user_id uuid,amount numeric,status text);
  insert into auth.users values ('${owner}','owner@example.test',now(),null,false,null),('${delegate}','delegate@example.test',now(),null,false,null),('${driver}','driver@example.test',now(),null,false,null);
  insert into public.projects values('${project}','${owner}','tuktuk-control');
  insert into public.project_members values('${project}','${owner}','owner');
@@ -29,22 +44,37 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  insert into public.driver_profiles values('${project}','${driver}','active');
  `);
  for(const file of ['20261229224243_tuktuk_company_access_only_disabled_pilot.sql','20261229231604_tuktuk_company_contact_admin_only_v1.sql','20261231131401_tuktuk_company_manual_register_v1.sql','20261231141602_tuktuk_company_manual_cancel_v1.sql','20261231142403_tuktuk_company_profile_terms_v2.sql','20261231155557_tuktuk_company_manual_assignment_adjustment_v1.sql'])await db.exec(await read('supabase/migrations/'+file));
- // Verify the candidate's real source anchors with exact definitions, not
- // simulated guard text. Their complete dependent schemas aren't installed.
- const loadFunction=async(file,name)=>{const text=await read('supabase/migrations/'+file);const match=text.match(new RegExp('create or replace function public\\.'+name+'\\([\\s\\S]+?\\$function\\$;','i'));if(!match)throw Error('Canonical definition missing: '+name);await db.exec('set check_function_bodies=off;'+match[0]+';set check_function_bodies=on;');};
+ // Install actual source bodies, with fixture-shaped dependency tables.
+ const loadFunction=async(file,name,schema='public')=>{const text=await read('supabase/migrations/'+file);const match=text.match(new RegExp('create (?:or replace )?function '+schema+'\\.'+name+'\\([\\s\\S]+?(?:\\$function\\$|\\$\\$);','i'));if(!match)throw Error('Canonical definition missing: '+name);await db.exec(match[0]);};
+ await loadFunction('20261114215438_marketplace_wallet_credit_engine_staged.sql','wallet_withdrawal_hold','app_private');
+ await loadFunction('20261129234350_marketplace_voluntary_cash_refunds_v1.sql','marketplace_cash_refund_hold','app_private');
+ await loadFunction('20261129234350_marketplace_voluntary_cash_refunds_v1.sql','marketplace_wallet_reserved_balance','app_private');
+ await loadFunction('20261129234350_marketplace_voluntary_cash_refunds_v1.sql','marketplace_wallet_source_balances','app_private');
+ await loadFunction('20261130180416_marketplace_refund_history_projection_v1.sql','cash_refund_balance_snapshot_v1','app_private');
  await loadFunction('20261004180756_tuktuk_2_0_driver_360.sql','admin_get_marketplace_driver_360');
  await loadFunction('20261130180416_marketplace_refund_history_projection_v1.sql','admin_get_marketplace_driver_financial_360');
+ await loadFunction('20270101143236_marketplace_driver_activity_outcomes_v1.sql','admin_get_marketplace_driver_record');
  await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
+ await db.exec(`
+ insert into public.service_requests values('00000000-0000-4000-8000-000000000090','${project}','Private origin','Private destination');
+ insert into public.jobs(id,project_id,assigned_driver_user_id,status,is_test,test_deleted_at,service_request_id)
+ select gen_random_uuid(),'${project}','${driver}',status,is_test,deleted,'00000000-0000-4000-8000-000000000090'
+ from (values('settled',false,null::timestamptz),('completed',false,null::timestamptz),('settled',true,null::timestamptz),('settled',true,now()),('cancelled_by_driver',false,null::timestamptz),('cancelled_by_customer',false,null::timestamptz),('accepted',false,null::timestamptz)) v(status,is_test,deleted);
+ insert into public.wallet_transactions values('${project}','${driver}',gen_random_uuid(),now(),'topup',1955.15,0,0,1955.15,1955.15);
+ insert into public.commission_reservations values('${project}','${driver}','open',1633.20,1633.20,0,0,0);
+ insert into public.topups values('${project}','${driver}',gen_random_uuid(),now(),'private bank reference');
+ `);
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('test.actor',$1,false)",[v]);};
  await actor(owner);
  const company=(await db.query("select public.tuktuk_company_manual_create_v1($1,'Empresa fixture',200,50,300000) as c",[project])).rows[0].c;
  const day=(await db.query("select public.tuktuk_company_manual_add_day_v1($1,$2,gen_random_uuid(),timezone('America/Havana',now())::date,$3,10) as d",[project,company,driver])).rows[0].d;
  const regular=(await db.query("select public.tuktuk_company_save_contract($1,null,'Regular fixture',250,1500) as r",[project])).rows[0].r.company_id;
- for(const action of ['company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal']){
+ for(const action of ['company-profile','company-contract-history','company-journals','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal','driver-summary','driver-wallet']){
   await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,action]);
  }
+ await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
  await actor(delegate);
- const call=(action,args)=>db.query('select public.vrixora_delegated_operator_call_v1($1,$2,gen_random_uuid(),$3::jsonb) as result',[project,action,JSON.stringify(args)]).then(r=>r.rows[0].result);
+ const call=(action,args)=>db.query('select public.vrixora_delegated_operator_call_v1($1,$2,gen_random_uuid(),$3::jsonb,$4) as result',[project,action,JSON.stringify(args),['company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal'].includes(action)?'Orden fixture verificada':null]).then(r=>r.rows[0].result);
  assert.equal((await call('company-profile',{p_company:company})).manual_terms.driver_usd_cents,200);
  assert.equal((await call('company-rename',{p_company:regular,p_expected:1,p_name:'Regular revisada'})).version,2);
  assert.equal((await call('company-contact',{p_company:regular,p_expected:0,p_email:'contact@example.test',p_phone:'+5355555555'})).version,1);
@@ -56,6 +86,13 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  assert.equal(await call('company-adjust-journal',{p_company:company,p_day:day,p_key:k2,p_expected:0,p_assigned:8,p_reason:'Llegaron ocho paquetes'}),1);
  assert.equal(await call('company-record-journal',{p_company:company,p_day:day,p_key:k3,p_expected:1,p_delivered:8,p_not_performed:0,p_closed:true,p_agency:null,p_driver:null,p_helper:null,p_note:''}),2);
  const result=(await call('company-journals',{p_company:company}))[0];assert.equal(result.assigned_original,10);assert.equal(result.assigned,8);assert.equal(result.closed,true);assert.equal(result.driver_paid_usd_cents,null);
+ const summary=await call('driver-summary',{target_driver_user_id:driver});
+ assert.equal(summary.jobs_summary.services,5);assert.equal(summary.jobs_summary.completed,2);assert.equal(summary.jobs_summary.test_services,1);assert.equal(summary.jobs_summary.cancelled_by_driver,1);
+ assert.ok(!JSON.stringify(summary).includes('Private origin'));
+ const wallet=await call('driver-wallet',{target_driver_user_id:driver});
+ assert.equal(wallet.wallet.real_balance,1955.15);assert.equal(wallet.wallet.real_reserved_balance,1633.2);assert.equal(wallet.wallet.real_available_balance,321.95);
+ assert.ok(!JSON.stringify(wallet).includes('private bank reference'));
+ await assert.rejects(db.query('select public.admin_get_marketplace_driver_financial_360($1,$2)',[project,driver]),/DENIED/);
  await assert.rejects(db.query("select public.admin_tuktuk_company_profile_v2($1,$2)",[project,company]),/FORBIDDEN/);
  await assert.rejects(db.query("select public.admin_tuktuk_company_prepare_access_v2($1,$2,'driver@example.test')",[project,company]),/FORBIDDEN/);
  await assert.rejects(db.query("select public.tuktuk_company_invite($1,'driver@example.test',48)",[company]),/FORBIDDEN/);

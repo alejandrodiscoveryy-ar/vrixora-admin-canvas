@@ -84,7 +84,7 @@ export function createTransport(config, fetchImpl = fetch) {
     return actorId;
   }
   // Internal transport; no generic RPC method on SDK or CLI. Project binding is injected here.
-  async function rpc(name,args={},requestKey) {
+  async function rpc(name,args={},requestKey,authorizationReference) {
     const write=WRITE_RPCS.has(name);
     if (!write && !READ_RPCS.has(name)) throw new OpsError('OPERATION_NOT_ALLOWLISTED');
     if (Object.hasOwn(args,'target_project_id') || Object.hasOwn(args,'p_project_id') || Object.hasOwn(args,'p_project') || Object.hasOwn(args,'target_project_slug')) throw new OpsError('PROJECT_OVERRIDE_FORBIDDEN');
@@ -93,7 +93,7 @@ export function createTransport(config, fetchImpl = fetch) {
       // Gateway's audit receipt key is separate from business idempotency key.
       // Never retry ambiguous requests or fall back to canonical/admin session.
       const receipt=randomUUID();
-      return request('/rest/v1/rpc/vrixora_delegated_operator_call_v1','POST',{p_project:projectId,p_action:action,p_request:receipt,p_args:args},{write,requestKey:requestKey??receipt});
+      return request('/rest/v1/rpc/vrixora_delegated_operator_call_v1','POST',{p_project:projectId,p_action:action,p_request:receipt,p_args:args,...(write?{p_authorization_ref:authorizationReference}: {})},{write,requestKey:requestKey??receipt});
     }
     const project = ['marketplace_server_time_v1','tuktuk_company_contract_history'].includes(name)?{} : name.includes('marketplace_scheduled_') ? {p_project_id:projectId} : name.includes('tuktuk_company_') ? {p_project:projectId} : name === 'list_marketplace_published_modalities_v2' ? {target_project_slug:'tuktuk-control'} : {target_project_id:projectId};
     return request(`/rest/v1/rpc/${name}`,'POST',{...project,...args},{write,requestKey});
