@@ -10,6 +10,7 @@ const release=src('vrixora-delegated-release-profile-read-v1-candidate.sql');
 const nextReads=src('vrixora-delegated-release-next-reads-v1-candidate.sql');
 const operationalReads=src('vrixora-delegated-operational-reads-v1-candidate.sql');
 const transport=src('vrixora-delegated-transport-v1-candidate.sql');
+const careRelease=src('vrixora-delegated-release-care-v1-candidate.sql');
 const companyWrites=src('vrixora-delegated-release-company-writes-v1-candidate.sql');
 const hash=s=>createHash('md5').update(s).digest('hex');
 function sourceBody(sql,name){
@@ -133,6 +134,43 @@ const transportDependencies=[
  ["public.admin_publish_marketplace_whatsapp_accepted_job(uuid,uuid,uuid)","f75b501d456107a9a37de7920955d715",true,"v",true,false],
  ["public.admin_record_marketplace_scheduled_customer_confirmation(uuid,uuid,integer,timestamp with time zone,text)","66e85496911d92f58bcd068450260901",true,"v",true,false]
 ];
+const installedTransportDependencies=[
+ ["app_private.admin_list_marketplace_scheduled_assignments(uuid)","1abf74ecc39c401a271fcbd596a26e14",true,"s",false,false],
+ ["app_private.admin_list_marketplace_scheduled_drivers(uuid,text)","6cb4d46a28b22911c42e26107a823251",true,"s",false,false],
+ ["app_private.marketplace_scheduled_admin_actor(uuid)","dd7470f7b18df82b22482e541309ab90",false,"s",false,false],
+ ["app_private.marketplace_scheduled_pilot_driver_live(uuid,uuid)","9244b763e248a822b554125199fed618",false,"s",false,false],
+ ["app_private.marketplace_scheduled_pilot_member(uuid,uuid,text)","70b05910715894f9d7b0312bb04ee393",false,"s",false,false],
+ ["app_private.marketplace_scheduled_pilot_write()","0a3535e2d5ae06c77d7bc50c15c88c17",true,"v",false,false],
+ ["app_private.marketplace_scheduled_unscoped_admin_actor(uuid)","d38abcdae9e762b754aca7bbc8b99860",false,"s",false,false],
+ ["app_private.require_marketplace_care_manual_admin(uuid)","ecbd0a6add4adb33195488e321dcd99a",false,"v",false,false],
+ ["app_private.vrixora_guard_care_route_ticket_v1()","29aa85ebb4a33ec2de8831187dd6a38f",true,"v",false,false],
+ ["app_private.vrixora_lock_live_route_grant_v1(uuid,uuid,text)","62ec7ed61d10b71a9594c5c96ac1dccb",true,"v",false,false],
+ ["app_private.vrixora_valid_care_point_v1(jsonb)","d7fad4217c6f8e5e5af52833a53216ef",false,"i",false,false],
+ ["public.admin_confirm_marketplace_care_quote_attested(uuid,uuid,text,text,boolean)","fa7c328528cbfe45bb8f198f1339fed1",true,"v",true,false],
+ ["public.admin_create_marketplace_scheduled_assignment(uuid,uuid,uuid,text,numeric,numeric,text,numeric,numeric,text,timestamp with time zone,integer,integer,text,uuid)","1045a60fd1b78500ce2028666521565d",true,"v",true,false],
+ ["public.admin_get_marketplace_job_detail(uuid,uuid)","a74a58f3788df411183ef6e0c2fff412",true,"v",true,false],
+ ["public.admin_list_marketplace_scheduled_assignments(uuid)","f791602cfad098b6eeda4bc51bb2f478",true,"s",true,false],
+ ["public.admin_list_marketplace_scheduled_drivers(uuid,text)","698cfabef3f4e7752accd124350161c0",true,"s",true,false],
+ ["public.admin_list_marketplace_whatsapp_quotes(uuid)","f27f7af070d6f7ceb48ea540c43fde93",true,"v",true,false],
+ ["public.admin_lookup_marketplace_care_customer(uuid,text)","35c9d02a8994378f26852ccd5a1c46d7",true,"v",true,false],
+ ["public.admin_mark_marketplace_whatsapp_quote_sent(uuid,uuid)","5ad396d92c26b7a8988335758ec6ae4f",true,"v",true,false],
+ ["public.admin_marketplace_care_attested_confirmation_ready(uuid)","75ebceaf4472d3e5bda340159e5c11ce",true,"s",true,false],
+ ["public.admin_marketplace_care_manual_price_ready(uuid)","2d61e2a4aa803113ec86a76f62d36d1a",true,"s",true,false],
+ ["public.admin_marketplace_scheduled_assignments_ready(uuid)","7682aee3903c6a7f2bb9df2bcdccdca9",true,"s",true,false],
+ ["public.admin_marketplace_scheduled_route_points(uuid,uuid)","5073737885c9bd47e8ce86cae08d6b06",true,"v",true,false],
+ ["public.admin_prepare_marketplace_care_corrected_quote(uuid,uuid,uuid,uuid,numeric,text,text,text,uuid,text,numeric,text,text)","069afbc700c38f5358ea2fa73668765d",true,"v",true,false],
+ ["public.admin_prepare_marketplace_care_manual_quote(uuid,uuid,uuid,uuid,numeric,text,text,numeric,text,text)","f193c1a35dd9de34e2dc78858665aa9a",true,"v",true,false],
+ ["public.admin_prepare_marketplace_whatsapp_quote(uuid,uuid,uuid,uuid,numeric,text,text,text)","2f5a02e699c91ed11aaa1352af026803",true,"v",true,false],
+ ["public.admin_publish_marketplace_care_job(uuid,uuid,uuid,text,text,text,text,jsonb,jsonb,numeric,integer,numeric,text,numeric,text,uuid)","21a6a2d46b2937ae540247c6dc70f401",true,"v",true,false],
+ ["public.admin_publish_marketplace_care_manual_job(uuid,uuid,uuid)","d18ace79a962096b3d400d68c73b8a7b",true,"v",true,false],
+ ["public.admin_publish_marketplace_whatsapp_accepted_job(uuid,uuid,uuid)","a4560e11d7d882edd4210b536c9db4e0",true,"v",true,false],
+ ["public.admin_record_marketplace_scheduled_customer_confirmation(uuid,uuid,integer,timestamp with time zone,text)","66e85496911d92f58bcd068450260901",true,"v",true,false],
+ ["public.admin_register_marketplace_care_customer(uuid,text,text)","8512ef1e890360eb77ebd77350641a3c",true,"v",true,false],
+ ["public.service_record_marketplace_scheduled_route(uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer)","22addb0a61af64e8016eda9e005f792c",true,"v",false,true],
+ ["public.service_record_vrixora_delegated_scheduled_route_v1(uuid,uuid,uuid,uuid,numeric,numeric,numeric,numeric,integer,integer)","d5d578056685c9add19aa9550ffbc0c9",true,"v",false,true],
+ ["public.vrixora_delegated_transport_call_v1(uuid,text,uuid,jsonb,text)","e93d510fdf661716d3c2175151ad41ef",true,"v",true,false],
+ ["public.vrixora_owner_set_delegated_action_v1(uuid,uuid,text,boolean,timestamp with time zone)","50e9e1b05e932b7c888a1ed15b4576ae",true,"v",true,false]
+];
 function guard(expected){
  const values=expected.map(([signature,md5,definer,volatility,auth,service=false])=>"('"+signature+"','"+md5+"',"+definer+",'"+volatility+"',"+auth+","+service+")").join(',\n');
  return `do $rollout_guard$
@@ -165,6 +203,7 @@ const stages={
  'next-reads':()=>render(nextReads,[...installedCore,...nextReadDependencies]),
  'operational-reads':()=>render(operationalReads,[...installedCore,...nextReadDependencies,...operationalReadDependencies]),
  'company-writes':()=>render(companyWrites,[...installedReadCore,...companyWriteDependencies]),
+ 'care-release':()=>render(careRelease,[...installedReadCore.filter(x=>!x[0].startsWith('public.vrixora_owner_set_delegated_action_v1(')),...installedTransportDependencies]),
  'transport-install':()=>render(transport,[...installedReadCore,...transportDependencies]).replace('end $rollout_guard$;',`end $rollout_guard$;
  do $transport_stage$
  begin
@@ -178,5 +217,5 @@ const stages={
  end $transport_stage$;`)
 };
 const [stage,...extra]=process.argv.slice(2);
-if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
+if(!Object.hasOwn(stages,stage)||extra.length){process.stderr.write('Uso: node scripts/vrixora-ops/render-rollout.mjs bootstrap|core|profile-read|next-reads|operational-reads|company-writes|transport-install|care-release\nSolo genera SQL candidato; nunca ejecuta.\n');process.exitCode=1;}
 else process.stdout.write(stages[stage]());
