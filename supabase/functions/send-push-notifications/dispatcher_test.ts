@@ -11,7 +11,7 @@ Deno.env.set("FIREBASE_SERVICE_ACCOUNT_JSON", JSON.stringify({ project_id: "synt
   client_email: "synthetic@example.invalid", private_key: "-----BEGIN PRIVATE KEY-----\n" + encoded + "\n-----END PRIVATE KEY-----" }));
 Deno.env.set("TUKTUK_PUSH_DISPATCH_SECRET", "synthetic-dispatch-secret");
 const kinds = ["daily_exchange_rate", "exchange_rate_update", "app_announcement", "app_update", "new_subscription", "marketplace_job_available"];
-const allowedKinds = [...kinds, "marketplace_job_cancelled", "marketplace_gps_recovery", "admin_marketplace_cancellation", "admin_marketplace_new_job", "admin_marketplace_new_driver", "admin_marketplace_pending_job", "admin_marketplace_pickup", "admin_system_health"];
+const allowedKinds = [...kinds, "marketplace_job_direct_assigned", "marketplace_job_cancelled", "marketplace_gps_recovery", "admin_marketplace_cancellation", "admin_marketplace_new_job", "admin_marketplace_new_driver", "admin_marketplace_pending_job", "admin_marketplace_pickup", "admin_system_health"];
 const originalFetch = globalThis.fetch;
 function setup(events = kinds, healthEligible = true) {
   const db = new FakeAdmin(), messages: Record<string, any>[] = [], order: string[] = [];
@@ -359,6 +359,27 @@ Deno.test("Confort: missing or malformed authoritative request category defers r
       equal(db.tables.notification_outbox[0].delivery_status, "pending");
       equal(db.calls.filter(c => c.table === "jobs").length, 1);
       ok(db.calls.every(c => c.table !== "service_requests" && c.table !== "push_device_tokens"));
+    } finally { globalThis.fetch = originalFetch; }
+  }
+});
+
+Deno.test("direct assignment: only the assigned driver's client receives the alert; stale notices are skipped", async () => {
+  for (const mode of ["active", "different-driver", "cancelled", "test", "unavailable"]) {
+    const { db, messages } = setup(["marketplace_job_direct_assigned"]);
+    db.tables.notification_outbox[0].data = { job_id: "12345678-1234-4123-8123-123456789012", target_audience: "admin" };
+    db.tables.jobs[0].assigned_driver_user_id = mode === "different-driver" ? "other-driver" : "synthetic-user";
+    db.tables.jobs[0].status = mode === "cancelled" ? "cancelled_by_customer" : mode === "unavailable" ? "published" : "accepted";
+    db.tables.jobs[0].is_test = mode === "test";
+    try {
+      const summary = await (await run(db)).json();
+      equal(summary.sent, mode === "active" ? 1 : 0);
+      equal(messages.length, mode === "active" ? 1 : 0);
+      if (mode === "active") {
+        equal(messages[0].token, "synthetic-client");
+        equal(messages[0].android.notification.channel_id, "tuktuk_general");
+      } else {
+        equal(db.tables.notification_outbox[0].delivery_status, "skipped");
+      }
     } finally { globalThis.fetch = originalFetch; }
   }
 });

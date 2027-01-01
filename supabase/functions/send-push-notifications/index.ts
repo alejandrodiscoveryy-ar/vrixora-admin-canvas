@@ -48,6 +48,7 @@ const ALLOWED_KINDS = [
   "app_update",
   "new_subscription",
   "marketplace_job_available",
+  "marketplace_job_direct_assigned",
   "marketplace_job_cancelled",
   "marketplace_gps_recovery",
   "admin_marketplace_cancellation",
@@ -214,6 +215,28 @@ export default {
         await finishRow(admin, row, "skipped", "Admin notification expired");
         return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
       }
+      // A firm attested assignment has exactly one driver. Never notify another
+      // recipient or deliver a stale assignment after cancellation/reassignment.
+      if (row.kind === "marketplace_job_direct_assigned") {
+        const jobId = typeof row.data?.job_id === "string" ? row.data.job_id : null;
+        if (!jobId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+          await finishRow(admin, row, "skipped", "Invalid direct assignment id");
+          return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
+        }
+        const { data: liveJob, error: liveError } = await admin.from("jobs")
+          .select("status,assigned_driver_user_id,is_test,test_deleted_at")
+          .eq("project_id", row.project_id).eq("id", jobId).maybeSingle();
+        if (liveError) {
+          await releaseForRetry(admin, row, "Could not verify direct assignment");
+          return { sent: 0, failed: 1, skipped: 0, invalid: 0 };
+        }
+        if (!liveJob || liveJob.is_test || liveJob.test_deleted_at ||
+            liveJob.assigned_driver_user_id !== row.user_id ||
+            !["accepted", "en_route", "pickup", "in_progress"].includes(liveJob.status)) {
+          await finishRow(admin, row, "skipped", "Direct assignment no longer active");
+          return { sent: 0, failed: 0, skipped: 1, invalid: 0 };
+        }
+      }
       // Antes de enviar un aviso original o recordatorio, verificar estado REAL.
       if (row.kind === "marketplace_job_available") {
         const jobId = typeof row.data?.job_id === "string" ? row.data.job_id : null;
@@ -353,7 +376,7 @@ export default {
       }
       const targetPlatform = row.kind === "admin_system_health" || row.kind === OPEN_SCHEDULED_KIND ? "web" : typeof row.data?.target_platform === "string" ? row.data.target_platform : null;
       const requestedAudience = typeof row.data?.target_audience === "string" ? row.data.target_audience : null;
-      const targetAudience = gpsRecovery || row.kind === OPEN_SCHEDULED_KIND ? "client" : row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
+      const targetAudience = gpsRecovery || row.kind === OPEN_SCHEDULED_KIND || row.kind === "marketplace_job_direct_assigned" ? "client" : row.kind === "admin_system_health" ? "admin" : requestedAudience === "admin" || requestedAudience === "client"
         ? requestedAudience
         : row.kind === "new_subscription"
           ? "admin"
