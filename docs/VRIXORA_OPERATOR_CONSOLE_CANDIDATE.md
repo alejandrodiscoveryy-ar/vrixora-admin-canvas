@@ -252,3 +252,80 @@ verificación, conciliación recargas/transferencias con evidencia real,
 reportes incidencias y cancelaciones, tarifas y demás ámbitos según catálogo.
 No habilitar funciones sensibles por equivalencia de nombres ni permisos
 amplios; cada operación requiere contrato estrecho y pruebas propias.
+
+## Preflight de esquema real (2027-01-01) y correcciones antes de instalación
+
+El archivo `supabase/verification/delegated_operator_preflight_readonly.sql`
+es un único SELECT de catálogo, sin lectura de registros reales ni cambios.
+Se ejecutó contra PostgreSQL 17.6.1 de producción y las 20 comprobaciones
+devolvieron `ok=true`: hash exacto del cuerpo, dueño, ACL efectiva anon/auth,
+SECURITY DEFINER/INVOKER, volatilidad y search_path de las 16 funciones
+canónicas modificadas; ausencia de objetos delegados; columnas de identidad;
+trigger de piloto de reservas; RLS de 23 relaciones esenciales. Debe
+repetirse inmediatamente antes de cualquier instalación, y suspenderla si
+cambia una sola condición. No es una prueba de todos los servicios ni
+autoriza la activación.
+
+La comparación de las 16 definiciones completas contra el repositorio
+encontró 14 equivalentes (sin diferencias de espacios) y dos actualizaciones
+reales que no estaban reflejadas en los fixtures:
+- `admin_get_marketplace_driver_360` excluye las carreras de prueba y sus
+  valoraciones, y tiene la guarda de lectura multilínea. La candidata
+  conserva exactamente la versión desplegada, no repone la antigua.
+- `admin_get_marketplace_job_detail` refleja expiración de carreras
+  publicadas sin conductor y oculta el tipo de facturación sin permiso
+  financiero. Se ejecuta su definición actual en el fixture y se verifica
+  que el operador delegado no reciba el tipo de facturación ni la reserva
+  financiera, mientras el administrador nativo sí puede consultarlos.
+
+Las dos definiciones son metadatos de función (sin filas ni secretos) en
+`supabase/verification/delegated_native_read_metadata_fixture.sql`,
+exclusivamente para pruebas. No se registran como migración.
+La función de autorización Care conserva volatilidad, permisos y demás cuerpo
+original mediante sustitución de un anclaje exacto.
+
+**Reservas:** el preflight detectó el piloto de producción, que no estaba en
+el fixture simplificado. La autorización delegada no concede acceso al piloto
+ni omite las guardas de actor/conductor. Se modifica únicamente la llamada de
+actor en el envoltorio nativo, conservando su comprobación de piloto. El
+trigger de inserción permanece intacto. Cualquier operador debe tener además
+la autorización existente de piloto, por decisión explícita y separada del
+propietario (y registro de perfil válido); el conductor debe pertenecer al
+piloto y estar elegible. Si no, no se activa la reserva delegada. Revocar la
+autorización piloto durante la consulta al proveedor evita guardar la prueba.
+Se prueba también que el administrador nativo no recupera acceso sin piloto,
+que el listado filtra conductores, y que el conductor mantiene su flujo propio.
+No se ha añadido ninguna fila de piloto en producción.
+
+**Comprobación y reversión:** los fixtures de memoria son schema-only con
+filas sintéticas; una segunda ejecución en PostgreSQL 17 desechable incorpora
+una prueba de concurrencia entre dos sesiones reales para ordenar una llamada
+autorizada y la deshabilitación por el propietario. Los tests del Edge
+ejecutan el código fuente exacto con proveedor simulado, verifican ticket y
+geometría inmutable, fallo antes de proveedor y prueba ya guardada. No
+ejecutan Mapbox/Supabase Auth/dispatch reales. La dependencia real de trabajo
+contiene 16 triggers y el fixture no reproduce todos; tampoco el conjunto
+íntegro de 297 migraciones más candidatos instalados y servicios gestionados.
+No existe staging Supabase confirmado ni un canal autorizado para exportar
+todo el esquema con `pg_dump --schema-only`; no crear otro proyecto de pago
+ni trasladar datos reales para suplirlo. El siguiente mínimo seguro es
+un Supabase local/CI aislado con esquema íntegro revisado, servicios
+Auth/Edge simulados y datos sintéticos, más validación del login OAuth
+autorizado en un entorno sin operaciones reales. Hasta entonces la
+compilación, los resultados PGlite/PG17 y el preflight no constituyen
+certificación integral de producción.
+
+Si se aprobara instalar en el futuro: guardar inmediatamente antes los
+`pg_get_functiondef`, ACL/owner, RLS/trigger DDL y hashes de las funciones
+afectadas como respaldo de esquema (sin datos ni credenciales); mantener
+apagadas las dos barreras de UI y servidor; instalar por orden núcleo,
+transporte y extensión directa después de verificar su dependencia nativa.
+Habilitar solo scopes probados con actor propio y lease corto. Para detener:
+propietario apaga primero política servidor y revoca concesiones (espera
+transacciones ya autorizadas), luego deshabilita UI y revierte la Edge
+modificada. Ante necesidad de reversión SQL, restaurar definiciones/ACL
+capturadas en transacción revisada y retirar solo triggers del candidato;
+conservar recibos, auditoría, pruebas y registros operativos legítimos sin
+borrar ni deshacer movimientos económicos. No usar rollback improvisado
+sobre una carrera o reserva. El actor autorizado no obtiene control de
+credenciales, seguridad ni miembros del proyecto.

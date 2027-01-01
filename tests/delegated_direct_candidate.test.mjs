@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-const p=process.env.DELEGATED_PGLITE_MODULE;if(!p)throw Error('DELEGATED_PGLITE_MODULE required');const {PGlite}=await import(p);
+import {PGlite} from './delegated-db-fixture.mjs';
 const read=path=>fs.readFile(new URL('../'+path,import.meta.url),'utf8');
 const project='00000000-0000-4000-8000-000000000001',driver='00000000-0000-4000-8000-000000000002',owner='00000000-0000-4000-8000-000000000004',delegate='00000000-0000-4000-8000-000000000099';
 test('delegated direct assignment invokes actual native acceptance and preserves actor, job, financial reservation and outbox',async()=>{
@@ -27,7 +27,10 @@ test('delegated direct assignment invokes actual native acceptance and preserves
  create function app_private.tuktuk_company_actor() returns uuid language sql stable security definer set search_path='' as $$select id from auth.users where id=auth.uid() and email_confirmed_at is not null$$;
  create function app_private.tuktuk_company_manager(p_project uuid) returns boolean language sql stable security definer set search_path='' as $$select auth.uid()='${owner}'::uuid$$;
  create function public.admin_get_marketplace_driver_360(target_project_id uuid,target_driver_user_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
-  perform app_private.require_project_permission(target_project_id,'marketplace.view');return '{}'::jsonb;
+  perform app_private.require_project_permission(
+    target_project_id,
+    'marketplace.view'
+  );return '{}'::jsonb;
  end$$;
  create function public.admin_get_marketplace_driver_record(target_project_id uuid,target_driver_user_id uuid,target_limit integer,target_before_created_at timestamptz,target_before_job_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
   perform app_private.require_project_permission(target_project_id, 'marketplace.view');return '{}'::jsonb;

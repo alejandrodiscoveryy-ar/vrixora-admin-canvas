@@ -4,9 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-const p=process.env.DELEGATED_PGLITE_MODULE;
-if(!p)throw Error('DELEGATED_PGLITE_MODULE must refer to installed PGlite');
-const {PGlite}=await import(p);
+import {PGlite} from './delegated-db-fixture.mjs';
 const sql=await fs.readFile(new URL('../docs/security/vrixora-delegated-operator-v1-candidate.sql',import.meta.url),'utf8');
 const owner='00000000-0000-4000-8000-000000000001',delegate='00000000-0000-4000-8000-000000000002',outsider='00000000-0000-4000-8000-000000000003',project='00000000-0000-4000-8000-000000000010',company='00000000-0000-4000-8000-000000000020',other='00000000-0000-4000-8000-000000000021';
 const req='00000000-0000-4000-8000-000000000030';
@@ -29,7 +27,10 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
  create function public.admin_tuktuk_company_profile_v2(p_project uuid,p_company uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin if not app_private.tuktuk_company_manager(p_project) then raise exception 'DENIED' using errcode='42501';end if;return (select jsonb_build_object('company_id',id,'name',name,'contract_version',version) from public.tuktuk_company_accounts where id=p_company and project_id=p_project);end$$;
  create function public.admin_tuktuk_company_profile_rename_v2(p_project uuid,p_company uuid,p_expected integer,p_name text) returns jsonb language plpgsql security definer set search_path='' as $$declare v integer;begin if not app_private.tuktuk_company_manager(p_project) then raise exception 'DENIED' using errcode='42501';end if;update public.tuktuk_company_accounts set name=p_name,version=version+1 where id=p_company and project_id=p_project and version=p_expected returning version into v;if not found then raise exception 'STALE' using errcode='22023';end if;insert into app_private.fixture_business_audit values(p_company,auth.uid(),'rename');return jsonb_build_object('company_id',p_company,'version',v);end$$;
  create function public.admin_get_marketplace_driver_360(target_project_id uuid,target_driver_user_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
-  perform app_private.require_project_permission(target_project_id,'marketplace.view');
+  perform app_private.require_project_permission(
+    target_project_id,
+    'marketplace.view'
+  );
   return jsonb_build_object('driver',jsonb_build_object('user_id',target_driver_user_id,'project_id',target_project_id,'status','active','private','secret'),'account',jsonb_build_object('id',target_driver_user_id,'display_name','Driver','private','secret'),'jobs_summary',jsonb_build_object('total',2));
  end$$;
  create function public.admin_get_marketplace_driver_record(target_project_id uuid,target_driver_user_id uuid,target_limit integer,target_before_created_at timestamptz,target_before_job_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
@@ -96,6 +97,25 @@ test('private static delegated gateway: denied by default, owner-only grant, exa
  await actor(owner);assert.equal((await db.query('select public.admin_tuktuk_company_profile_v2($1,$2) as r',[project,company])).rows[0].r.name,'Nuevo');
  await db.exec('reset role');await db.query('update app_private.vrixora_delegated_operator_grants_v1 set expires_at=now()-interval \'1 sec\' where actor_id=$1 and action=\'company-profile\'',[delegate]);
  await actor(delegate);await assert.rejects(call('company-profile',{p_company:company},'00000000-0000-4000-8000-000000000035'),/DELEGATED_ACTION_DENIED/);
+ if(db.newSession){
+  // Real PostgreSQL cross-session test: an authorized request takes a SHARE
+  // lock through its transaction. Disable is ordered after it, not racing.
+  const ownerSession=await db.newSession(), observer=await db.newSession();
+  await ownerSession.query('set role authenticated');
+  await ownerSession.query("select set_config('test.actor',$1,false)",[owner]);
+  const pid=(await ownerSession.query('select pg_backend_pid() pid')).rows[0].pid;
+  await actor(delegate);await db.exec('begin');
+  await call('driver-wallet',{target_driver_user_id:outsider},'00000000-0000-4000-8000-000000000037');
+  const disable=ownerSession.query('select public.vrixora_owner_set_delegated_console_v1($1,false)',[project]);
+  let blocked=false;
+  for(let i=0;i<60;i++){
+   blocked=(await observer.query("select wait_event_type='Lock' as blocked from pg_stat_activity where pid=$1",[pid])).rows[0]?.blocked===true;
+   if(blocked)break;await new Promise(r=>setTimeout(r,50));
+  }
+  await db.exec('commit');await disable;assert.equal(blocked,true,'owner disable waits for already authorized transaction');
+  await assert.rejects(call('driver-wallet',{target_driver_user_id:outsider},'00000000-0000-4000-8000-000000000038'),/DELEGATED_CONSOLE_DISABLED/);
+  await ownerSession.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
+ }
  await actor(owner);await db.query('select public.vrixora_owner_set_delegated_console_v1($1,false)',[project]);
  await actor(delegate);await assert.rejects(call('driver-wallet',{target_driver_user_id:outsider},'00000000-0000-4000-8000-000000000036'),/DELEGATED_CONSOLE_DISABLED/);
  }finally{await db.close();}
