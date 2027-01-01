@@ -43,7 +43,7 @@ end $$;
 do $$declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;begin
  if has_function_privilege('authenticated','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('anon','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('service_role','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') then raise exception 'Unexpected release';end if;
  q:=app_private.tuktuk_company_direct_itinerary_with_contents_v4(x);
- if exists(select 1 from jsonb_array_elements(q->'stops') s where s->'products' is distinct from 'null'::jsonb or s->'package_count' is distinct from 'null'::jsonb or s->'order_ref' is distinct from 'null'::jsonb or s->'observations' is distinct from 'null'::jsonb) then raise exception 'Legacy inferred';end if;
+ if exists(select 1 from jsonb_array_elements(q->'stops') s where s->'products' is distinct from 'null'::jsonb or s->'package_count' is distinct from 'null'::jsonb or s->'order_ref' is distinct from 'null'::jsonb or s->'observations' is distinct from 'null'::jsonb or s->'supplier' is distinct from 'null'::jsonb) then raise exception 'Legacy inferred';end if;
 end $$;
 -- Seed immutable source rows only in this disposable fixture. Existing
 -- materialization fixture separately tests the canonical creation routine.
@@ -59,14 +59,46 @@ do $$declare x app_private.tuktuk_company_execution_links%rowtype;plan uuid;bid 
  insert into app_private.tuktuk_company_intake_v4_materializations(intake_id,draft_id,order_id,plan_id,actor,request_key) values(bid,did,x.order_id,plan,actor,gen_random_uuid());
  insert into app_private.tuktuk_company_intake_content_batches_v4(intake_id,company_id,project_id,preferred_vehicles,payload_digest) values(bid,x.company_id,x.project_id,2,sha256('fixture'::bytea));
  for p in select * from public.tuktuk_company_parcels where order_id=x.order_id loop
-  insert into app_private.tuktuk_company_intake_contents_v4(intake_id,parcel_key,order_ref,package_count,observations,products) values(bid,p.parcel_key,p.id::text,2,'Fixture instructions',jsonb_build_array(jsonb_build_object('name',p.id::text,'quantity','2.250','unit','kg')));
+  insert into app_private.tuktuk_company_intake_contents_v4(intake_id,parcel_key,order_ref,package_count,observations,supplier,products) values(bid,p.parcel_key,p.id::text,2,'Fixture instructions','Proveedor ficticio',jsonb_build_array(jsonb_build_object('name',p.id::text,'quantity','2.250','unit','kg')));
  end loop;
 end $$;
 do $$declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;before jsonb;begin
  q:=app_private.tuktuk_company_direct_itinerary_with_contents_v4(x);before:=app_private.tuktuk_company_direct_itinerary_with_status_v3(x);
  if jsonb_array_length(q->'stops')<>jsonb_array_length(before->'stops') or q-'stops' is distinct from before-'stops' then raise exception 'Canonical itinerary changed';end if;
- if exists(select 1 from jsonb_array_elements(q->'stops') s where s->>'order_ref' is distinct from s->>'parcel_id' or s->'products'->0->>'name' is distinct from s->>'parcel_id' or s->'package_count' is distinct from '2'::jsonb or s->'products'->0->>'quantity' is distinct from '2.250' or s->>'observations' is distinct from 'Fixture instructions') then raise exception 'Cross parcel content leak';end if;
- if exists(select 1 from jsonb_array_elements(q->'stops') s where not exists(select 1 from jsonb_array_elements(before->'stops') v where v=s-array['order_ref','package_count','products','observations'])) then raise exception 'Old stop changed';end if;
+ if exists(select 1 from jsonb_array_elements(q->'stops') s where s->>'order_ref' is distinct from s->>'parcel_id' or s->'products'->0->>'name' is distinct from s->>'parcel_id' or s->'package_count' is distinct from '2'::jsonb or s->'products'->0->>'quantity' is distinct from '2.250' or s->>'observations' is distinct from 'Fixture instructions' or s->>'supplier' is distinct from 'Proveedor ficticio') then raise exception 'Cross parcel content leak';end if;
+ if exists(select 1 from jsonb_array_elements(q->'stops') s where not exists(select 1 from jsonb_array_elements(before->'stops') v where v=s-array['order_ref','package_count','products','observations','supplier'])) then raise exception 'Old stop changed';end if;
+ -- Test-only additional canonical proof stop in the SAME assigned route.
+ -- The surrounding test subtransaction rolls the synthetic extension back
+ -- before the original lifecycle/price/completion fixture continues.
+ declare oldstop app_private.tuktuk_company_route_proof_stops%rowtype; g app_private.tuktuk_company_geocode_parcels%rowtype; pp public.tuktuk_company_route_plan_parcels%rowtype; m app_private.tuktuk_company_intake_v4_materializations%rowtype; newparcel uuid:=gen_random_uuid(); mixed jsonb; ordinal_next integer; ref text;
+ begin
+  select s.* into strict oldstop from app_private.tuktuk_company_execution_links e join app_private.tuktuk_company_route_proof_stops s on s.proof_id=e.proof_id and s.route_id=e.route_id where e.id=x order by s.ordinal limit 1;
+  select * into strict g from app_private.tuktuk_company_geocode_parcels where batch_id=oldstop.batch_id and parcel_id=oldstop.parcel_id;
+  select * into strict pp from public.tuktuk_company_route_plan_parcels where plan_id=oldstop.plan_id and parcel_id=oldstop.parcel_id;
+  select * into strict m from app_private.tuktuk_company_intake_v4_materializations where order_id=oldstop.order_id and plan_id=oldstop.plan_id;
+  select max(s.ordinal)+1 into ordinal_next from app_private.tuktuk_company_route_proof_stops s where s.proof_id=oldstop.proof_id and s.route_id=oldstop.route_id;
+  ref:=oldstop.parcel_id::text;
+  insert into public.tuktuk_company_parcels(id,company_id,project_id,order_id,parcel_key,recipient_name,address,phone,reference)
+   values(newparcel,oldstop.company_id,oldstop.project_id,oldstop.order_id,'MIXED-SUPPLIER-FIXTURE','Second synthetic recipient','Distinct synthetic address','55551111','Mock entrance');
+  insert into public.tuktuk_company_route_stops(company_id,project_id,order_id,route_id,parcel_id,ordinal)
+   values(oldstop.company_id,oldstop.project_id,oldstop.order_id,oldstop.route_id,newparcel,ordinal_next);
+  insert into public.tuktuk_company_route_plan_parcels(company_id,project_id,order_id,plan_id,parcel_id,weight_g,length_mm,width_mm,height_mm,window_start,window_end)
+   values(pp.company_id,pp.project_id,pp.order_id,pp.plan_id,newparcel,pp.weight_g,pp.length_mm,pp.width_mm,pp.height_mm,pp.window_start,pp.window_end);
+  insert into app_private.tuktuk_company_geocode_parcels(company_id,project_id,order_id,plan_id,batch_id,parcel_id,lat,lon,source,label)
+   values(g.company_id,g.project_id,g.order_id,g.plan_id,g.batch_id,newparcel,case when g.lat=23.14 then 23.15 else 23.14 end,-82.39,g.source,'Distinct synthetic address');
+  insert into app_private.tuktuk_company_route_proof_stops(company_id,project_id,order_id,plan_id,batch_id,proof_id,route_id,ordinal,parcel_id,leg_m,leg_seconds,arrival_at,service_start,completed_at)
+   values(oldstop.company_id,oldstop.project_id,oldstop.order_id,oldstop.plan_id,oldstop.batch_id,oldstop.proof_id,oldstop.route_id,ordinal_next,newparcel,100,30,oldstop.completed_at+interval '1 minute',oldstop.completed_at+interval '1 minute',oldstop.completed_at+interval '2 minutes');
+  insert into app_private.tuktuk_company_intake_parcels_v3(intake_id,parcel_key,recipient_name,address,phone,reference)
+   values(m.intake_id,'MIXED-SUPPLIER-FIXTURE','Second synthetic recipient','Distinct synthetic address','55551111','Mock entrance');
+  insert into app_private.tuktuk_company_intake_contents_v4(intake_id,parcel_key,order_ref,supplier,package_count,products)
+   values(m.intake_id,'MIXED-SUPPLIER-FIXTURE',ref,'Proveedor alternativo',3,'[]'::jsonb);
+  mixed:=app_private.tuktuk_company_direct_itinerary_with_contents_v4(x);
+  if jsonb_array_length(mixed->'stops')<>jsonb_array_length(q->'stops')+1
+   or not exists(select 1 from jsonb_array_elements(mixed->'stops') z where z->>'parcel_id'=oldstop.parcel_id::text and z->>'order_ref'=ref and z->>'supplier'='Proveedor ficticio')
+   or not exists(select 1 from jsonb_array_elements(mixed->'stops') z where z->>'parcel_id'=newparcel::text and z->>'order_ref'=ref and z->>'supplier'='Proveedor alternativo' and z->>'address'='Distinct synthetic address')
+   then raise exception 'Mixed suppliers were merged, segregated or misattributed';end if;
+  raise exception 'fixture extension rollback' using errcode='PZ001';
+ exception when sqlstate 'PZ001' then null;end;
  -- Cancelled order is inaccessible even if direct event chain remains present.
  begin
  insert into app_private.tuktuk_company_order_cancellations_v7(order_id,project_id,company_id,actor,request_key,reason)
