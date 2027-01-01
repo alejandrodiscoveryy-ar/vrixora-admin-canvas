@@ -71,4 +71,13 @@ try{
  await support.getByRole('region',{name:'Vista previa'}).waitFor();assert.deepEqual((await support.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['support-job-state']);
  await support.getByLabel('Confirmo que coincide con la instrucción autorizada.').check();await support.getByRole('button',{name:'Ejecutar una vez'}).click();await support.getByText(/Confirmado mediante nueva lectura/).waitFor();
  assert.deepEqual((await support.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['support-job-state','support-job-state','support-finish','support-job-state']);await support.close();
+
+ const finance=await browser.newPage();await finance.goto(url+'?mode=finance');await finance.getByText('Sesión verificada').waitFor();
+ await finance.getByRole('combobox',{name:'Acción'}).selectOption('finance-confirm-verified-topup');
+ await finance.getByLabel('ID de solicitud de recarga').fill('00000000-0000-4000-8000-000000000001');await finance.getByLabel('ID del conductor titular').fill('00000000-0000-4000-8000-000000000002');
+ await finance.getByLabel('Importe exacto CUP').fill('2350');await finance.getByLabel('Número de transacción bancaria (no tarjeta)').fill('BANK-FIXTURE-456');await finance.getByLabel('Referencia a evidencia bancaria verificada').fill('Owner bank fixture verified');
+ await finance.getByLabel('Alejandro verificó el banco y autorizó este importe exacto').selectOption('true');await finance.getByLabel('Referencia de autorización de Alejandro').fill('Orden fixture 123');
+ await finance.getByRole('button',{name:'Revisar operación'}).click();await finance.getByRole('region',{name:'Vista previa'}).waitFor();assert.deepEqual((await finance.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['finance-topup-state']);
+ await finance.getByLabel('Confirmo que coincide con la instrucción autorizada.').check();await finance.getByRole('button',{name:'Ejecutar una vez'}).click();await finance.getByText(/Confirmado mediante nueva lectura/).waitFor();
+ assert.deepEqual((await finance.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['finance-topup-state','finance-topup-state','finance-confirm-verified-topup','finance-topup-state']);await finance.close();
 }finally{await browser.close();}
