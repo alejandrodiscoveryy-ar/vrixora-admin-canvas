@@ -18,6 +18,10 @@ returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from app_private.tuktuk_company_order_cancellations_v7 where order_id=p_order)
 $$;
 \ir ../../docs/security/tuktuk-company-direct-itinerary-contents-v4-candidate.sql
+do $$begin
+ if has_function_privilege('authenticated','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') then raise exception 'Candidate enabled before release';end if;
+end $$;
+\ir ../../docs/security/tuktuk-company-direct-itinerary-release-v4-candidate.sql
 begin;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000801',true);
 do $$begin
@@ -41,7 +45,7 @@ do $$declare q jsonb;begin
 end $$;
 -- Legacy remains unknown before a linked content sidecar.
 do $$declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;begin
- if has_function_privilege('authenticated','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('anon','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('service_role','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') then raise exception 'Unexpected release';end if;
+ if not has_function_privilege('authenticated','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('anon','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') or has_function_privilege('service_role','public.driver_get_tuktuk_company_itinerary_v4(uuid)','execute') then raise exception 'Driver release boundary mismatch';end if;
  q:=app_private.tuktuk_company_direct_itinerary_with_contents_v4(x);
  if exists(select 1 from jsonb_array_elements(q->'stops') s where s->'products' is distinct from 'null'::jsonb or s->'package_count' is distinct from 'null'::jsonb or s->'order_ref' is distinct from 'null'::jsonb or s->'observations' is distinct from 'null'::jsonb or s->'supplier' is distinct from 'null'::jsonb) then raise exception 'Legacy inferred';end if;
 end $$;
@@ -107,6 +111,17 @@ do $$declare x uuid:=current_setting('direct.execution')::uuid;q jsonb;before js
  raise no_data_found;
  exception when no_data_found then null;end;
 end $$;
+-- Exact authenticated RPC wrapper: assigned actor may read, other actor may not.
+set role authenticated;
+do $$declare q jsonb;begin
+ q:=public.driver_get_tuktuk_company_itinerary_v4(current_setting('direct.execution')::uuid);
+ if q->'stops'->0->>'supplier' is distinct from 'Proveedor ficticio' then raise exception 'Authenticated wrapper projection missing';end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000802',true);
+do $$begin
+ begin perform public.driver_get_tuktuk_company_itinerary_v4(current_setting('direct.execution')::uuid);raise exception 'Authenticated other driver leak';exception when insufficient_privilege then null;end;
+end $$;
+reset role;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000802',true);
 do $$begin
  begin perform app_private.tuktuk_company_direct_itinerary_v3(current_setting('direct.execution')::uuid);raise exception 'other driver itinerary leak';exception when insufficient_privilege then null;end;
