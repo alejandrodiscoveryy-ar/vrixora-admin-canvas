@@ -70,7 +70,10 @@ test('delegated support exact native operations preserve state, proof and financ
  const call=(action,args,reference='Orden fixture 123')=>db.query('select public.vrixora_delegated_support_call_v1($1,$2,gen_random_uuid(),$3::jsonb,$4) as r',[project,action,JSON.stringify(args),reference]).then(r=>r.rows[0].r);
  // Synthetic release rows only after testing the installation is dormant.
  assert.equal((await db.query('select count(*)::int n from app_private.vrixora_delegated_release_actions_v1')).rows[0].n,0);
- await db.query("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) select unnest($1::text[]),'fixture only'",[[...scopes,'direct-ready','direct-drivers','direct-assign']]);
+ await db.query("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) select unnest($1::text[]),'fixture only'",[BATCH_ASSIGNMENT_ACTIONS]);
+ await db.exec(await read('docs/security/vrixora-delegated-release-support-v1-candidate.sql'));
+ assert.equal((await db.query('select count(*)::int n from app_private.vrixora_delegated_release_actions_v1')).rows[0].n,46);
+ assert.equal((await db.query('select count(*)::int n from app_private.vrixora_delegated_operator_grants_v1')).rows[0].n,0);
  await actor(owner);for(const a of [...scopes,'direct-ready','direct-drivers','direct-assign'])await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,a]);
  await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);await db.exec('reset role');
  const customer='00000000-0000-4000-8000-000000000003';
