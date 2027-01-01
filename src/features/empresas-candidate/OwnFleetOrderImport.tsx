@@ -6,12 +6,12 @@ import type {Delivery} from "./portal-model";
 const header=SPREADSHEET_HEADER+";Pedido;Bultos;Producto;Cantidad;Unidad";
 const button="rounded-lg border border-border px-3 py-2 text-sm font-semibold disabled:opacity-40";
 const input="mt-1 block w-full rounded border bg-background p-2 text-sm";
-export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}:{existing:readonly Delivery[];onAdd:(rows:OrderImport[])=>boolean;disabled?:boolean;direct?:boolean}){
+export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}:{existing:readonly Delivery[];onAdd:(rows:OrderImport[])=>boolean|Promise<boolean>;disabled?:boolean;direct?:boolean}){
  const template=header+(direct?";Municipio;Reparto;Proveedor;Observaciones particulares":"");
- const [text,setText]=useState(""),[result,setResult]=useState<OrderImportReview|null>(null),[selected,setSelected]=useState<Set<string>>(new Set()),[ignored,setIgnored]=useState(false),[status,setStatus]=useState(""),[reading,setReading]=useState(false),[book,setBook]=useState<LocalXlsxWorkbook|null>(null),[sheet,setSheet]=useState("");
- const readId=useRef(0),file=useRef<HTMLInputElement|null>(null), reviewedExisting=useRef("");
+ const [text,setText]=useState(""),[result,setResult]=useState<OrderImportReview|null>(null),[selected,setSelected]=useState<Set<string>>(new Set()),[ignored,setIgnored]=useState(false),[status,setStatus]=useState(""),[reading,setReading]=useState(false),[adding,setAdding]=useState(false),[book,setBook]=useState<LocalXlsxWorkbook|null>(null),[sheet,setSheet]=useState("");
+ const addLock=useRef(false),readId=useRef(0),file=useRef<HTMLInputElement|null>(null), reviewedExisting=useRef("");
  useEffect(()=>()=>{readId.current++},[]);
- const blocked=disabled||reading;
+ const blocked=disabled||reading||adding;
  const chosen=result?.orders.filter(o=>selected.has(o.rowKey))??[];
  function review(r:OrderImportReview){reviewedExisting.current=JSON.stringify(existing);setResult(r);setIgnored(false);setSelected(new Set(r.orders.filter(o=>!o.possibleDuplicate).map(o=>o.rowKey)));setStatus("Revisión local; selecciona pedidos completos. No se guardó nada.")}
  function clear(){setResult(null);setSelected(new Set());setIgnored(false);setStatus("")}
@@ -29,9 +29,9 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}
   }catch{if(id===readId.current)fail()}finally{if(id===readId.current){setReading(false);if(file.current)file.current.value=""}}
  }
  async function readSheet(id:string){if(!book||blocked||!id)return;const read=++readId.current;setReading(true);clear();setSheet(id);try{const rows=await book.rows(id);if(read===readId.current)review(reviewOwnFleetOrderRows(rows,existing,direct))}catch{if(read===readId.current)fail()}finally{if(read===readId.current)setReading(false)}}
- function add(){if(blocked||!result||!chosen.length||chosen.length+existing.length>500||result.ignoredHeaders.length&&!ignored)return;
+ async function add(){if(addLock.current||blocked||!result||!chosen.length||chosen.length+existing.length>500||result.ignoredHeaders.length&&!ignored)return;
   if(reviewedExisting.current!==JSON.stringify(existing)){setStatus("El borrador cambió. Vuelve a revisar la hoja.");return}
-  if(onAdd(chosen)){clear();setBook(null);setSheet("");setText("");setStatus(chosen.length+" pedido(s) incorporados al borrador; los productos conservan su detalle.")}else setStatus("El borrador cambió o ya contiene esa referencia de pedido. Comprueba antes de continuar.")
+  const id=++readId.current;addLock.current=true;setAdding(true);try{const ok=await onAdd(chosen);if(id!==readId.current)return;if(ok){clear();setBook(null);setSheet("");setText("");setStatus(chosen.length+" pedido(s) incorporados al borrador; los productos conservan su detalle.")}else setStatus("No se confirmó la incorporación completa. Revisa el borrador antes de volver a importar.")}catch{if(id===readId.current)setStatus("No se pudo confirmar la incorporación. Revisa el borrador antes de reintentar.")}finally{addLock.current=false;if(id===readId.current)setAdding(false)}
  }
  return <details aria-label="Importación de pedidos con productos" className="rounded-lg border p-3 space-y-3">
   <summary className="font-semibold cursor-pointer">Importar pedidos desde hoja de cálculo</summary>
@@ -53,7 +53,7 @@ export function OwnFleetOrderImport({existing,onAdd,disabled=false,direct=false}
      {direct&&o.contents.observations&&<p className="ml-6 text-xs">Observaciones: {o.contents.observations}</p>}{o.contents.products.length>0&&<ul className="ml-6 text-xs list-disc">{o.contents.products.map((p,j)=><li key={j}>{p.quantity??"Cantidad sin confirmar"} {p.unit??""} · {p.name}</li>)}</ul>}
     </li>)}
    </ul>
-   <button type="button" className={button} disabled={blocked||!chosen.length||chosen.length+existing.length>500||result.ignoredHeaders.length>0&&!ignored} onClick={add}>Agregar {chosen.length} pedido(s) al borrador</button>
+   <button type="button" className={button} disabled={blocked||!chosen.length||chosen.length+existing.length>500||result.ignoredHeaders.length>0&&!ignored} onClick={()=>void add()}>Agregar {chosen.length} pedido(s) al borrador</button>
   </section>}
  </details>
 }
