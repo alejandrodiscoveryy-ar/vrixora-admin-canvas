@@ -29,6 +29,7 @@ try{
  assert.equal(await profile.locator(".company-terms-group").count(),3);
  assert.equal(await profile.locator('.company-summary-terms [data-kpi-tone="primary"]').count(),0);
  const chart=page.locator(".company-operation-chart");
+ assert.equal(await chart.locator(".company-outcome-ring circle[stroke-dasharray]").count(),3,"only positive result segments drawn");
  assert.match(await chart.innerText(),/44%[\s\S]*25 entregas asignadas[\s\S]*Entregadas confirmadas\s+11[\s\S]*No realizadas\s+4[\s\S]*Por confirmar\s+10/);
  assert.equal(await page.getByRole("button",{name:"Acceso",exact:true}).count(),0);
  const access=page.getByRole("button",{name:"Gestionar acceso"});
