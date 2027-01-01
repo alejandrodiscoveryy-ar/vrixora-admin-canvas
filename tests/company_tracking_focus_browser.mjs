@@ -61,8 +61,8 @@ try{
  if(process.env.TRACKING_SCREENSHOTS)await page.screenshot({path:process.env.TRACKING_SCREENSHOTS+"/historical-phone.png",fullPage:true});
  const historical=await counts();await page.clock.runFor(40000);assert.deepEqual(await counts(),historical,"historical map does not poll");
  await page.getByRole("button",{name:"Abrir hoy vacío"}).click();
- await page.getByRole("img",{name:"Mapa base de La Habana, sin recorridos dibujados"}).waitFor();
- await page.getByText("No hay conductores ni servicios registrados para esta fecha.",{exact:true}).waitFor();
+ await page.getByRole("region",{name:"Mapa base de La Habana, sin recorridos dibujados"}).waitFor();
+ await page.getByText("Sin servicios para esta fecha.",{exact:true}).waitFor();
  assert.equal(await page.locator(".company-tracking-driver").count(),0);
  assert.equal(await page.locator(".company-tracking-canvas svg[role=img]").count(),0,"empty map must not invent markers or routes");
  await page.getByRole("button",{name:"Acercar mapa"}).click();
