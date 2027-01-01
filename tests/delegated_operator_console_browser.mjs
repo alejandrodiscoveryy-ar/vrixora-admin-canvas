@@ -44,4 +44,16 @@ try{
  assert.equal((await batch.evaluate(()=>globalThis.testCalls)).length,0);
  await batch.getByRole('button',{name:'Confirmar cambio'}).click();await batch.getByText('Cambio verificado mediante nueva consulta.').waitFor();
  const calls=await batch.evaluate(()=>globalThis.testCalls);assert.equal(calls.length,1);assert.equal(calls[0].op,'grantBatch');assert.equal(calls[0].actions.length,12);assert.ok(!calls[0].actions.includes('company-rename'));await batch.close();
+
+ const ops=await browser.newPage({viewport:{width:390,height:850}});await ops.goto(url+'?mode=owner-operations');
+ await ops.getByRole('heading',{name:'Operación revisada (31)'}).waitFor();
+ await ops.getByLabel('UUID de la cuenta operativa').fill('00000000-0000-4000-8000-000000000002');
+ await ops.getByRole('button',{name:'Revisar 31 operaciones'}).click();
+ const confirmation=ops.getByRole('region',{name:'Confirmar cambio'});await confirmation.waitFor();
+ assert.equal(await confirmation.locator('li').count(),31);
+ assert.ok((await confirmation.innerText()).includes('Publicar cotización'));
+ assert.ok(!(await confirmation.innerText()).includes('Asignar carrera existente'));
+ assert.equal((await ops.evaluate(()=>globalThis.testCalls)).length,0);
+ await ops.getByRole('button',{name:'Confirmar cambio'}).click();await ops.getByText('Cambio verificado mediante nueva consulta.').waitFor();
+ const o=await ops.evaluate(()=>globalThis.testCalls);assert.equal(o.length,1);assert.equal(o[0].op,'grantReviewedOperations');assert.equal(o[0].actions.length,31);assert.ok(!o[0].actions.includes('reservation-confirm'));await ops.close();
 }finally{await browser.close();}

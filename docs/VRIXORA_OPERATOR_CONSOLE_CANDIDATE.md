@@ -635,3 +635,26 @@ reserva programada ni directa hasta revisión de piloto y aceptación.
 Los fixtures de precios/despacho son deterministas, no reproducen todos los
 triggers de producción. El despliegue SQL dormido no es una certificación
 de operación write real.
+
+### Promoción Care inmediata + lote explícito de 31 operaciones
+El candidato dormido fue aplicado (20270101174441). El Edge
+marketplace-map-admin-gateway v44 conserva verify_jwt=true; sus dos
+archivos fueron recuperados y comparados con main exacto. Hash de paquete:
+3f3c209a89250c24f9ca66c5e1e45e69802bb5c44ba2166b55950d78b7f3c4cf.
+El renderer care-release comprueba 35 dependencias de transporte
+instaladas, incluidas funciones nuevas, y la frontera previa. Vigila
+solo metadatos; se comprobó que los cambios nativos reales fueran
+exclusivamente las ramas autorizadas, y la prueba programada legacy y
+el detalle ya liberado conservaron sus hashes. El candidato libera 13
+scopes Care inmediata, NO reservas/directa, NO pagos/saldo ni seguridad,
+y crea un lote atómico de hasta 31 operaciones explícitas; no otorga
+concesiones ni toca datos de negocio. La UI solo muestra el botón al
+verificar las 31 acciones. El propietario ve cada nombre, UUID y vigencia
+antes de confirmar; ninguna llamada al RPC antes de confirmar.
+Postflight exige 31 acciones, cero nuevas concesiones Care, cero scopes y
+tickets, ACL exacta, no reservas/directa. La prueba de esquema aislada
+ejecuta la promoción exacta, prueba rechazo de no-propietario,
+duplicados, scopes de reserva o saldo, y fallo del segundo lease que
+revierte el lote. No tomar esta prueba como validación de una carrera
+real publicada; eso solo podrá verificarse con el primer encargo real
+autorizado, sin publicar carreras de prueba.

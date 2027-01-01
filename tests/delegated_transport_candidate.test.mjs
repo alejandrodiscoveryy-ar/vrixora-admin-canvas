@@ -100,12 +100,27 @@ test('actual Care and private reservation canonical functions from source use sc
  assert.ok((await db.query(legacyProof,[project,owner,null])).rows[0].id);
  await assert.rejects(db.query(legacyProof,[project,delegate,req4]),/DELEGATED_/);
 
- // Synthetic reviewed releases for this isolated fixture only.
- await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('customer-lookup','fixture only'),('customer-register','fixture only'),('reservation-ready','fixture only'),('reservation-drivers','fixture only'),('reservation-list','fixture only'),('reservation-create','fixture only'),('reservation-proof-points','fixture only'),('reservation-confirm','fixture only'),('care-ready','fixture only'),('care-manual-ready','fixture only'),('care-list','fixture only'),('care-prepare','fixture only'),('care-prepare-manual','fixture only'),('care-correct','fixture only'),('care-mark-sent','fixture only'),('care-confirm','fixture only'),('care-publish','fixture only'),('care-publish-manual','fixture only'),('care-job-detail','fixture only'),('care-proof-ticket','fixture only')");
+ // Exact Care promotion after existing company/read release is represented
+ // by the exact registry fixture. No business records are read or changed.
+ const prior=['company-profile','company-contract-history','company-journals','driver-summary','driver-wallet','driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','care-job-detail','company-rename','company-contact','company-contract-terms','company-manual-terms','company-adjust-journal','company-record-journal'];
+ await db.query("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) select unnest($1::text[]),'fixture only'",[prior]);
+ await db.exec(await read('docs/security/vrixora-delegated-release-care-v1-candidate.sql'));
+ assert.equal((await db.query('select count(*)::int as n from app_private.vrixora_delegated_release_actions_v1')).rows[0].n,31);
+ assert.equal((await db.query('select count(*)::int as n from app_private.vrixora_delegated_operator_grants_v1')).rows[0].n,0);
+ // Reservation release is synthetic and NOT part of Care promotion.
+ await db.exec("insert into app_private.vrixora_delegated_release_actions_v1(action,release_reference) values ('reservation-ready','fixture only'),('reservation-drivers','fixture only'),('reservation-list','fixture only'),('reservation-create','fixture only'),('reservation-proof-points','fixture only'),('reservation-confirm','fixture only')");
  await db.query('insert into app_private.marketplace_scheduled_assignment_policy values($1,true)',[project]);
  await db.query('insert into app_private.marketplace_care_immediate_v2_policy(project_id,enabled) values($1,true)',[project]);
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[v]);};
+ await actor(delegate);await assert.rejects(db.query("select public.vrixora_owner_grant_reviewed_operations_v1($1,$2,array['care-confirm'],now()+interval '1 day')",[project,delegate]),/DELEGATED_OWNER_REQUIRED/);
  await actor(owner);
+ for(const invalid of [['care-confirm','care-confirm'],['care-confirm','reservation-create'],['driver-wallet','wallet-credit'],[]])await assert.rejects(db.query("select public.vrixora_owner_grant_reviewed_operations_v1($1,$2,$3::text[],now()+interval '1 day')",[project,delegate,invalid]),/DELEGATED_BATCH_OPERATIONS_INVALID/);
+ await db.exec('reset role');await db.exec("create function app_private.fixture_ops_batch_failure() returns trigger language plpgsql as $$begin if new.action='care-confirm' then raise exception 'FIXTURE_OPS_BATCH_FAILURE';end if;return new;end$$;create trigger fixture_ops_batch_failure before insert on app_private.vrixora_delegated_operator_grants_v1 for each row execute function app_private.fixture_ops_batch_failure()");
+ await actor(owner);await assert.rejects(db.query("select public.vrixora_owner_grant_reviewed_operations_v1($1,$2,array['company-profile','care-confirm'],now()+interval '1 day')",[project,delegate]),/FIXTURE_OPS_BATCH_FAILURE/);
+ await db.exec('reset role');assert.equal((await db.query('select count(*)::int as n from app_private.vrixora_delegated_operator_grants_v1')).rows[0].n,0);
+ await db.exec('drop trigger fixture_ops_batch_failure on app_private.vrixora_delegated_operator_grants_v1;drop function app_private.fixture_ops_batch_failure()');
+ await actor(owner);const batch=(await db.query("select public.vrixora_owner_grant_reviewed_operations_v1($1,$2,array['company-profile','care-confirm'],now()+interval '1 day') as r",[project,delegate])).rows[0].r;
+ assert.deepEqual(batch.granted_actions,['company-profile','care-confirm']);
  for(const action of ['customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-job-detail','care-proof-ticket']){
   await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,action]);
  }
