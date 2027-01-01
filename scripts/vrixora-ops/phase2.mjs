@@ -24,7 +24,7 @@ export async function executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fa
   }
   function pickup(input){
     const iso=s(input.pickup_at,20,30),local=s(input.pickup_local,16,16);
-    if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:00(?:Z|[+-]\d\d:\d\d)$/.test(iso)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(local)||!Number.isFinite(Date.parse(iso))||havanaLocal(Date.parse(iso))!==local)fail('HAVANA_PICKUP_MISMATCH');
+    if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d:00(?:\.0{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(iso)||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(local)||!Number.isFinite(Date.parse(iso))||havanaLocal(Date.parse(iso))!==local)fail('HAVANA_PICKUP_MISMATCH');
     return new Date(iso).toISOString();
   }
   async function future(iso){const c=await serverTime();const now=c.upper_bound_ms+performance.now()-c.received;
@@ -105,7 +105,7 @@ export async function executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fa
       // Private scheduled API has no passenger_count; notes must carry any passenger details. Never call it for immediate service.
       const eligible=await rows('admin_list_marketplace_scheduled_drivers',{p_vehicle_code:f.vehicle});if(!eligible.some(x=>x.id===f.driver_id))fail('DRIVER_NOT_ELIGIBLE');
       await future(f.pickup_at);
-      const saved=await t.rpc('admin_create_marketplace_scheduled_assignment',{p_customer_id:f.customer_id,p_driver_id:f.driver_id,p_origin_text:f.origin.label,p_origin_lat:f.origin.lat,p_origin_lng:f.origin.lon,p_destination_text:f.destination.label,p_destination_lat:f.destination.lat,p_destination_lng:f.destination.lon,p_vehicle_code:f.vehicle,p_pickup_at:f.pickup_at,p_duration_minutes:f.duration_minutes,p_price_cup:f.price_cup,p_notes:f.notes,p_idempotency_key:key},key);
+      const saved=await t.rpc('admin_create_marketplace_scheduled_assignment',{p_customer_id:f.customer_id,p_driver_id:f.driver_id,p_origin_text:f.origin.label,p_origin_lat:f.origin.lat,p_origin_lng:f.origin.lon,p_destination_text:f.destination.label,p_destination_lat:f.destination.lat,p_destination_lng:f.destination.lon,p_vehicle_code:f.vehicle,p_pickup_at:f.pickup_at,p_duration_minutes:f.duration_minutes,p_price_cup:f.price_cup,p_notes:f.notes,p_idempotency_key:key},key,ownerReference);
       return after(async()=>{const r=await load(id(saved?.id));if(!match(r,f)||r.status!=='pending')fail('SAVE_MISMATCH');return r;},key);
     }
     const isConfirm=op==='reservation-confirm-customer';
@@ -115,11 +115,11 @@ export async function executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fa
     await future(f.pickup_at);
     if(isConfirm){
       if(r.route_verified!==true||r.customer_confirmed!==false||!['phone','whatsapp','sms','in_person'].includes(input.channel))fail('RESERVATION_CONFIRMATION_NOT_READY');s(input.confirmation_evidence,5,240);
-      const saved=await t.rpc('admin_record_marketplace_scheduled_customer_confirmation',{p_reservation_id:rid,p_price_cup:f.price_cup,p_pickup_at:f.pickup_at,p_channel:input.channel});
+      const saved=await t.rpc('admin_record_marketplace_scheduled_customer_confirmation',{p_reservation_id:rid,p_price_cup:f.price_cup,p_pickup_at:f.pickup_at,p_channel:input.channel},undefined,ownerReference);
       return after(async()=>{const x=await load(rid);if(saved?.reservation_id!==rid||saved.channel!==input.channel||!match(x,f)||x.customer_confirmed!==true)fail('SAVE_MISMATCH');return x;});
     }
     if(r.route_verified!==false)fail('RESERVATION_VERIFICATION_NOT_READY');
-    const saved=await t.gateway('care_scheduled_route_verify_v1',{reservation_id:rid});
+    const saved=await t.gateway('care_scheduled_route_verify_v1',{reservation_id:rid},ownerReference);
     return after(async()=>{id(saved?.verified_route_id);const x=await load(rid);if(!match(x,f)||x.route_verified!==true)fail('SAVE_MISMATCH');return x;});
   }
   fail('OPERATION_NOT_ALLOWLISTED');

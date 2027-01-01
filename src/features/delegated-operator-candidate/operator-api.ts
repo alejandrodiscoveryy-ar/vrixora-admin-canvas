@@ -1,4 +1,5 @@
 import {createClient,type SupabaseClient} from '@supabase/supabase-js';
+import {createBrowserWorkflow,TRANSPORT_GRANTS,type WorkflowCall} from './browser-workflow-api';
 import {ACTIONS,PROJECT_ID} from './console-model.mjs';
 type Args=Readonly<Record<string,string|number|boolean|null>>;
 export interface OperatorAPI {
@@ -6,6 +7,7 @@ export interface OperatorAPI {
  status(actor:string):Promise<{enabled:boolean;actions:string[]}>;
  signIn():Promise<void>;
  signOut():Promise<void>;
+ workflow(actor:string):WorkflowCall;
  call(actor:string,action:string,args:Args,requestId:string,authorizationReference?:string):Promise<unknown>;
 }
 // Unmounted source candidate: activation requires a separate route, allowlisted
@@ -32,9 +34,10 @@ export function createOperatorAPI():OperatorAPI|null{
  const client:SupabaseClient=createClient(URL,key,{auth:{storageKey:'vrixora-dedicated-operator-auth-v1',flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  return {
   async actor(){const {data,error}=await client.auth.getUser();return error?null:data.user?.id??null;},
-  async status(actor){const {data:user,error:authError}=await client.auth.getUser();if(authError||user.user?.id!==actor)return {enabled:false,actions:[]};const {data,error}=await client.rpc('vrixora_delegated_console_status_v1',{p_project:PROJECT_ID});if(error||data?.enabled!==true||!Array.isArray(data.actions))return {enabled:false,actions:[]};return {enabled:true,actions:data.actions.filter((x:unknown)=>typeof x==='string'&&Object.hasOwn(ACTIONS,x))};},
+  async status(actor){const {data:user,error:authError}=await client.auth.getUser();if(authError||user.user?.id!==actor)return {enabled:false,actions:[]};const {data,error}=await client.rpc('vrixora_delegated_console_status_v1',{p_project:PROJECT_ID});if(error||data?.enabled!==true||!Array.isArray(data.actions))return {enabled:false,actions:[]};return {enabled:true,actions:data.actions.filter((x:unknown)=>typeof x==='string'&&(Object.hasOwn(ACTIONS,x)||Object.hasOwn(TRANSPORT_GRANTS,x)))};},
   async signIn(){const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+CALLBACK,queryParams:{prompt:'select_account'}}});if(error)throw Error('NO_SE_PUDO_INICIAR_SESIÓN');},
   async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw Error('NO_SE_PUDO_CERRAR_SESIÓN');},
+  workflow(actor){return createBrowserWorkflow(client,actor);},
   async call(actor,action,args,requestId,authorizationReference){
    if(!Object.hasOwn(ACTIONS,action))throw Error('ACCIÓN_NO_DISPONIBLE');
    const {data:user,error:authError}=await client.auth.getUser();

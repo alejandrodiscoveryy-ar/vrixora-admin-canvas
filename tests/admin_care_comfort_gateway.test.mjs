@@ -9,7 +9,10 @@ const gateway=readFileSync(new URL("../supabase/functions/marketplace-map-admin-
 const start=gateway.indexOf('if (operation === "care_route_verify_v1"');
 const end=gateway.indexOf('if (operation === "test_lab_create_v3")',start);
 assert.ok(start>=0&&end>start);
-const source=ts.transpileModule(`async function operationBody(operation,body,userClient,serviceClient,projectId,resolveOperationalRoutingCredential,fetch,reply){${gateway.slice(start,end)}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+const gateStart=gateway.indexOf("const delegatedRequestId =");
+const gateEnd=gateway.indexOf("const projectId =",gateStart);
+assert.ok(gateStart>=0&&gateEnd>gateStart);
+const source=ts.transpileModule(`async function operationBody(operation,body,userClient,serviceClient,projectId,resolveOperationalRoutingCredential,fetch,reply){${gateway.slice(gateStart,gateEnd)}${gateway.slice(start,end)}}`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 const run=new Function(source+"\nreturn operationBody;")();
 const settings={enabled:true,ready:true,runtime_certified:true,tariff_active:true,eligible_count:2};
 const catalog=[{service_code:"passenger",vehicle_category_code:"comfort"}];

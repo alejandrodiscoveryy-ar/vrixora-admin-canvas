@@ -6,6 +6,12 @@ on:
       - 'scripts/vrixora-ops/**'
       - 'tests/delegated_operations_sdk.test.mjs'
       - 'tests/delegated_operator_candidate.test.mjs'
+      - 'tests/delegated_transport_candidate.test.mjs'
+      - 'tests/delegated_direct_candidate.test.mjs'
+      - 'tests/delegated_transport_console*'
+      - 'docs/security/vrixora-delegated-transport-v1-candidate.sql'
+      - 'docs/security/vrixora-delegated-direct-assignment-v1-candidate.sql'
+      - 'supabase/functions/marketplace-map-admin-gateway/index.ts'
       - 'tests/delegated_operator_console*'
       - 'tests/delegated_operator_company_schema.test.mjs'
       - 'src/features/delegated-operator-candidate/**'
@@ -27,4 +33,4 @@ jobs:
       - name: Instalar PGlite aislado sin credenciales
         run: npm install --prefix "$RUNNER_TEMP/delegated-pglite" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
       - name: Probar frontera de autorización candidata (base en memoria)
-        run: DELEGATED_PGLITE_MODULE="$RUNNER_TEMP/delegated-pglite/node_modules/@electric-sql/pglite/dist/index.js" node --test tests/delegated_operator_candidate.test.mjs tests/delegated_operator_company_schema.test.mjs
+        run: DELEGATED_PGLITE_MODULE="$RUNNER_TEMP/delegated-pglite/node_modules/@electric-sql/pglite/dist/index.js" node --test tests/delegated_operator_candidate.test.mjs tests/delegated_operator_company_schema.test.mjs tests/delegated_transport_candidate.test.mjs tests/delegated_direct_candidate.test.mjs
