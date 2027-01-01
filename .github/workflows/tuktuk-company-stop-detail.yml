@@ -1,0 +1,34 @@
+name: Empresas one-stop private map detail
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/tuktuk-company-tracking-stop-detail-v1-candidate.sql'
+      - 'supabase/verification/company_tracking_stop_detail*'
+      - '.github/workflows/tuktuk-company-stop-detail.yml'
+permissions:
+  contents: read
+jobs:
+  postgres:
+    strategy:
+      matrix:
+        fixture: [company_tracking_stop_detail_direct_fixture,company_tracking_stop_detail_own_fixture]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: detail_fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Exact scoped one-stop contact fixture
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: detail_fixture
+          PGPASSWORD: fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/verification/${{ matrix.fixture }}.sql
