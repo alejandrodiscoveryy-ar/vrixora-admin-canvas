@@ -9,6 +9,8 @@ on:
       - 'supabase/verification/delegated_*'
       - 'tests/delegated_operator_candidate.test.mjs'
       - 'tests/delegated_transport_candidate.test.mjs'
+      - 'tests/admin_care_comfort_gateway.test.mjs'
+      - 'tests/admin_marketplace_scheduled_route_proof.test.mjs'
       - 'tests/delegated_direct_candidate.test.mjs'
       - 'tests/delegated_transport_console*'
       - 'docs/security/vrixora-delegated-bootstrap-v1-candidate.sql'
@@ -77,6 +79,8 @@ jobs:
         with:
           bun-version: '1.4.2'
       - run: bun install --frozen-lockfile
+      - name: Verify exact Edge handler and legacy scheduled proof path
+        run: node --test tests/admin_care_comfort_gateway.test.mjs tests/admin_marketplace_scheduled_route_proof.test.mjs
       - name: Compile Admin without publishing
         env:
           VITE_SUPABASE_URL: https://vvxvnywzgtqhlaqpxyqh.supabase.co
