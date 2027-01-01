@@ -36,3 +36,16 @@
 .company-tracking-reference-metrics,.company-tracking-reference-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .company-tracking-reference-metrics{justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #64748b45}
 .company-tracking-reference-legend{gap:10px;padding-top:5px}
+
+.company-tracking-stop-marker{cursor:pointer;outline:none}
+.company-tracking-stop-marker:hover circle,.company-tracking-stop-marker:focus-visible circle{stroke:#ffd54a;stroke-width:3}
+.company-tracking-stop-popup{position:absolute;z-index:5;top:8px;right:8px;width:min(248px,calc(100% - 16px));max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:9px 11px;border-radius:9px;background:#f8fafc;color:#202735;border:1px solid #9daab5;box-shadow:0 4px 12px #10203048;font-size:12px;overflow-wrap:anywhere}
+.dark .company-tracking-stop-popup,[data-theme=dark] .company-tracking-stop-popup{background:#283542;color:#f1f5f9;border-color:#64748b}
+.company-tracking-stop-popup p,.company-tracking-stop-popup small{margin:0;line-height:1.35}
+.company-tracking-stop-popup small{color:#64748b;font-size:10px}
+.dark .company-tracking-stop-popup small,[data-theme=dark] .company-tracking-stop-popup small{color:#b8c4d2}
+.company-tracking-stop-popup a{color:#1677a5;font-variant-numeric:tabular-nums;text-decoration:underline}
+.dark .company-tracking-stop-popup a,[data-theme=dark] .company-tracking-stop-popup a{color:#75d5fa}
+.company-tracking-stop-head{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.company-tracking-stop-head button{width:26px;height:26px;min-width:26px;min-height:26px;padding:2px}
+.company-tracking-stop-state{font-weight:700}
