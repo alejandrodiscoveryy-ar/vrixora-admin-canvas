@@ -1,0 +1,39 @@
+name: TukTuk - native bank reference reuse guard (isolated)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/marketplace-topup-bank-reference-uniqueness-v1-candidate.sql'
+      - 'supabase/verification/delegated_topup_native_metadata_fixture.sql'
+      - 'tests/delegated_topup_reference_safety.test.mjs'
+      - 'tests/delegated-db-fixture.mjs'
+      - '.github/workflows/tuktuk-topup-bank-reference-safety.yml'
+permissions:
+  contents: read
+jobs:
+  pglite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: npm install --prefix "$RUNNER_TEMP/fixture" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
+      - run: DELEGATED_PGLITE_MODULE="$RUNNER_TEMP/fixture/node_modules/@electric-sql/pglite/dist/index.js" node --test tests/delegated_topup_reference_safety.test.mjs
+  postgres17:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: delegated_fixture_ci
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: npm install --prefix "$RUNNER_TEMP/fixture" --ignore-scripts --no-audit --no-fund pg@8.16.3
+      - run: DELEGATED_TEST_PG17=disposable-ci DELEGATED_TEST_PG_MODULE="$RUNNER_TEMP/fixture/node_modules/pg/lib/index.js" node --test tests/delegated_topup_reference_safety.test.mjs
