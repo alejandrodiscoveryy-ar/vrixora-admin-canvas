@@ -1,0 +1,44 @@
+import {createClient,type SupabaseClient} from '@supabase/supabase-js';
+import {ACTIONS,PROJECT_ID} from './console-model.mjs';
+type Args=Readonly<Record<string,string|number|boolean|null>>;
+export interface OperatorAPI {
+ actor():Promise<string|null>;
+ signIn():Promise<void>;
+ signOut():Promise<void>;
+ call(actor:string,action:string,args:Args,requestId:string):Promise<unknown>;
+}
+// Unmounted source candidate: activation requires a separate route, allowlisted
+// callback, reviewed gateway deployment and owner-created dedicated identity.
+// Browser Auth stores its own session. Never exports/accesses token fields.
+const URL='https://vvxvnywzgtqhlaqpxyqh.supabase.co';
+const CALLBACK='/operador';
+function publicKey(key:string):boolean{
+ if(/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))return true;
+ try{
+  const parts=key.split('.');
+  if(parts.length!==3)return false;
+  const claims=JSON.parse(atob(parts[1].replace(/-/g,'+').replace(/_/g,'/')));
+  return claims.role==='anon'&&claims.ref==='vvxvnywzgtqhlaqpxyqh';
+ }catch{return false;}
+}
+export function createOperatorAPI():OperatorAPI|null{
+ if(typeof window==='undefined'||window.location.pathname!==CALLBACK)return null;
+ const configured=import.meta.env.VITE_SUPABASE_URL;
+ const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+ if(configured!==URL||typeof key!=='string'||!publicKey(key))return null;
+ const client:SupabaseClient=createClient(URL,key,{auth:{storageKey:'vrixora-dedicated-operator-auth-v1',flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ return {
+  async actor(){const {data,error}=await client.auth.getUser();return error?null:data.user?.id??null;},
+  async signIn(){const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+CALLBACK,queryParams:{prompt:'select_account'}}});if(error)throw Error('NO_SE_PUDO_INICIAR_SESIÓN');},
+  async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw Error('NO_SE_PUDO_CERRAR_SESIÓN');},
+  async call(actor,action,args,requestId){
+   if(!Object.hasOwn(ACTIONS,action))throw Error('ACCIÓN_NO_DISPONIBLE');
+   const {data:user,error:authError}=await client.auth.getUser();
+   if(authError||user.user?.id!==actor)throw Error('SESIÓN_NO_VERIFICADA');
+   // No direct/legacy fallback; candidate gateway is the sole operational entry.
+   const {data,error}=await client.rpc('vrixora_delegated_operator_call_v1',{p_project:PROJECT_ID,p_action:action,p_request:requestId,p_args:args});
+   if(error)throw Error('OPERACIÓN_NO_CONFIRMADA');
+   return data;
+  },
+ };
+}

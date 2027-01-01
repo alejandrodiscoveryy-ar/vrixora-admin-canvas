@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter} from '../src/features/delegated-operator-candidate/console-model.mjs';
+const c='00000000-0000-4000-8000-000000000001',d='00000000-0000-4000-8000-000000000002',k='00000000-0000-4000-8000-000000000003';
+test('only exact action and typed fields, no SQL or project override, authorization required on writes',()=>{
+ assert.equal(Object.keys(ACTIONS).length,11);
+ assert.throws(()=>prepare('SELECT * FROM auth.users',{}),/NO_PERMITIDOS/);
+ assert.throws(()=>prepare('company-profile',{p_company:c,p_project:c}),/NO_PERMITIDOS/);
+ assert.throws(()=>prepare('company-rename',{p_company:c,p_expected:'2',p_name:'Empresa'}),/AUTORIZACIÓN/);
+ assert.throws(()=>prepare('company-contact',{p_company:c,p_expected:'1',p_email:'invalid',p_phone:'+5355555555'},'Orden 123'),/p_email/);
+ const p=prepare('company-contact',{p_company:c,p_expected:'1',p_email:'New@example.test',p_phone:'+5355555555'},'Orden 123');
+ assert.equal(p.args.p_email,'new@example.test');assert.equal(p.args.p_expected,1);assert.equal(p.write,true);assert.ok(Object.isFrozen(p.args));
+});
+test('ordinary and manual contracts remain separate and readback must match revision and exact amounts',()=>{
+ const p=prepare('company-contract-terms',{p_company:c,p_expected:'1',p_gross:'250',p_commission:'2000',p_helper:'300000'},'Orden 123');
+ assert.throws(()=>validateBefore(p,{company_id:c,contract_version:1,manual_terms:{version:1}}),/ACUERDO/);
+ const before={company_id:c,contract_version:1};validateBefore(p,before);
+ assert.equal(preflightCall(p).action,'company-profile');
+ const receipt={company_id:c,version:2},after={company_id:c,contract_version:2},history=[{version:2,usd_cents:250,commission_bps:2000,helper_cup_cents:300000}];
+ assert.ok(verifyAfter(p,before,receipt,after,history));
+ assert.equal(verifyAfter(p,before,receipt,after,[{...history[0],commission_bps:1500}]),false);
+});
+test('journal correction and close preserve historical assignment, nulls and payment evidence',()=>{
+ const row={id:d,version:1,assigned:10,assigned_original:10,closed:false,cancelled:false,delivered:null,not_performed:null,agency_received_usd_cents:null,driver_paid_usd_cents:null,helper_paid_cup_cents:null,agency_usd_cents:50,driver_usd_cents:200,helper_cup_cents:300000};
+ const p=prepare('company-adjust-journal',{p_company:c,p_day:d,p_expected:'1',p_key:k,p_assigned:'8',p_reason:'Llegaron ocho paquetes'},'Orden 123');
+ validateBefore(p,[row]);assert.ok(verifyAfter(p,[row],2,[{...row,version:2,assigned:8,assignment_confirmed:true}]));
+ const next={...row,assigned:8,version:2};
+ const base={p_company:c,p_day:d,p_expected:'2',p_key:k,p_delivered:'8',p_not_performed:'0',p_closed:'true',p_agency:'',p_driver:'',p_helper:'',p_note:''};
+ const close=prepare('company-record-journal',base,'Orden 456');validateBefore(close,[next]);
+ assert.throws(()=>validateBefore(prepare('company-record-journal',{...base,p_agency:'400'},'Orden 456'),[next]),/REFERENCIA_FINANCIERA/);
+ assert.throws(()=>validateBefore(prepare('company-record-journal',{...base,p_delivered:'7'},'Orden 456'),[next]),/CANTIDADES/);
+ assert.ok(verifyAfter(close,[next],3,[{...next,version:3,delivered:8,not_performed:0,closed:true}]));
+});
