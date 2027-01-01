@@ -42,7 +42,12 @@ try{
  assert.match(serviceText,/27,50 USD|27\.50 USD/);
  assert.match(serviceText,/11 × (2,50|2\.50) USD/);
  assert.match(serviceText,/Ayudante fijo neto/);
- assert.match(serviceText,/Cerrada · 11\/15 · 4 no realizadas/);
+ assert.match(serviceText,/15 asignadas · 11 realizadas · 4 no realizadas/);
+ assert.equal(await closed.locator(".company-journal-metric").count(),4);
+ assert.equal(await closed.locator('[data-payment-state="unrecorded"]').count(),3);
+ assert.ok(await closed.locator(".company-journal-metric-total b").evaluate(e=>Number.parseFloat(getComputedStyle(e).fontSize)>=17));
+ assert.ok(await page.locator(".company-journal-list").evaluate(e=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth+2*Number.parseFloat(getComputedStyle(e.parentElement).paddingLeft))<=3));
+ if(process.env.EMPRESAS_SCREENSHOTS)await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/detail-"+width+"-"+theme+".png"});
  assert.match(serviceText,/Pagado: Sin registrar/);
  await open.locator(".company-journal-row").click();
  assert.equal(await closed.locator(".company-journal-detail").count(),0);
@@ -52,7 +57,7 @@ try{
  await open.getByRole("textbox",{name:"Motivo de cancelación"}).fill("Cancelación fixture");
  await open.getByRole("button",{name:"Confirmar cancelación"}).click();
  const cancelled=page.locator('[data-journal-state="cancelled"]');await cancelled.waitFor();
- assert.match(await cancelled.innerText(),/Cancelada · 10 no realizadas/);
+ assert.match(await cancelled.innerText(),/10 asignadas · 0 realizadas · 10 no realizadas/);
  assert.match(await cancelled.innerText(),/No generado/);
  assert.match(await cancelled.innerText(),/Acordado:/);
  assert.equal(await cancelled.locator(".company-journal-state").evaluate(e=>getComputedStyle(e).color),theme==="dark"?"rgb(250, 173, 158)":"rgb(169, 50, 50)");
@@ -107,7 +112,7 @@ try{
  await adjust.getByLabel("Entregas asignadas").fill("8");
  assert.equal(await adjust.getByLabel("Motivo de corrección").count(),0);
  await adjust.getByRole("button",{name:"Confirmar asignadas"}).click();
- await adjust.getByText("Abierta · 8 asignadas",{exact:true}).waitFor();
+ await adjust.getByRole("button",{name:/Jornada de Conductor fixture B.*Abierta, 8 asignadas/}).waitFor();
  await adjust.getByText("Historial del registro",{exact:true}).click();
  await adjust.getByText("Cantidad original: 10 · Vigente: 8",{exact:true}).waitFor();
  assert.match(await adjust.locator('[data-journal-state="open"]').innerText(),/Sin importes generados/);
@@ -135,6 +140,8 @@ try{
  assert.equal(await adjust.evaluate(()=>window.journalWrites.length),1);
  assert.match(await adjust.evaluate(()=>window.journalWrites[0].p_note),/2026-12-31/);
  assert.equal(await adjust.getByLabel("Pagado conductor USD").count(),0);
+ await adjust.getByRole("button",{name:/Jornada de Conductor fixture B.*Cerrada, 8\/8/}).click();
+ assert.equal(await adjust.locator('[data-payment-state="settled"]').count(),3);
  await adjust.close();
  const many=await browser.newPage({viewport:{width:390,height:844}});
  await many.goto((process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937")+"?many=1");
