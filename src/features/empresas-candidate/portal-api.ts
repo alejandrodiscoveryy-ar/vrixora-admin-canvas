@@ -1,7 +1,7 @@
 import { createPortalTenantScope } from "./portal-tenant-scope";
 import {havanaTrackingDay,parseTrackingSnapshot,parseTrackingPosition,type TrackingSnapshot,type TrackingGPS,type TrackingRoute} from "./company-tracking-model";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, neutralAccessEnabled, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
+import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, neutralAccessEnabled, familiarizationReady, portalOptionalFeatures, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
 import {parseIntake,intakePayload,intakeContentsPayload,parseCompanyReceipts,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
 export interface PortalAPI {
   readonly realIntake?: IntakeAPI;
@@ -106,12 +106,13 @@ function createCompanyIntakeAPI(client:SupabaseClient,requireAccess:(company:Com
 export function createAccessPilotAPI(): PortalAPI|null {
  const env=import.meta.env;
  if(typeof window==="undefined"||!env.VITE_SUPABASE_PUBLISHABLE_KEY)return null;
+ const familiarization=env.VITE_EMPRESAS_ACCESS_ONLY_FAMILIARIZATION_ENABLED==="true";
+ if(familiarization&&!familiarizationReady(env,window.location.origin))return null;
  const neutralRequested=env.VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED==="true";
  const neutral=neutralAccessEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED,env.VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF,window.location.origin);
  if(neutralRequested?!neutral:!accessPilotEnabled(env.VITE_EMPRESAS_ACCESS_PILOT_ENABLED,env.VITE_SUPABASE_URL,env.VITE_EMPRESAS_ACCESS_PILOT_PROJECT_REF,env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID,window.location.origin))return null;
  const companyId=neutral?null:uuid(env.VITE_EMPRESAS_ACCESS_PILOT_COMPANY_ID);
- const reviewEnabled=env.VITE_EMPRESAS_REVIEW_PILOT_ENABLED==="true";
- const intakeEnabled=env.VITE_EMPRESAS_REAL_INTAKE_ENABLED==="true"&&!reviewEnabled;
+ const {review:reviewEnabled,intake:intakeEnabled,tracking:trackingEnabled}=portalOptionalFeatures(env);
  const client=createClient(env.VITE_SUPABASE_URL,env.VITE_SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:COMPANY_ACCESS_AUTH_STORAGE_KEY,flowType:"pkce",persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
  async function currentActor():Promise<Actor|null>{
   const {data:cached}=await client.auth.getSession();if(!cached.session)return null;
@@ -136,7 +137,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
  const {companies,requireAccess,inScope,invalidate}=scope;
  return {
   mode:"access-pilot",
-  ...(env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="true"?{async tracking(company:Company){
+  ...(trackingEnabled?{async tracking(company:Company){
     const actor=await requireAccess(company);
     const {data,error}=await client.rpc("tuktuk_company_portal_tracking_v1",{p_company:company.id,p_day:havanaTrackingDay()}).abortSignal(AbortSignal.timeout(15000));
     if(error)throw Error("TRACKING");

@@ -27,6 +27,7 @@ jobs:
     env:
       VITE_SUPABASE_URL: https://example.supabase.co
       VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_only_dummy
+      VITE_EMPRESAS_ACCESS_ONLY_FAMILIARIZATION_ENABLED: "false"
       VITE_EMPRESAS_ACCESS_PILOT_ENABLED: "false"
       VITE_EMPRESAS_NEUTRAL_ACCESS_ENABLED: "false"
       VITE_EMPRESAS_REVIEW_PILOT_ENABLED: "false"
