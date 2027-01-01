@@ -15,6 +15,12 @@ on:
       - 'tests/admin_open_scheduled_offer.test.mjs'
       - 'tests/open-scheduled-browser.vite.mjs'
       - 'tests/admin_open_scheduled_browser.mjs'
+      - 'tests/admin_reservation_clock_browser.mjs'
+      - 'tests/reservation-clock-browser.vite.mjs'
+      - 'tests/fixtures/reservation-clock-browser/**'
+      - 'tests/marketplace_server_clock.test.mjs'
+      - 'src/lib/*marketplace-server-clock.ts'
+      - 'supabase/migrations/*_marketplace_server_time_v1.sql'
       - 'tests/fixtures/open-scheduled-browser/**'
       - '.github/workflows/open-scheduled-offers-isolated.yml'
       - '.env.production'
@@ -45,7 +51,7 @@ jobs:
         with:
           node-version: '24.20.0'
       - name: Contract and notification tests
-        run: node --test tests/admin_open_scheduled_offer.test.mjs tests/admin_marketplace_scheduled_assignment.test.mjs
+        run: node --test tests/admin_open_scheduled_offer.test.mjs tests/admin_marketplace_scheduled_assignment.test.mjs tests/marketplace_server_clock.test.mjs
       - name: Execute SQL in disposable PostgreSQL
         run: docker run --rm --network host -e PGPASSWORD=postgres -v "$PWD:/work:ro" -w /work public.ecr.aws/docker/library/postgres:17 psql -h 127.0.0.1 -U postgres -d open_fixture -v ON_ERROR_STOP=1 -f supabase/verification/marketplace_open_scheduled_offers_fixture.sql
       - name: Verify Android controlled availability and canonical claim
@@ -96,6 +102,19 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:4180/ >/dev/null
           node tests/admin_open_scheduled_browser.mjs
+      - name: Exercise private and open Admin scheduling with a skewed client clock
+        run: |
+          set -euo pipefail
+          export CLOCK_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/open-playwright/package.json"
+          ./node_modules/.bin/vite --config tests/reservation-clock-browser.vite.mjs > "$RUNNER_TEMP/clock-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/clock-vite.log"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4187/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4187/ >/dev/null
+          node tests/admin_reservation_clock_browser.mjs
       - name: Compile production flags without publishing
         env:
           VITE_SUPABASE_URL: https://example.supabase.co
