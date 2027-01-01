@@ -13,6 +13,9 @@ create table if not exists app_private.tuktuk_company_route_proof_stops(proof_id
 create table if not exists app_private.tuktuk_company_geocode_parcels(batch_id uuid,parcel_id uuid,company_id uuid,project_id uuid,order_id uuid,lat numeric,lon numeric);
 create table if not exists app_private.tuktuk_company_delivery_receipts(id uuid,execution_id uuid,parcel_id uuid);
 create table if not exists public.tuktuk_company_parcels(id uuid primary key,company_id uuid,project_id uuid,order_id uuid,recipient_name text,address text,phone text,alternate_phone text,reference text);
+create table if not exists app_private.tuktuk_company_geocode_batches(id uuid,company_id uuid,project_id uuid,order_id uuid,pickup_lat numeric,pickup_lon numeric);
+alter table app_private.tuktuk_company_geocode_batches add column if not exists plan_id uuid;
+alter table app_private.tuktuk_company_route_proof_routes add column if not exists order_id uuid,add column if not exists plan_id uuid,add column if not exists batch_id uuid;
 alter table app_private.tuktuk_company_route_proof_stops add column if not exists order_id uuid,add column if not exists plan_id uuid;
 alter table app_private.tuktuk_company_geocode_parcels add column if not exists plan_id uuid;
 create table if not exists app_private.tuktuk_own_fleet_parcels_v1(batch_id uuid,org_id uuid,project_id uuid,parcel_key text,recipient_name text,address text,phone text,alternate_phone text,reference text,primary key(batch_id,org_id,project_id,parcel_key));
