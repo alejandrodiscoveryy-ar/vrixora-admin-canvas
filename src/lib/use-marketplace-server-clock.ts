@@ -5,7 +5,7 @@ import {
   SERVER_CLOCK_MAX_RTT_MS,
   type ServerClockSample,
 } from "./marketplace-server-clock";
-import { getSupabaseClient } from "./supabase";
+import { getSupabaseClient } from "@/lib/supabase";
 
 // Only active reservation panels read a clock. No project/customer information
 // is transmitted and no device setting, timezone, or wall clock is changed.
