@@ -126,3 +126,51 @@
  .empresas-directory .company-journal-metric b{font-size:17px}
  .empresas-directory .company-journal-actions button{min-height:44px}
 }
+
+/* Resumen: agreement and activity in a single compact, responsive composition.
+   Keep editing and financial semantics untouched; use the existing Empresas palette. */
+.empresas-directory .company-summary{container-type:inline-size;min-width:0}
+.empresas-directory .company-summary-layout{display:grid;gap:8px;align-items:start;grid-template-columns:minmax(0,1fr)}
+.empresas-directory .company-summary-profile,.empresas-directory .company-summary-activity{padding:12px}
+.empresas-directory .company-summary-profile h3,.empresas-directory .company-summary-activity h3{font-size:14px;font-weight:700;margin-bottom:8px}
+.empresas-directory .company-summary-profile h3:not(:first-child){margin-top:12px}
+.empresas-directory .company-summary .company-360-kpi{padding:8px 10px}
+.empresas-directory .company-summary .company-360-kpi small{font-size:11px;font-weight:550;margin-bottom:3px}
+.empresas-directory .company-summary-contact{grid-template-columns:repeat(2,minmax(0,1fr))}
+.empresas-directory .company-summary-contact .company-360-kpi b{font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.empresas-directory .company-summary-contact .company-360-kpi button{flex-shrink:0}
+.empresas-directory .company-summary-terms{grid-template-columns:repeat(2,minmax(0,1fr))}
+.empresas-directory .company-summary-terms .company-360-kpi b{font-size:18px;letter-spacing:-.25px;line-height:1.25}
+.empresas-directory .company-summary .company-360-kpi[data-kpi-tone="primary"]{background:var(--co-wash);border-color:var(--co-accent-edge)}
+.empresas-directory .company-summary .company-360-kpi[data-kpi-tone="primary"] :is(small,b){color:var(--co-accent-text)}
+.empresas-directory .company-summary-activity .company-360-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.empresas-directory .company-summary-activity .company-360-kpi b{font-size:24px;line-height:1.1;letter-spacing:-.5px}
+.empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="confirmed"]{border-left:3px solid #16734b}
+.empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="confirmed"] b{color:#16734b}
+.empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="attention"]{border-left:3px solid #a65b13}
+.empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="attention"] b{color:#a65b13}
+.dark .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="confirmed"],[data-theme=dark] .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="confirmed"]{border-left-color:#65d6a1}
+.dark .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="confirmed"] b,[data-theme=dark] .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="confirmed"] b{color:#65d6a1}
+.dark .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="attention"],[data-theme=dark] .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="attention"]{border-left-color:#f2a45f}
+.dark .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="attention"] b,[data-theme=dark] .empresas-directory .company-summary-activity .company-360-kpi[data-kpi-tone="attention"] b{color:#f2a45f}
+@container(min-width:580px){
+ .empresas-directory .company-summary-contact{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .empresas-directory .company-summary-terms{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container(min-width:850px){
+ .empresas-directory .company-summary-layout{grid-template-columns:minmax(0,3fr) minmax(205px,1fr)}
+ .empresas-directory .company-summary-terms{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .empresas-directory .company-summary-activity .company-360-grid{grid-template-columns:minmax(0,1fr)}
+ .empresas-directory .company-summary-activity .company-360-kpi{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px}
+ .empresas-directory .company-summary-activity .company-360-kpi small{margin:0}
+}
+@container(min-width:1100px){
+ .empresas-directory .company-summary-terms{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container(max-width:579px){
+ .empresas-directory .company-summary-contact .company-360-kpi:first-child{grid-column:1/-1}
+ .empresas-directory .company-summary-contact button{min-height:44px;min-width:44px}
+ .empresas-directory .company-summary-profile button{min-height:44px}
+ .empresas-directory .company-summary-activity .company-360-kpi{padding:7px}
+ .empresas-directory .company-summary-activity .company-360-kpi b{font-size:20px}
+}
