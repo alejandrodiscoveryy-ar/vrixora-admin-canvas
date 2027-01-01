@@ -35,35 +35,32 @@ begin
 end $$;
 
 -- Specific canonical guards only; no global role/permission change.
-create or replace function app_private.marketplace_scheduled_admin_actor(p_project_id uuid)
-returns uuid language plpgsql stable security invoker set search_path='' as $fn$
-declare v_actor uuid;
+-- The deployed reservation path is additionally gated by the independent
+-- scheduled pilot registry. Preserve that exact wrapper and trigger. A
+-- delegated transport grant alone NEVER admits an actor to the pilot.
+do $pilot_guard$
+declare old text; needle text:='v_actor:=app_private.marketplace_scheduled_unscoped_admin_actor(p_project_id);';
 begin
- if auth.uid() is null then raise exception 'AUTH_REQUIRED' using errcode='42501';end if;
- if app_private.vrixora_delegated_operator_scope_matches_v1(p_project_id,array['reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm'])
- then v_actor:=auth.uid();
- else
-  v_actor:=app_private.require_project_permission(p_project_id,'marketplace.manage');
-  perform app_private.require_project_permission(p_project_id,'customers.view');
- end if;
- if not exists(select 1 from public.projects where id=p_project_id and slug='tuktuk-control') then raise exception 'SCHEDULED_ASSIGNMENT_PROJECT_INVALID' using errcode='22023';end if;
- return v_actor;
-end $fn$;
-create or replace function app_private.require_marketplace_care_manual_admin(target_project_id uuid)
-returns uuid language plpgsql security invoker set search_path='' as $fn$
-declare v_actor uuid;
+ old:=pg_get_functiondef('app_private.marketplace_scheduled_admin_actor(uuid)'::regprocedure);
+ if (length(old)-length(replace(old,needle,'')))/length(needle)<>1
+ or position('marketplace_scheduled_pilot_member(p_project_id,v_actor,''admin'')' in old)=0
+ or to_regprocedure('app_private.marketplace_scheduled_pilot_write()') is null
+ then raise exception 'DELEGATED_SCHEDULED_PILOT_GUARD_DRIFT';end if;
+ execute replace(old,needle,
+ 'if app_private.vrixora_delegated_operator_scope_matches_v1(p_project_id,array[''reservation-ready'',''reservation-drivers'',''reservation-list'',''reservation-create'',''reservation-proof-points'',''reservation-confirm'']) then v_actor:=auth.uid(); else '||needle||' end if;');
+end $pilot_guard$;
+-- Preserve the original native function's SECURITY INVOKER, volatility,
+-- permission behavior, ACL and return semantics. Add only an exact scoped branch.
+do $manual_guard$
+declare old text; needle text:='v_actor:=app_private.require_project_permission(target_project_id,''marketplace.manage'');';
 begin
- if app_private.vrixora_delegated_operator_scope_matches_v1(target_project_id,array['care-ready','care-manual-ready','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual'])
- then
-  if auth.uid() is null or not exists(select 1 from public.projects p where p.id=target_project_id and p.slug='tuktuk-control') then raise exception 'CARE_MANUAL_ADMIN_REQUIRED' using errcode='42501';end if;
-  return auth.uid();
- end if;
- v_actor:=app_private.require_project_permission(target_project_id,'marketplace.manage');
- perform app_private.require_project_permission(target_project_id,'customers.view');
- if not exists(select 1 from public.project_members m join public.projects p on p.id=m.project_id where m.project_id=target_project_id and m.user_id=v_actor and m.role in ('owner','admin') and p.slug='tuktuk-control') then raise exception 'CARE_MANUAL_ADMIN_REQUIRED' using errcode='42501';end if;
- return v_actor;
-end $fn$;
-
+ old:=pg_get_functiondef('app_private.require_marketplace_care_manual_admin(uuid)'::regprocedure);
+ if (length(old)-length(replace(old,needle,'')))/length(needle)<>1
+ or position('CARE_MANUAL_ADMIN_REQUIRED' in old)=0
+ then raise exception 'DELEGATED_CARE_MANUAL_GUARD_DRIFT';end if;
+ execute replace(old,needle,
+ 'if app_private.vrixora_delegated_operator_scope_matches_v1(target_project_id,array[''care-ready'',''care-manual-ready'',''care-prepare'',''care-prepare-manual'',''care-correct'',''care-mark-sent'',''care-confirm'',''care-publish'',''care-publish-manual'']) then if auth.uid() is null or not exists(select 1 from public.projects p where p.id=target_project_id and p.slug=''tuktuk-control'') then raise exception ''CARE_MANUAL_ADMIN_REQUIRED'' using errcode=''42501'';end if; return auth.uid();end if; '||needle);
+end $manual_guard$;
 -- Pin each reviewed guard anchor; installed body drift fails closed. The
 -- full function bodies still require review against deployed source.
 do $patch$
@@ -157,6 +154,12 @@ declare ticket app_private.vrixora_delegated_route_tickets_v1%rowtype;
 begin
  if exists(select 1 from public.project_members m where m.project_id=new.project_id and m.user_id=new.actor_user_id) then return new;end if;
  perform app_private.vrixora_lock_live_route_grant_v1(new.project_id,new.actor_user_id,'reservation-proof-points');
+ -- The pilot can be revoked during the upstream map request, independently
+ -- of the delegated operator lease. Never write a proof for a revoked pilot.
+ if not app_private.marketplace_scheduled_pilot_member(new.project_id,new.actor_user_id,'admin')
+ or not exists(select 1 from app_private.marketplace_scheduled_assignments a
+ where a.project_id=new.project_id and a.id=new.reservation_id and app_private.marketplace_scheduled_pilot_driver_live(a.project_id,a.driver_id))
+ then raise exception 'SCHEDULED_PILOT_NOT_AUTHORIZED' using errcode='42501';end if;
  select * into ticket from app_private.vrixora_delegated_route_tickets_v1 t where t.project_id=new.project_id and t.actor_id=new.actor_user_id and t.reservation_id=new.reservation_id and t.action='reservation-proof-points' and t.consumed_at is null and t.expires_at>clock_timestamp() order by t.expires_at desc limit 1 for update;
  if not found or row(new.origin_lat,new.origin_lng,new.destination_lat,new.destination_lng) is distinct from row((ticket.route_facts->>'origin_lat')::numeric,(ticket.route_facts->>'origin_lng')::numeric,(ticket.route_facts->>'destination_lat')::numeric,(ticket.route_facts->>'destination_lng')::numeric)
  then raise exception 'DELEGATED_RESERVATION_TICKET_MISMATCH' using errcode='42501';end if;

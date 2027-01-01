@@ -85,7 +85,7 @@ declare r record; old text; patched text;
 begin
  for r in select * from (values
  ('public.admin_get_marketplace_driver_360(uuid,uuid)'::regprocedure,
-  'perform app_private.require_project_permission(target_project_id,''marketplace.view'');',
+  'perform app_private.require_project_permission('||chr(10)||'    target_project_id,'||chr(10)||'    ''marketplace.view'''||chr(10)||'  );',
   'if not app_private.vrixora_delegated_operator_scope_matches_v1(target_project_id,array[''driver-summary'',''driver-wallet'']) then perform app_private.require_project_permission(target_project_id,''marketplace.view''); end if;'),
  ('public.admin_get_marketplace_driver_record(uuid,uuid,integer,timestamptz,uuid)'::regprocedure,
   'perform app_private.require_project_permission(target_project_id, ''marketplace.view'');',

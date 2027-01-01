@@ -4,10 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import {pathToFileURL} from 'node:url';
-const p=process.env.DELEGATED_PGLITE_MODULE;if(!p)throw Error('DELEGATED_PGLITE_MODULE required');
-const {PGlite}=await import(p);
-const {pgcrypto}=await import(new URL('./contrib/pgcrypto.js',pathToFileURL(p)));
+import {PGlite,pgcrypto} from './delegated-db-fixture.mjs';
 const read=path=>fs.readFile(new URL('../'+path,import.meta.url),'utf8');
 const ids=Array.from({length:12},(_,i)=>'00000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
 const [owner,delegate,driver,project,customer,ordinary,req1,req2,req3,req4]=ids;
@@ -40,7 +37,10 @@ test('actual Care and private reservation canonical functions from source use sc
  -- Core v1 company/driver branches are not tested in this fixture; exact
  -- driver guard anchors are prerequisite-only stubs (actual tested in #657).
  create function public.admin_get_marketplace_driver_360(target_project_id uuid,target_driver_user_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
-  perform app_private.require_project_permission(target_project_id,'marketplace.view');return '{}'::jsonb;
+  perform app_private.require_project_permission(
+    target_project_id,
+    'marketplace.view'
+  );return '{}'::jsonb;
  end$$;
  create function public.admin_get_marketplace_driver_record(target_project_id uuid,target_driver_user_id uuid,target_limit integer,target_before_created_at timestamptz,target_before_job_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$begin
   perform app_private.require_project_permission(target_project_id, 'marketplace.view');return '{}'::jsonb;
@@ -72,18 +72,32 @@ test('actual Care and private reservation canonical functions from source use sc
  const extract=async(file,name,delimiter='\\$fn\\$')=>{const text=await read('supabase/migrations/'+file);const match=text.match(new RegExp('create or replace function public\\.'+name+'\\([\\s\\S]+?'+delimiter+';','i'));if(!match)throw Error('source missing '+name);await db.exec(match[0]);};
  await extract('20261031002958_marketplace_care_phase2_verified_20261030.sql','admin_lookup_marketplace_care_customer');
  await extract('20261031002958_marketplace_care_phase2_verified_20261030.sql','admin_register_marketplace_care_customer');
- // Load exact job-detail guard from source; full incident/payment detail
- // schema is absent and this particular read is not exercised.
- const detail=await read('supabase/migrations/20260914190000_tuktuk_marketplace_admin_operations.sql');
- const match=detail.match(/create or replace function public\.admin_get_marketplace_job_detail\([\s\S]+?\$\$;/i);
- await db.exec('set check_function_bodies=off;'+match[0]+';set check_function_bodies=on;');
+ // Actual deployed read metadata (without real records) additionally
+ // requires the job detail relations. Add only the necessary synthetic columns.
+ await db.exec(`
+ alter table public.jobs add column service_code text default 'passenger',add column assigned_driver_user_id uuid,add column created_at timestamptz default now(),add column incident_from_status text,add column incident_opened_at timestamptz,add column incident_reason text;
+ alter table public.service_requests add column scheduled_for timestamptz,add column cargo_weight_kg numeric,add column cargo_volume_m3 numeric,add column cargo_length_cm numeric,add column cargo_width_cm numeric,add column cargo_height_cm numeric,add column required_body_type text,add column created_at timestamptz default now(),add column notes text;
+ alter table public.job_events add column id uuid default gen_random_uuid(),add column reason text,add column created_at timestamptz default now();
+ create table public.job_assignments(id uuid primary key,project_id uuid,job_id uuid,driver_user_id uuid,vehicle_id text,accepted_at timestamptz,completed_at timestamptz,cancelled_at timestamptz,billing_mode text,commission_amount_snapshot numeric);
+ create table public.commission_reservations(id uuid primary key,project_id uuid,job_id uuid,status text,amount numeric,currency text,opened_at timestamptz,consumed_at timestamptz,released_at timestamptz,release_reason text,ledger_transaction_id uuid);
+ create table public.marketplace_incident_resolutions(id uuid primary key,project_id uuid,job_id uuid,resolution text,resolution_note text,resolved_at timestamptz,resolved_by uuid,ledger_transaction_id uuid);
+ `);
+ const nativeReads=await read('supabase/verification/delegated_native_read_metadata_fixture.sql');
+ await db.exec(nativeReads.slice(nativeReads.indexOf('-- prosrc md5:',nativeReads.indexOf('-- prosrc md5:')+1)));
+ // Install the real deployed pilot scope, ready check, write trigger and
+ // driver picker/list wrappers. A synthetic canonical adapter signature is
+ // prerequisite-only; commercial acceptance is not exercised in this fixture.
+ await db.exec("create function app_private.marketplace_scheduled_canonical_accept_v1(uuid,text,uuid,uuid) returns jsonb language sql as $$select '{}'::jsonb$$");
+ const pilot=await read('docs/security/marketplace-scheduled-pilot-candidate.sql');
+ await db.exec(pilot.slice(0,pilot.indexOf('alter function public.marketplace_scheduled_push_current'))+'\ncommit;');
+ await db.exec("insert into app_private.marketplace_scheduled_commercial_policy values ('"+project+"',true)");
  await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));
  await db.exec(await read('docs/security/vrixora-delegated-transport-v1-candidate.sql'));
  await db.query('insert into app_private.marketplace_scheduled_assignment_policy values($1,true)',[project]);
  await db.query('insert into app_private.marketplace_care_immediate_v2_policy(project_id,enabled) values($1,true)',[project]);
  const actor=async(v)=>{await db.exec('reset role;set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[v]);};
  await actor(owner);
- for(const action of ['customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-proof-ticket']){
+ for(const action of ['customer-lookup','customer-register','reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-job-detail','care-proof-ticket']){
   await db.query("select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,true,now()+interval '1 day')",[project,delegate,action]);
  }
  await db.query('select public.vrixora_owner_set_delegated_console_v1($1,true)',[project]);
@@ -93,14 +107,34 @@ test('actual Care and private reservation canonical functions from source use sc
  assert.equal((await invoke('customer-lookup',{target_phone:'55555555'})).customer.id,customer);
  assert.equal((await invoke('customer-register',{target_phone:'55555556',target_display_name:'Nuevo fixture'})).created,true);
  assert.equal((await invoke('customer-register',{target_phone:'55555556',target_display_name:'Nuevo fixture'})).created,false);
- assert.equal(await invoke('reservation-ready',{}),true);
- assert.equal((await invoke('reservation-drivers',{p_vehicle_code:'tricycle'}))[0].id,driver);
+ assert.equal(await invoke('reservation-ready',{}),false);
+ assert.deepEqual(await invoke('reservation-drivers',{p_vehicle_code:'tricycle'}),[]);
+ // Normal admin with marketplace permission is ALSO denied before pilot
+ // authorization. Then pilot authorization of delegate alone is insufficient
+ // to discover or schedule a non-pilot driver.
+ await actor(owner);
+ assert.equal((await db.query('select public.admin_marketplace_scheduled_assignments_ready($1) as ready',[project])).rows[0].ready,false);
+ await db.exec('reset role');
+ await db.query("insert into app_private.marketplace_scheduled_pilot_accounts values($1,$2,'admin',true),($1,$3,'admin',true)",[project,delegate,owner]);
+ await actor(owner);assert.equal((await db.query('select public.admin_marketplace_scheduled_assignments_ready($1) as ready',[project])).rows[0].ready,true);
+ assert.deepEqual((await db.query("select public.admin_list_marketplace_scheduled_drivers($1,'tricycle') as drivers",[project])).rows[0].drivers,[]);
+ await actor(delegate);assert.equal(await invoke('reservation-ready',{}),true);
+ assert.deepEqual(await invoke('reservation-drivers',{p_vehicle_code:'tricycle'}),[]);
+
  const pickup=(await db.query("select now()+interval '2 hours' as t")).rows[0].t;
  const reservationArgs={p_customer_id:customer,p_driver_id:driver,p_origin_text:'Origen',p_origin_lat:23.11,p_origin_lng:-82.36,p_destination_text:'Destino',p_destination_lat:23.12,p_destination_lng:-82.37,p_vehicle_code:'tricycle',p_pickup_at:new Date(pickup).toISOString(),p_duration_minutes:30,p_price_cup:3500,p_notes:'Dos pasajeros',p_idempotency_key:req1};
+ await assert.rejects(invoke('reservation-create',reservationArgs),/SCHEDULED_PILOT_NOT_AUTHORIZED/);
+ await db.exec('reset role');await db.query("insert into app_private.marketplace_scheduled_pilot_accounts values($1,$2,'driver',true)",[project,driver]);
+ await actor(owner);assert.equal((await db.query("select public.admin_list_marketplace_scheduled_drivers($1,'tricycle') as drivers",[project])).rows[0].drivers[0].id,driver);
+ await actor(driver);assert.equal((await db.query('select public.driver_marketplace_scheduled_assignments_ready() as ready')).rows[0].ready,true);
+ await actor(delegate);assert.equal((await invoke('reservation-drivers',{p_vehicle_code:'tricycle'}))[0].id,driver);
  const reservation=await invoke('reservation-create',reservationArgs);assert.equal(reservation.status,'pending');
  assert.equal((await invoke('reservation-create',reservationArgs)).id,reservation.id);
  await assert.rejects(invoke('reservation-confirm',{p_reservation_id:reservation.id,p_price_cup:3500,p_pickup_at:reservationArgs.p_pickup_at,p_channel:'phone'}),/SCHEDULED_PROOF_REQUIRED/);
  await invoke('reservation-proof-points',{p_reservation_id:reservation.id});
+ await db.exec('reset role');await db.query("update app_private.marketplace_scheduled_pilot_accounts set enabled=false where project_id=$1 and user_id=$2 and access_role='admin'",[project,delegate]);
+ await assert.rejects(db.query('select public.service_record_marketplace_scheduled_route($1,$2,$3,23.11,-82.36,23.12,-82.37,5900,1200)',[project,reservation.id,delegate]),/SCHEDULED_PILOT_NOT_AUTHORIZED/);
+ await db.query("update app_private.marketplace_scheduled_pilot_accounts set enabled=true where project_id=$1 and user_id=$2 and access_role='admin'",[project,delegate]);
  // Emulate already-trusted provider inserting its receipt in the disposable
  // database as fixture owner, never grant or use a real service-role secret.
  await db.exec('reset role');await db.query('select public.service_record_marketplace_scheduled_route($1,$2,$3,23.11,-82.36,23.12,-82.37,5900,1200)',[project,reservation.id,delegate]);
@@ -122,6 +156,20 @@ test('actual Care and private reservation canonical functions from source use sc
  const p2=(await db.query("insert into public.marketplace_admin_care_verified_routes(project_id,actor_user_id,service_code,vehicle_category_code,origin_point,destination_point,distance_km,duration_seconds,recommended_price,care_immediate_v2,passenger_count,delegated_request_id) values($1,$2,'passenger','tricycle',$3,$4,5.9,1200,1975,true,2,$5) returning id",[project,delegate,JSON.stringify(facts.target_origin_point),JSON.stringify(facts.target_destination_point),nextTicket.proof_ticket])).rows[0].id;
  await actor(delegate);
  const published=await invoke('care-publish',{target_quote_id:prepared.id,target_verified_route_id:p2});assert.equal(published.status,'published');assert.equal(published.final_price,1975);
+ const jobId=published.job_id;
+ const detail=await invoke('care-job-detail',{target_job_id:jobId});
+ assert.equal(detail.job.job_id,jobId);assert.equal(detail.job.final_price,1975);assert.equal(detail.service_request.passenger_count,2);assert.equal(detail.financial,null);
+ await db.exec('reset role');
+ await db.query("insert into public.job_assignments(id,project_id,job_id,driver_user_id,vehicle_id,billing_mode,commission_amount_snapshot) values(gen_random_uuid(),$1,$2,$3,'vehicle-fixture','wallet_commission',296.25)",[project,jobId,driver]);
+ await db.query("insert into public.commission_reservations(id,project_id,job_id,status,amount,currency) values(gen_random_uuid(),$1,$2,'reserved',296.25,'CUP')",[project,jobId]);
+ await db.query("update public.jobs set expires_at=clock_timestamp()-interval '1 minute' where id=$1",[jobId]);
+ await actor(delegate);
+ const redacted=await invoke('care-job-detail',{target_job_id:jobId});
+ assert.equal(redacted.job.status,'expired');assert.equal(redacted.assignment.billing_mode,null);assert.equal(redacted.assignment.commission_amount_snapshot,null);assert.equal(redacted.financial,null);
+ await actor(owner);
+ const nativeAdmin=(await db.query('select public.admin_get_marketplace_job_detail($1,$2) as r',[project,jobId])).rows[0].r;
+ assert.equal(nativeAdmin.assignment.billing_mode,'wallet_commission');assert.equal(nativeAdmin.financial.amount,296.25);
+ await actor(delegate);
  await assert.rejects(db.query('select public.admin_list_marketplace_whatsapp_quotes($1)',[project]),/PERMISSION_DENIED/);
  const lostTicket=await invoke('care-proof-ticket',facts);
  await actor(owner);await db.query('select public.vrixora_owner_set_delegated_action_v1($1,$2,$3,false,null)',[project,delegate,'care-proof-ticket']);

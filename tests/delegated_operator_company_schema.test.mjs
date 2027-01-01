@@ -3,8 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-const p=process.env.DELEGATED_PGLITE_MODULE;if(!p)throw Error('DELEGATED_PGLITE_MODULE is required');
-const {PGlite}=await import(p);
+import {PGlite} from './delegated-db-fixture.mjs';
 const read=path=>fs.readFile(new URL('../'+path,import.meta.url),'utf8');
 const owner='00000000-0000-4000-8000-000000000001',delegate='00000000-0000-4000-8000-000000000002',driver='00000000-0000-4000-8000-000000000003',project='00000000-0000-4000-8000-000000000010';
 test('delegated gateway calls actual source Empresas migrations; snapshots, revision guards, no invites or owner escalation',async()=>{
@@ -51,7 +50,8 @@ test('delegated gateway calls actual source Empresas migrations; snapshots, revi
  await loadFunction('20261129234350_marketplace_voluntary_cash_refunds_v1.sql','marketplace_wallet_reserved_balance','app_private');
  await loadFunction('20261129234350_marketplace_voluntary_cash_refunds_v1.sql','marketplace_wallet_source_balances','app_private');
  await loadFunction('20261130180416_marketplace_refund_history_projection_v1.sql','cash_refund_balance_snapshot_v1','app_private');
- await loadFunction('20261004180756_tuktuk_2_0_driver_360.sql','admin_get_marketplace_driver_360');
+ const nativeReads=await read('supabase/verification/delegated_native_read_metadata_fixture.sql');
+ await db.exec(nativeReads.slice(0,nativeReads.indexOf('-- prosrc md5:',nativeReads.indexOf('-- prosrc md5:')+1)));
  await loadFunction('20261130180416_marketplace_refund_history_projection_v1.sql','admin_get_marketplace_driver_financial_360');
  await loadFunction('20270101143236_marketplace_driver_activity_outcomes_v1.sql','admin_get_marketplace_driver_record');
  await db.exec(await read('docs/security/vrixora-delegated-operator-v1-candidate.sql'));

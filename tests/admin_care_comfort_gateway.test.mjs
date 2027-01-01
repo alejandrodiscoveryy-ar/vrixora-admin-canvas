@@ -6,7 +6,7 @@ import ts from "typescript";
 // Execute the exact care operation body from the authorized Admin gateway
 // with synthetic dependencies. No Deno server, map service or database access.
 const gateway=readFileSync(new URL("../supabase/functions/marketplace-map-admin-gateway/index.ts",import.meta.url),"utf8");
-const start=gateway.indexOf('if (operation === "care_route_verify_v1"');
+const start=gateway.indexOf('if (operation === "care_scheduled_route_verify_v1")');
 const end=gateway.indexOf('if (operation === "test_lab_create_v3")',start);
 assert.ok(start>=0&&end>start);
 const gateStart=gateway.indexOf("const delegatedRequestId =");
@@ -23,10 +23,10 @@ function harness(options={}){
  const userClient={auth:{getUser:async()=>({data:{user:options.anon?null:{id:"fixture-actor"}}})},
   rpc:async(name,args)=>{
    calls.push({name,args});
-   const responses={admin_assert_marketplace_care_publish_access:!options.denied,admin_marketplace_care_attested_confirmation_ready:!options.notReady,admin_get_marketplace_comfort_settings:options.settings??settings,list_marketplace_published_modalities_v2:options.catalog??catalog};
+   const responses={vrixora_delegated_transport_call_v1:options.ticket??null,admin_marketplace_scheduled_route_points:options.points??null,admin_assert_marketplace_care_publish_access:!options.denied,admin_marketplace_care_attested_confirmation_ready:!options.notReady,admin_get_marketplace_comfort_settings:options.settings??settings,list_marketplace_published_modalities_v2:options.catalog??catalog};
    assert.ok(Object.hasOwn(responses,name));return {data:responses[name]};
   }};
- const serviceClient={rpc:async(name,args)=>{calls.push({name,args});assert.equal(name,"preview_marketplace_customer_quote_v3");return {data:options.quoted??quoted};},
+ const serviceClient={rpc:async(name,args)=>{calls.push({name,args});if(name==="service_record_marketplace_scheduled_route")return {data:"fixture-scheduled-proof"};assert.equal(name,"preview_marketplace_customer_quote_v3");return {data:options.quoted??quoted};},
   from:(name)=>{assert.equal(name,"marketplace_admin_care_verified_routes");return {insert:(row)=>{stored.push(row);return {select:()=>({single:async()=>({data:{id:"fixture-proof"}})})};}};}};
  const fetch=async()=>{calls.push({name:"synthetic-map"});return {ok:true,json:async()=>({routes:[{distance:3200,duration:600}]})};};
  return {calls,stored,execute:(operation="care_route_verify_v2",body=input)=>run(operation,body,userClient,serviceClient,"fixture-project",async()=>"fixture-map-token",fetch,x=>x)};
@@ -65,4 +65,28 @@ test("legacy Auto retains its normal flow even with Confort disabled",async()=>{
  assert.equal(h.stored[0].vehicle_category_code,"light_car");
  assert.equal(out.data.recommended_price,2400);
  assert.equal(h.calls.some(c=>c.name==="list_marketplace_published_modalities_v2"),false);
+});
+
+test("delegated Care proof uses exact authenticated ticket, binds stored route and fails closed before provider",async()=>{
+ const req="00000000-0000-4000-8000-000000000001",ref="Owner fixture approval";
+ const body={...input,target_vehicle_category_code:"tricycle",target_passenger_count:2,delegated_request_id:req,delegated_authorization_reference:ref};
+ const h=harness({ticket:{proof_ticket:req},quoted:{...quoted,pricing_vehicle_category_code:"tricycle",pricing_breakdown:{vehicle_category_code:"tricycle"},recommended_price:2400}});
+ await h.execute("care_route_verify_v2",body);
+ const ticket=h.calls[0];assert.equal(ticket.name,"vrixora_delegated_transport_call_v1");
+ assert.deepEqual(ticket.args,{p_project:"fixture-project",p_action:"care-proof-ticket",p_request:req,p_args:{target_origin_point:body.target_origin_point,target_destination_point:body.target_destination_point,target_vehicle_category_code:"tricycle",target_passenger_count:2},p_authorization_ref:ref});
+ assert.equal(h.stored[0].delegated_request_id,req);assert.equal(h.stored[0].actor_user_id,"fixture-actor");
+ const denied=harness();await assert.rejects(denied.execute("care_route_verify_v2",body),/DELEGATED_CARE_TICKET_DENIED/);assert.equal(denied.stored.length,0);assert.equal(denied.calls.some(x=>x.name==="synthetic-map"),false);
+ const invalid=harness();await assert.rejects(invalid.execute("care_route_verify_v2",{...body,delegated_authorization_reference:""}),/DELEGATED_ROUTE_ARGUMENTS_INVALID/);
+ const comfort=harness();await assert.rejects(comfort.execute("care_route_verify_v2",{...body,target_vehicle_category_code:"comfort"}),/DELEGATED_CARE_MODALITY_UNAVAILABLE/);
+});
+test("delegated scheduled proof uses immutable server points, not caller geometry; cached proof and denied route do not call map",async()=>{
+ const req="00000000-0000-4000-8000-000000000001",reservationId="00000000-0000-4000-8000-000000000002",ref="Owner fixture approval";
+ const points={origin_lat:23.1,origin_lng:-82.4,destination_lat:23.12,destination_lng:-82.43,verified_route_id:null};
+ const body={reservation_id:reservationId,delegated_request_id:req,delegated_authorization_reference:ref,origin_lat:0,destination_lng:0};
+ const h=harness({ticket:points});
+ assert.deepEqual(await h.execute("care_scheduled_route_verify_v1",body),{data:{verified_route_id:"fixture-scheduled-proof"}});
+ assert.deepEqual(h.calls[0],{name:"vrixora_delegated_transport_call_v1",args:{p_project:"fixture-project",p_action:"reservation-proof-points",p_request:req,p_args:{p_reservation_id:reservationId},p_authorization_ref:ref}});
+ const proof=h.calls.find(x=>x.name==="service_record_marketplace_scheduled_route");assert.deepEqual(proof.args,{p_project_id:"fixture-project",p_reservation_id:reservationId,p_actor:"fixture-actor",p_origin_lat:23.1,p_origin_lng:-82.4,p_destination_lat:23.12,p_destination_lng:-82.43,p_distance_m:3200,p_duration_seconds:600});
+ const cached=harness({ticket:{...points,verified_route_id:"already-stored"}});assert.deepEqual(await cached.execute("care_scheduled_route_verify_v1",body),{data:{verified_route_id:"already-stored"}});assert.equal(cached.calls.length,1);
+ const denied=harness();await assert.rejects(denied.execute("care_scheduled_route_verify_v1",body),/SCHEDULED_ROUTE_NOT_FOUND/);assert.equal(denied.calls.length,1);
 });
