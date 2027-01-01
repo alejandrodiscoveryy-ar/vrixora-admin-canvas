@@ -2,6 +2,8 @@ import { createPortalTenantScope } from "./portal-tenant-scope";
 import {havanaTrackingDay,parseTrackingSnapshot,parseTrackingPosition,type TrackingSnapshot,type TrackingGPS,type TrackingRoute} from "./company-tracking-model";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { COMPANY_ACCESS_AUTH_STORAGE_KEY, accessPilotEnabled, neutralAccessEnabled, familiarizationReady, portalOptionalFeatures, syntheticVisualPlan, invitationId, type Actor, type Company, type Delivery, type Vehicle, type RoutePlan, type OrderSummary, type OrderDetail, type Quote, type ReviewSummary, reviewSummary, validPlan } from "./portal-model";
+import {parseIntakeDraftSnapshot,type IntakeDraftValue} from "./company-intake-draft-model";
+import {DraftAccessError,DraftConflictError,type DraftScope,type ServerDraftAPI} from "./company-intake-server-draft";
 import {parseIntake,intakePayload,intakeContentsPayload,parseCompanyReceipts,parseIntakeDetail,type IntakeAPI,type IntakeSummary} from "./company-intake-model";
 export interface PortalAPI {
   readonly realIntake?: IntakeAPI;
@@ -30,7 +32,23 @@ async function stableRequest(parts:string[]){
  const h=[...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");
  return h.slice(0,8)+"-"+h.slice(8,12)+"-8"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
 }
-function createCompanyIntakeAPI(client:SupabaseClient,requireAccess:(company:Company,expectedActor?:string)=>Promise<string>,operations:boolean,mediaConfig?:{url:string;key:string},contentsEnabled=false,detailEnabled=false):IntakeAPI {
+function createServerDraftAPI(client:SupabaseClient,company:Company,requireAccess:(company:Company,expectedActor?:string)=>Promise<string>):ServerDraftAPI<IntakeDraftValue>{
+ async function call(scope:DraftScope,name:string,args:Record<string,unknown>){
+  if(scope.companyId!==company.id||!scope.actorId)throw new DraftAccessError();
+  try{const actor=await requireAccess(company,scope.actorId);if(actor!==scope.actorId)throw new DraftAccessError()}catch{throw new DraftAccessError()}
+  const {data,error}=await client.rpc(name,{p_company:company.id,...args});
+  if(error){if(error.code==="42501"||error.code==="PGRST301")throw new DraftAccessError();if(error.code==="40001"||error.message==="DRAFT_KEY_CONFLICT"||error.message==="DRAFT_CLOSED")throw new DraftConflictError();throw Error("DRAFT_UNAVAILABLE")}
+  try{const actor=await requireAccess(company,scope.actorId);if(actor!==scope.actorId)throw new DraftAccessError()}catch{throw new DraftAccessError()}
+  return parseIntakeDraftSnapshot(data,company.id);
+ }
+ return {
+  open:(scope,key)=>call(scope,"tuktuk_company_intake_draft_open_v1",{p_key:uuid(key)}),
+  read:(scope,draftId)=>call(scope,"tuktuk_company_intake_draft_read_v1",{p_draft:uuid(draftId)}),
+  apply:(scope,request)=>call(scope,"tuktuk_company_intake_draft_apply_v1",{p_draft:uuid(request.draftId),p_expected_revision:request.expectedRevision,p_key:uuid(request.key),p_action:request.action,p_payload:request.payload}),
+  submit:(scope,request)=>call(scope,"tuktuk_company_intake_draft_submit_v1",{p_draft:uuid(request.draftId),p_expected_revision:request.expectedRevision,p_key:uuid(request.key)})
+ };
+}
+function createCompanyIntakeAPI(client:SupabaseClient,requireAccess:(company:Company,expectedActor?:string)=>Promise<string>,operations:boolean,mediaConfig?:{url:string;key:string},contentsEnabled=false,detailEnabled=false,draftEnabled=false):IntakeAPI {
  const list=async(company:Company,expectedActor?:string):Promise<IntakeSummary[]>=>{const actor=await requireAccess(company,expectedActor);const {data,error}=await client.rpc(operations?"tuktuk_company_portal_progress_v5":"tuktuk_company_portal_intake_list_v3",{p_company:company.id,p_limit:25});if(error||!Array.isArray(data)||data.length>50)throw Error("INTAKE");await requireAccess(company,actor);return data.map((x:unknown)=>parseIntake(x,company))};
  const action=async(company:Company,row:IntakeSummary,action:string,target:string,expectedActor:string)=>{
    const actor=await requireAccess(company,expectedActor);
@@ -49,7 +67,7 @@ function createCompanyIntakeAPI(client:SupabaseClient,requireAccess:(company:Com
    const {data,error}=await client.rpc("tuktuk_company_portal_receipts_v5",{p_company:company.id,p_intake:uuid(row.id)});
    if(error)throw Error("RECEIPTS");await requireAccess(company,actor);return parseCompanyReceipts(data);
  };
- return {list,async submit(company,deliveries,key){const actor=await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");await requireAccess(company,actor);return parseIntake(data,company)},
+ return {list,...(draftEnabled&&contentsEnabled?{serverDraft:(company:Company)=>createServerDraftAPI(client,company,requireAccess)}:{}),async submit(company,deliveries,key){const actor=await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v3",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries)});if(error)throw Error("INTAKE");await requireAccess(company,actor);return parseIntake(data,company)},
  ...(contentsEnabled?{async submitContents(company,deliveries,key,contents,preferredVehicles){const actor=await requireAccess(company);if(!invitationId(key))throw Error("INTAKE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_submit_v4",{p_company:company.id,p_key:key,p_deliveries:intakePayload(deliveries),p_contents:intakeContentsPayload(deliveries,contents,preferredVehicles),p_preferred_vehicles:preferredVehicles});if(error)throw Error("INTAKE");await requireAccess(company,actor);return parseIntake(data,company)}}:{}),
  ...(detailEnabled?{async intakeDetail(company,row){const actor=await requireAccess(company);const current=(await list(company,actor)).find(x=>x.id===row.id);if(!current||current.company_id!==company.id||current.deliveries!==row.deliveries)throw Error("DETAIL_SCOPE");const {data,error}=await client.rpc("tuktuk_company_portal_intake_detail_v4",{p_company:company.id,p_intake:uuid(row.id)});if(error)throw Error("DETAIL");await requireAccess(company,actor);const latest=(await list(company,actor)).find(x=>x.id===row.id);if(!latest||latest.company_id!==company.id||latest.deliveries!==current.deliveries)throw Error("DETAIL_SCOPE");return parseIntakeDetail(data,company,latest)}}:{}),
  ...(operations?{
@@ -154,7 +172,7 @@ export function createAccessPilotAPI(): PortalAPI|null {
     if(error||!after.session||after.session.user.id!==before.session.user.id||!inScope(company,after.session.user.id)||scope.epoch()!==epoch)throw Error("TRACKING_SCOPE");
     return parseTrackingPosition(data,company.id,route.id);
   }}:{}),
-  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true",env.VITE_EMPRESAS_INTAKE_DETAIL_ENABLED==="true")}:{}),
+  ...(intakeEnabled?{realIntake:createCompanyIntakeAPI(client,requireAccess,env.VITE_EMPRESAS_DIRECT_ENABLED==="true",{url:env.VITE_SUPABASE_URL,key:env.VITE_SUPABASE_PUBLISHABLE_KEY},env.VITE_EMPRESAS_INTAKE_CONTENTS_ENABLED==="true",env.VITE_EMPRESAS_INTAKE_DETAIL_ENABLED==="true",env.VITE_EMPRESAS_INTAKE_DRAFT_ENABLED==="true")}:{}),
   ...(reviewEnabled?{async reviewList(company:Company){const actor=await requireAccess(company);const {data,error}=await client.rpc("tuktuk_company_review_list",{p_company:company.id});if(error||!Array.isArray(data))throw new Error("REVIEW_UNAVAILABLE");await requireAccess(company,actor);return data.map(x=>reviewSummary(x,company.id))},async reviewSubmit(company:Company,deliveries:Delivery[],plan:RoutePlan,key:string){const actor=await requireAccess(company);if(!validPlan(plan,deliveries,true)||!invitationId(key)||plan.routes.some(r=>r.vehicle!==plan.routes[0].vehicle))throw new Error("REVIEW_INVALID");const {data,error}=await client.rpc("tuktuk_company_review_submit",{p_company:company.id,p_key:key,p_deliveries:deliveries.length,p_vehicle:plan.routes[0].vehicle,p_route_counts:plan.routes.map(r=>r.keys.length)});if(error)throw new Error("REVIEW_UNAVAILABLE");await requireAccess(company,actor);return reviewSummary(data,company.id)}}:{}),
   currentActor,
   subscribe(fn){let timer:ReturnType<typeof setTimeout>|undefined;const {data}=client.auth.onAuthStateChange(()=>{invalidate();clearTimeout(timer);timer=setTimeout(fn,0)});return()=>{clearTimeout(timer);data.subscription.unsubscribe()}},
