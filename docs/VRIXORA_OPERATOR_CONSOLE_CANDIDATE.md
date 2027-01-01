@@ -487,3 +487,36 @@ membresías, concedido leases, habilitado política ni mutado registros
 comerciales como parte de estas migraciones. La conversión de la cuenta
 designada y su primera concesión se gestionan exclusivamente desde la
 interfaz del propietario, con autorización explícita de Alejandro.
+
+### Siguiente etapa: cuatro lecturas del núcleo ya instalado
+
+Tras la primera consulta de empresa verificada, el siguiente incremento
+independiente no requiere cambiar funciones nativas, instalar transporte,
+ni incorporar una APK: se liberan cuatro acciones de **lectura** que estaban
+implementadas en el núcleo, pero aún no publicadas:
+- historial de contratos de la empresa;
+- jornadas de la empresa;
+- resumen del conductor (identidad operativa, actividad comercial y
+  valoraciones, sin datos privados de perfil o vehículo);
+- saldos de billetera (proyección canónica del saldo, reservas y deuda,
+  no comprobantes, transacciones privadas ni documentos bancarios).
+
+El renderer `node scripts/vrixora-ops/render-rollout.mjs next-reads`
+genera un SQL candidato de liberación fija, en transacción, con hashes
+completos y ACL exactas de las funciones instaladas, incluyendo guardas
+de las tres lecturas de conductor y los helpers financieros internos.
+La consulta previa de catálogo de producción devolvió cero discrepancias.
+El fixture de Empresas ejecuta el renderer exacto después de una primera
+consulta con lease/política activa, verifica que el actor sigue teniendo
+solo la ficha, rechaza leer billetera sin concesión y después verifica
+las lecturas con concesiones sintéticas. No altera la ficha ni la
+política previa, no concede acceso por liberar código. El postflight
+`supabase/verification/delegated_next_read_postflight_readonly.sql`
+debe devolver 5 acciones, solo lecturas, 0 concesiones nuevas, 0 scopes,
+sin gateways de escritura de transporte. El dueño concede por separado
+las cuatro acciones a la identidad verificada; ninguna queda implícita.
+
+La consulta por referencia de carrera, detalle de viaje, radar y resumen
+operativo será una etapa de lectura independiente, sin instalar los
+triggers de prueba de ruta o escrituras de transporte. No se introducen
+concesiones ni operaciones reales en esa etapa hasta revisión.

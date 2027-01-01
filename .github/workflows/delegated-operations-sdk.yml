@@ -13,6 +13,7 @@ on:
       - 'tests/delegated_transport_console*'
       - 'docs/security/vrixora-delegated-bootstrap-v1-candidate.sql'
       - 'docs/security/vrixora-delegated-release-profile-read-v1-candidate.sql'
+      - 'docs/security/vrixora-delegated-release-next-reads-v1-candidate.sql'
       - 'src/routes/operador.tsx'
       - 'src/routes/admin.operador.tsx'
       - 'docs/security/vrixora-delegated-transport-v1-candidate.sql'
