@@ -2,7 +2,6 @@
 \ir company_manual_register_fixture.sql
 \ir ../../docs/security/tuktuk-company-manual-cancel-v1-candidate.sql
 reset role;
-create role service_role nologin;
 create or replace function app_private.has_project_permission(target_project_id uuid,target_permission text) returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from public.project_members m where m.project_id=target_project_id and m.user_id=auth.uid() and m.role='owner' and target_permission in ('members.manage','marketplace.view','analytics.view','payments.view'))
 $$;
@@ -35,6 +34,6 @@ reset role;
 update public.project_exchange_settings set rate_updated_at=now()-interval '2 days' where project_id='00000000-0000-0000-0000-000000000100';
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000201',false);
-do $begin if (public.admin_get_company_commission_summary_v1('00000000-0000-0000-0000-000000000100')->'valuation_fx')<>'null'::jsonb then raise exception 'stale fx allowed';end if;end $;
+do $$begin if (public.admin_get_company_commission_summary_v1('00000000-0000-0000-0000-000000000100')->'valuation_fx')<>'null'::jsonb then raise exception 'stale fx allowed';end if;end $$;
 reset role;
 \echo PASS direct agency commission accrual/actual receipt/revisions/project permissions; no wallet or payment posting.
