@@ -698,3 +698,30 @@ piloto y geografía exacta. Postflight exige 40 scopes liberados, ningún
 lease nuevo de reservas/directa, zero tickets/scopes, ACL y triggers
 nativos exactos. La primera operación real debe ser una petición real
 de Alejandro; no se publican viajes ni reservas de prueba.
+
+### Siguiente fase independiente: soporte de carrera y reserva
+Después de 40 scopes liberados (20270101175428), candidato support-install
+no libera ni concede. Nuevas seis acciones: support-job-state y
+support-reservation-state (lecturas exactas, estado/versión, sin detalle
+financiero), support-cancel-customer (solicitud real del cliente, NUNCA
+retirada administrativa o reasignación imputada al cliente),
+support-republish (cliente reconfirmó ruta e importe; misma carrera sin
+asignación), support-finish (solo in_progress y evidencia de servicio
+realmente concluido; liquidación nativa, sin inventar rating),
+support-cancel-reservation (reserva privada futura exacta, piloto vigente).
+Toda escritura exige referencia de orden, motivo, evidencia adicional,
+estado, versión cuando exista, importe y conductor comprobados bajo lock.
+El server usa únicamente el RPC canónico con actor real, sin DML de negocio
+en el gateway. La UI verifica consulta previa, muestra revisión, escribe
+una vez y verifica el resultado. El lote 40 permanece restringido; estas
+seis acciones requerirán otra liberación y concesión explícita.
+Prueba aislada con definiciones nativas exactas de metadatos y ledger
+sintético ejecuta cancelación publicada, cancelación asignada (reserva
+comisión liberada sin débito), republicación única, finalización
+efectiva (una comisión, sin rating inventado) y cancelación de reserva
+solo tras admitir actor piloto de fixture; rechaza cambio de precio,
+versión, ausencia de evidencia y finalización antes de en curso.
+El proveedor de despacho es un adaptador sintético que cuenta una llamada,
+no valida tráfico real. Guard de producción compara 10 dependencias
+nativas y las fronteras anteriores. No hay cambios de registro fiscal,
+ajuste de wallet, recargas, usuarios o permisos.

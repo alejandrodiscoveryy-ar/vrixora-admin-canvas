@@ -61,4 +61,14 @@ try{
  await assign.getByLabel('UUID de la cuenta operativa').fill('00000000-0000-4000-8000-000000000002');await assign.getByRole('button',{name:'Revisar 40 operaciones'}).click();
  const all=assign.getByRole('region',{name:'Confirmar cambio'});await all.waitFor();assert.equal(await all.locator('li').count(),40);assert.ok((await all.innerText()).includes('Asignar carrera existente'));assert.ok((await all.innerText()).includes('Registrar aceptación de reserva'));assert.equal((await assign.evaluate(()=>globalThis.testCalls)).length,0);
  await assign.getByRole('button',{name:'Confirmar cambio'}).click();await assign.getByText('Cambio verificado mediante nueva consulta.').waitFor();const allCalls=await assign.evaluate(()=>globalThis.testCalls);assert.equal(allCalls.length,1);assert.equal(allCalls[0].actions.length,40);assert.ok(!allCalls[0].actions.includes('wallet-credit'));await assign.close();
+
+ const support=await browser.newPage();await support.goto(url+'?mode=support');await support.getByText('Sesión verificada').waitFor();
+ await support.getByRole('combobox',{name:'Acción'}).selectOption('support-finish');
+ await support.getByLabel('ID de carrera').fill('00000000-0000-4000-8000-000000000001');
+ await support.getByLabel('Estado actual comprobado').fill('in_progress');await support.getByLabel('Versión actual comprobada').fill('3');await support.getByLabel('Precio acordado CUP').fill('1000');await support.getByLabel('ID de conductor confirmado').fill('00000000-0000-4000-8000-000000000002');
+ await support.getByLabel('Motivo real').fill('Servicio concluido');await support.getByLabel('Referencia a evidencia real').fill('Llamada verificada');await support.getByLabel('Existe evidencia real de que el servicio terminó').selectOption('true');
+ await support.getByLabel('Referencia de autorización de Alejandro').fill('Orden fixture 123');await support.getByRole('button',{name:'Revisar operación'}).click();
+ await support.getByRole('region',{name:'Vista previa'}).waitFor();assert.deepEqual((await support.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['support-job-state']);
+ await support.getByLabel('Confirmo que coincide con la instrucción autorizada.').check();await support.getByRole('button',{name:'Ejecutar una vez'}).click();await support.getByText(/Confirmado mediante nueva lectura/).waitFor();
+ assert.deepEqual((await support.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['support-job-state','support-job-state','support-finish','support-job-state']);await support.close();
 }finally{await browser.close();}

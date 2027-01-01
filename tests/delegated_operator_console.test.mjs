@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
+import {ACTIONS,prepare,preflightCall,validateBefore,verifyAfter,setupOriginAllowed,BATCH_READ_ACTIONS,OPERATIONAL_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS,SUPPORT_ACTIONS} from '../src/features/delegated-operator-candidate/console-model.mjs';
 const c='00000000-0000-4000-8000-000000000001',d='00000000-0000-4000-8000-000000000002',k='00000000-0000-4000-8000-000000000003';
 test('only exact action and typed fields, no SQL or project override, authorization required on writes',()=>{
- assert.equal(Object.keys(ACTIONS).length,18);
+ assert.equal(Object.keys(ACTIONS).length,24);
  assert.throws(()=>prepare('SELECT * FROM auth.users',{}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-profile',{p_company:c,p_project:c}),/NO_PERMITIDOS/);
  assert.throws(()=>prepare('company-rename',{p_company:c,p_expected:'2',p_name:'Empresa'}),/AUTORIZACIÓN/);
@@ -51,4 +51,16 @@ test('read forms exact inputs and batch scope list exclude every write',()=>{
  assert.deepEqual(prepare('ride-list',{target_status:'',target_limit:'20'}).args,{target_status:null,target_limit:20});
  assert.throws(()=>prepare('driver-find',{target_query:'A'}),/REVISA/);
  assert.throws(()=>prepare('ride-radar',{target_job_id:c,arbitrary:'x'}),/NO_PERMITIDOS/);
+});
+
+test('support validates exact state/version/driver/price and evidence; 40 grant batch never widens',()=>{
+ assert.equal(BATCH_ASSIGNMENT_ACTIONS.length,40);assert.ok(SUPPORT_ACTIONS.every(x=>!BATCH_ASSIGNMENT_ACTIONS.includes(x)));
+ const f={target_job_id:c,target_expected_status:'in_progress',target_expected_version:'3',target_expected_price:'1000.50',target_driver_id:d,target_reason:'Servicio confirmado',target_evidence:'Llamada verificada',target_attested:'true',target_idempotency_key:k};
+ assert.throws(()=>prepare('support-finish',{...f,target_attested:'false'},'Orden 123'),/EVIDENCIA_REAL/);
+ assert.throws(()=>prepare('support-finish',{...f,target_expected_status:'accepted'},'Orden 123'),/ESTADO_NO_PERMITIDO/);
+ const plan=prepare('support-finish',f,'Orden 123'),before={job_id:c,status:'in_progress',state_version:3,price_cup:1000.5,driver_id:d};
+ assert.equal(preflightCall(plan).action,'support-job-state');validateBefore(plan,before);
+ assert.throws(()=>validateBefore(plan,{...before,driver_id:k}),/CONDUCTOR_CAMBIÓ/);
+ assert.equal(verifyAfter(plan,before,{job_id:c,status:'settled'},{...before,status:'settled',state_version:5}),true);
+ assert.equal(verifyAfter(plan,before,{job_id:c,status:'settled'},{...before,status:'settled',state_version:5,price_cup:999}),false);
 });

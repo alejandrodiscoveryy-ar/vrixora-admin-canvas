@@ -10,6 +10,14 @@ const day=field('p_day','ID de jornada','uuid');
 const usd=(k,label,min=0,max=1000000)=>field(k,label,'integer',min,max);
 const helper=field('p_helper','Ayudante (centavos CUP)','integer',0,100000000);
 const def=(label,write,fields)=>Object.freeze({label,write,fields:Object.freeze(fields)});
+const supportState=field('target_expected_status','Estado actual comprobado','text',1,32);
+const supportPrice=field('target_expected_price','Precio acordado CUP','decimal',1,10000000);
+const supportVersion=field('target_expected_version','Versión actual comprobada','integer',0,2147483647);
+const supportReason=field('target_reason','Motivo real','text',8,300),supportEvidence=field('target_evidence','Referencia a evidencia real','text',8,120);
+const supportIdempotency=field('target_idempotency_key','Clave única de operación','uuid');
+const supportDriver=field('target_driver_id','ID de conductor confirmado','uuid');
+const supportAttested=label=>field('target_attested',label,'boolean');
+export const SUPPORT_ACTIONS=Object.freeze(['support-job-state','support-reservation-state','support-cancel-customer','support-republish','support-finish','support-cancel-reservation']);
 export const ACTIONS=Object.freeze({
  'company-profile':def('Consultar ficha de empresa',false,[company]),
  'company-contract-history':def('Consultar historial de contrato',false,[company]),
@@ -29,10 +37,17 @@ export const ACTIONS=Object.freeze({
  'ride-reference-ready':def('Comprobar disponibilidad de referencias',false,[]),
  'ride-reference':def('Buscar carrera por referencia TukTuk',false,[field('target_reference','Referencia TUK-XXXXX','reference',9,9)]),
  'care-job-detail':def('Consultar detalle de carrera',false,[job]),
+ 'support-job-state':def('Consultar estado y versión para soporte',false,[job]),
+ 'support-reservation-state':def('Consultar estado de reserva privada',false,[field('target_reservation_id','ID de reserva','uuid')]),
+ 'support-cancel-customer':def('Cancelar carrera por solicitud real del cliente',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente solicitó realmente cancelar esta carrera'),supportIdempotency]),
+ 'support-republish':def('Republicar carrera existente con consentimiento actual',true,[job,supportState,supportVersion,supportPrice,supportReason,supportEvidence,supportAttested('El cliente reconfirmó ruta e importe y quiere republicar'),supportIdempotency]),
+ 'support-finish':def('Finalizar y liquidar servicio realmente concluido',true,[job,supportState,supportVersion,supportPrice,supportDriver,supportReason,supportEvidence,supportAttested('Existe evidencia real de que el servicio terminó'),supportIdempotency]),
+ 'support-cancel-reservation':def('Cancelar reserva privada futura',true,[field('target_reservation_id','ID de reserva','uuid'),supportState,supportPrice,field('target_expected_pickup_at','Recogida exacta ISO con zona horaria','timestamp',20,40),supportDriver,supportReason,supportEvidence,supportAttested('Se autorizó cancelar esta reserva exacta')]),
+
 });
 export const OPERATIONAL_READ_ACTIONS=Object.freeze(['driver-find','ride-list','ride-overview','ride-radar','ride-reference-ready','ride-reference','care-job-detail']);
 export const BATCH_READ_ACTIONS=Object.freeze(['company-profile','company-contract-history','company-journals','driver-summary','driver-wallet',...OPERATIONAL_READ_ACTIONS]);
-export const BATCH_CARE_ACTIONS=Object.freeze([...BATCH_READ_ACTIONS, ...Object.keys(ACTIONS).filter(x=>ACTIONS[x].write), 'customer-lookup','customer-register','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-proof-ticket']);
+export const BATCH_CARE_ACTIONS=Object.freeze([...BATCH_READ_ACTIONS, ...Object.keys(ACTIONS).filter(x=>x.startsWith('company-')&&ACTIONS[x].write), 'customer-lookup','customer-register','care-ready','care-manual-ready','care-list','care-prepare','care-prepare-manual','care-correct','care-mark-sent','care-confirm','care-publish','care-publish-manual','care-proof-ticket']);
 export const BATCH_ASSIGNMENT_ACTIONS=Object.freeze([...BATCH_CARE_ACTIONS,'reservation-ready','reservation-drivers','reservation-list','reservation-create','reservation-proof-points','reservation-confirm','direct-ready','direct-drivers','direct-assign']);
 export function prepare(action, values, evidence=''){
  const d=Object.hasOwn(ACTIONS,action)?ACTIONS[action]:null;
@@ -43,6 +58,8 @@ export function prepare(action, values, evidence=''){
   if(typeof v!=='string'||v!==v.trim()||/[\x00-\x1f\x7f]/.test(v))throw Error('REVISA_'+f.key);
   if(f.nullable&&v===''){args[f.key]=null;continue;}
   if(f.type==='integer'){if(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))||Number(v)<f.min||Number(v)>f.max)throw Error('REVISA_'+f.key);args[f.key]=Number(v);continue;}
+  if(f.type==='decimal'){if(!/^\d+(?:\.\d{1,2})?$/.test(v)||Number(v)<f.min||Number(v)>f.max)throw Error('REVISA_'+f.key);args[f.key]=Number(v);continue;}
+  if(f.type==='timestamp'){if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(v)||!Number.isFinite(Date.parse(v)))throw Error('REVISA_'+f.key);args[f.key]=new Date(v).toISOString();continue;}
   if(f.type==='boolean'){if(v!=='true'&&v!=='false')throw Error('REVISA_'+f.key);args[f.key]=v==='true';continue;}
   if(f.type==='uuid'){if(!uuid.test(v))throw Error('REVISA_'+f.key);args[f.key]=v.toLowerCase();continue;}
   if(v.length<f.min||v.length>f.max||(f.type==='email'&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))||(f.type==='phone'&&!/^\+[1-9]\d{7,14}$/.test(v))||(f.type==='reference'&&!/^TUK-[2-9A-HJ-NP-Z]{5}$/.test(v)))throw Error('REVISA_'+f.key);
@@ -50,6 +67,11 @@ export function prepare(action, values, evidence=''){
  }
  if(action==='ride-list'&&args.target_status!==null&&!['published','accepted','en_route','pickup','in_progress','completed','settled','expired','cancelled_by_customer','cancelled_by_driver','cancelled','incident','requested'].includes(args.target_status))throw Error('ESTADO_NO_PERMITIDO');
  if(d.write&&(typeof evidence!=='string'||evidence!==evidence.trim()||evidence.length<5||evidence.length>240||/[\x00-\x1f\x7f]/.test(evidence)))throw Error('REFERENCIA_DE_AUTORIZACIÓN_REQUERIDA');
+ if(action.startsWith('support-')&&d.write){
+  if(args.target_attested!==true||evidence.length>100||evidence.length+String(args.target_reason).length+String(args.target_evidence).length+23>240)throw Error('EVIDENCIA_REAL_REQUERIDA');
+  const statuses=action==='support-cancel-customer'?['published','accepted','en_route','pickup']:action==='support-republish'?['published','expired']:action==='support-finish'?['in_progress']:['pending','accepted'];
+  if(!statuses.includes(args.target_expected_status))throw Error('ESTADO_NO_PERMITIDO');
+ }
  if(action==='company-manual-terms'&&args.p_driver+args.p_agency>1000000)throw Error('IMPORTE_INVALIDO');
  if(action==='company-record-journal'&&((args.p_closed&&(args.p_delivered===null||args.p_not_performed===null))||(args.p_delivered??0)+(args.p_not_performed??0)>500))throw Error('CANTIDADES_INVÁLIDAS');
  return Object.freeze({action,args:Object.freeze(args),evidence:d.write?evidence:null,write:d.write});
@@ -57,6 +79,16 @@ export function prepare(action, values, evidence=''){
 export function validateBefore(plan,before){
  const {action,args}=plan;
  if(!plan.write)return;
+ if(action.startsWith('support-')){
+  if(action==='support-cancel-reservation'){
+   if(before?.reservation_id!==args.target_reservation_id||before.status!==args.target_expected_status||Number(before.price_cup)!==args.target_expected_price||before.driver_id!==args.target_driver_id||Date.parse(before.pickup_at)!==Date.parse(args.target_expected_pickup_at))throw Error('RESERVA_CAMBIÓ');
+  }else{
+   if(before?.job_id!==args.target_job_id||before.status!==args.target_expected_status||Number(before.state_version)!==args.target_expected_version||Number(before.price_cup)!==args.target_expected_price)throw Error('CARRERA_CAMBIÓ');
+   if(action==='support-cancel-customer'&&before.assisted!==true)throw Error('CARRERA_NO_ASISTIDA');
+   if(action==='support-republish'&&before.driver_id!==null)throw Error('CARRERA_YA_ASIGNADA');
+   if(action==='support-finish'&&before.driver_id!==args.target_driver_id)throw Error('CONDUCTOR_CAMBIÓ');
+  }return;
+ }
  if(action==='company-adjust-journal'||action==='company-record-journal'){
   const row=before?.find?.(x=>x.id===args.p_day);
   if(!row||row.version!==args.p_expected||row.cancelled)throw Error('JORNADA_CAMBIÓ');
@@ -72,9 +104,14 @@ export function validateBefore(plan,before){
   if(action==='company-contract-terms'&&(before.manual_terms||before.access?.enabled))throw Error('ACUERDO_AUTOMÁTICO_O_MANUAL');
  }
 }
-export const preflightCall=plan=>plan.action==='company-adjust-journal'||plan.action==='company-record-journal'?{action:'company-journals',args:{p_company:plan.args.p_company}}:{action:'company-profile',args:{p_company:plan.args.p_company}};
+export const preflightCall=plan=>plan.action==='support-cancel-reservation'?{action:'support-reservation-state',args:{target_reservation_id:plan.args.target_reservation_id}}:plan.action.startsWith('support-')?{action:'support-job-state',args:{target_job_id:plan.args.target_job_id}}:plan.action==='company-adjust-journal'||plan.action==='company-record-journal'?{action:'company-journals',args:{p_company:plan.args.p_company}}:{action:'company-profile',args:{p_company:plan.args.p_company}};
 export function verifyAfter(plan,before,receipt,after,history){
  const {action,args}=plan;
+ if(action.startsWith('support-')){
+  if(action==='support-cancel-reservation')return receipt?.id===args.target_reservation_id&&receipt.status==='cancelled'&&after?.reservation_id===args.target_reservation_id&&after.status==='cancelled'&&Number(after.price_cup)===args.target_expected_price&&after.driver_id===args.target_driver_id&&Date.parse(after.pickup_at)===Date.parse(args.target_expected_pickup_at);
+  const expected=action==='support-cancel-customer'?'cancelled_by_customer':action==='support-finish'?'settled':'published';
+  return receipt?.job_id===args.target_job_id&&after?.job_id===args.target_job_id&&after.status===expected&&Number(after.price_cup)===args.target_expected_price&&after.driver_id===before.driver_id&&Number(after.state_version)>args.target_expected_version&&(action==='support-republish'||receipt.status===expected);
+ }
  if(action==='company-adjust-journal'||action==='company-record-journal'){
   const old=before.find(x=>x.id===args.p_day),r=after?.find?.(x=>x.id===args.p_day);
   if(!r||receipt!==args.p_expected+1||r.version!==receipt)return false;
