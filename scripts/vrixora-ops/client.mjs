@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { isPublishedCareComfort, isExactComfortPrice, isExactComfortProof } from '../../src/lib/marketplace-care-comfort.mjs';
 import { createTransport, OpsError, UUID, PROJECT_ID } from './transport.mjs';
+import { phase2Reads, phase2Writes, executePhase2 } from './phase2.mjs';
 export { OpsError, PROJECT_ID };
 const VEHICLES = ['motorcycle','bicitaxi','tricycle','light_car','comfort'];
-const WRITES = new Set(['ensure-reference','register-customer','prepare-quote','correct-quote','mark-sent','confirm-quote','publish-quote']);
-const READS = new Set(['identify','lookup-customer','geocode','route-quote','quote-status','recover-quote','job-status','reference-status','reservation-status','reservation-drivers','overview','radar','company-profile']);
+const WRITES = new Set([...phase2Writes,'ensure-reference','register-customer','prepare-quote','correct-quote','mark-sent','confirm-quote','publish-quote']);
+const READS = new Set([...phase2Reads,'identify','lookup-customer','geocode','route-quote','quote-status','recover-quote','job-status','reference-status','reservation-status','reservation-drivers','overview','radar','company-profile']);
 const fail = (code, options) => { throw new OpsError(code,options); };
 const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 function keys(v, required, optional=[]) {
@@ -119,6 +120,7 @@ export function createOpsClient(config,fetchImpl=fetch) {
     input=JSON.parse(stable(input));
     if(WRITES.has(op))checkAuthorization(authorization,actor,op,input);
     await t.verifyActor();
+    if(phase2Reads.includes(op)||phase2Writes.includes(op))return executePhase2(op,input,{t,keys,id,s,phone,point,eqPoint,fail,obj,PROJECT_ID});
     if(op==='identify'){keys(input,[]);return {actor_id:actor,project_id:PROJECT_ID};}
     if(op==='lookup-customer'||op==='register-customer'){
       keys(input,op==='lookup-customer'?['phone']:['phone','display_name']);

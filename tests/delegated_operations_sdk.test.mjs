@@ -114,7 +114,7 @@ test('CLI entrypoint with mocked network: plan, execute and no secret output',as
   const run=(op,value)=>runCli({argv:[op],env,stdin:Readable.from([JSON.stringify(value)]),stdout:{write:s=>out+=s},stderr:{write:s=>err+=s},fetchImpl:x.fetchImpl});
   assert.equal(await run('plan',{operation:'prepare-quote',input:prepare}),0);assert.equal(x.calls.length,0);const digest=JSON.parse(out).intent_sha256;out='';
   assert.equal(await run('prepare-quote',{input:prepare,authorization:{approved_by:'Dueño fixture',source_reference:'fixture-ref',intent_sha256:digest}}),0);assert.equal(JSON.parse(out).result.id,quote);assert.ok(!out.includes(config.accessToken));assert.equal(err,'');
-  assert.ok(catalog.domains.some(d=>d.module.includes('Billeteras')&&d.ready.length===0));
+  assert.ok(catalog.domains.some(d=>d.module.includes('Billeteras')&&d.ready.join(',')==='driver-wallet'));
 });
 test('failed v2 readiness is terminal, no legacy or mutation; comfort readiness and independent price checked',async()=>{
   const disabled=fixture({admin_marketplace_care_attested_confirmation_ready:()=>makeResponse(false)});await reject(write(disabled.client,'prepare-quote',prepare),'CARE_IMMEDIATE_V2_NOT_READY');assert.equal(disabled.calls.length,2);
@@ -124,4 +124,67 @@ test('failed v2 readiness is terminal, no legacy or mutation; comfort readiness 
 });
 test('proof readback after publication failure returns uncertainty rather than another job',async()=>{
   const x=fixture({admin_get_marketplace_job_detail:()=>makeResponse({job:{job_id:job,status:'published',final_price:9999,currency:'CUP'},service_request:{}})});x.setQuote({...q,status:'accepted'});await reject(write(x.client,'publish-quote',{quote_id:quote,facts}),'WRITE_OUTCOME_UNKNOWN_RECONCILE_FIRST',true);assert.equal(x.calls.filter(c=>c.name==='admin_publish_marketplace_whatsapp_accepted_job').length,1);
+});
+
+test('company contact uses revision and project scope, verifies exact readback and rejects stale versions',async()=>{
+  let profile={company_id:customer,name:'Company',contract_version:2,contact:{version:1,email:'old@example.test',whatsapp:'+5355555555'}};
+  const x=fixture({
+    admin_tuktuk_company_profile_v2:({body})=>{assert.equal(body.p_project,PROJECT_ID);return makeResponse(profile);},
+    admin_tuktuk_company_profile_contact_v2:({body})=>{assert.deepEqual(body,{p_project:PROJECT_ID,p_company:customer,p_expected:1,p_email:'new@example.test',p_phone:'+5355555556'});profile={...profile,contact:{version:2,email:body.p_email,whatsapp:body.p_phone}};return makeResponse({company_id:customer,...profile.contact});}
+  });
+  const i={company_id:customer,expected_version:1,email:'new@example.test',phone:'55555556'};
+  assert.equal((await write(x.client,'company-contact',i)).contact.version,2);
+  await reject(write(x.client,'company-contact',i),'STALE_VERSION');
+  assert.equal(x.calls.filter(c=>c.name==='admin_tuktuk_company_profile_contact_v2').length,1);
+});
+test('manual company term revision never uses automated agreement RPC; exact integer cents and readback',async()=>{
+  let p={company_id:customer,contract_version:2,manual_terms:{version:1,driver_usd_cents:200,agency_usd_cents:50,helper_cup_cents:300000}};
+  const x=fixture({
+    admin_tuktuk_company_profile_v2:()=>makeResponse(p),
+    admin_tuktuk_company_manual_terms_v2:({body})=>{assert.equal(body.p_key,req);p={...p,manual_terms:{version:2,driver_usd_cents:body.p_driver,agency_usd_cents:body.p_agency,helper_cup_cents:body.p_helper}};return makeResponse({company_id:customer,version:2});}
+  });
+  await reject(write(x.client,'company-contract-terms',{company_id:customer,expected_version:2,gross_usd_cents:250,commission_bps:2000,helper_cup_cents:300000}),'USE_MANUAL_TERMS_OR_ACTIVE_AGREEMENT');
+  const i={company_id:customer,expected_version:1,request_key:req,driver_usd_cents:210,agency_usd_cents:50,helper_cup_cents:300000,reason:'Cambio acordado'};
+  assert.equal((await write(x.client,'company-manual-terms',i)).manual_terms.driver_usd_cents,210);
+  assert.equal(x.calls.filter(c=>c.name==='admin_tuktuk_company_contract_terms_v2').length,0);
+});
+test('journal closes corrected eight deliveries with no invented payment or reason; financial edit requires evidence and note',async()=>{
+  let d={id:reservation,version:2,assigned:8,assigned_original:10,assignment_confirmed:true,delivered:null,not_performed:null,closed:false,cancelled:false,agency_usd_cents:50,driver_usd_cents:200,helper_cup_cents:300000,agency_received_usd_cents:null,driver_paid_usd_cents:null,helper_paid_cup_cents:null};
+  const x=fixture({
+    admin_tuktuk_company_profile_v2:()=>makeResponse({company_id:customer}),
+    tuktuk_company_manual_days_v1:({body})=>{assert.deepEqual(body,{p_project:PROJECT_ID,p_company:customer});return makeResponse([d]);},
+    tuktuk_company_manual_record_v1:({body})=>{assert.equal(body.p_note,'');d={...d,version:3,delivered:body.p_delivered,not_performed:body.p_not_performed,closed:body.p_closed};return makeResponse(3);}
+  });
+  const i={company_id:customer,journal_id:reservation,expected_version:2,request_key:req,delivered:8,not_performed:0,closed:true,agency_received_usd_cents:null,driver_paid_usd_cents:null,helper_paid_cup_cents:null,note:'',financial_evidence:null};
+  await reject(write(x.client,'company-record-journal',{...i,delivered:7}),'JOURNAL_COUNTS_OR_CLOSED');
+  await reject(write(x.client,'company-record-journal',{...i,agency_received_usd_cents:400}),'INVALID_TEXT');
+  const r=await write(x.client,'company-record-journal',i);assert.equal(r.closed,true);assert.equal(r.assigned_original,10);assert.equal(r.agency_received_usd_cents,null);
+  assert.equal(x.calls.filter(c=>c.name==='tuktuk_company_manual_record_v1').length,1);
+});
+test('driver summary strips private profile details, wallet uses existing financial gate only and does not infer debt',async()=>{
+  const x=fixture({
+    admin_get_marketplace_driver_360:()=>makeResponse({driver:{user_id:customer,project_id:PROJECT_ID,status:'active',private:'secret'},account:{id:customer,display_name:'Driver',private:'secret'},jobs_summary:{total:2},ratings:{count:1},incidents:0}),
+    admin_get_marketplace_driver_financial_360:()=>makeResponse({wallet:{real_balance:1955.15,promotional_balance:0,real_reserved_balance:1633.2,promotional_reserved_balance:0,real_available_balance:321.95,promotional_available_balance:0},topups:[{private:'secret'}]})
+  });
+  const a=await x.client.execute('driver-summary',{driver_id:customer});assert.ok(!JSON.stringify(a).includes('secret'));
+  const w=await x.client.execute('driver-wallet',{driver_id:customer});assert.equal(w.wallet.real_available_balance,321.95);assert.equal(w.credit_debt_not_available_in_projection,true);assert.ok(!JSON.stringify(w).includes('secret'));
+});
+test('scheduled reservation uses server UTC and Havana civil time, exact price and route readback; no radar or duplicate',async()=>{
+  const f={customer_id:customer,driver_id:actor,vehicle:'tricycle',pickup_at:'2027-01-02T16:00:00Z',pickup_local:'2027-01-02T12:00',price_cup:6799,origin:route.origin,destination:route.destination,duration_minutes:32,notes:'Dos pasajeros',points_reviewed:true};
+  let r;
+  const x=fixture({
+    marketplace_server_time_v1:({body})=>{assert.deepEqual(body,{});return makeResponse('2027-01-01T12:00:00Z');},
+    admin_create_marketplace_scheduled_assignment:({body})=>{assert.equal(body.p_project_id,PROJECT_ID);assert.equal(body.p_price_cup,6799);assert.equal(body.p_pickup_at,'2027-01-02T16:00:00.000Z');r={id:reservation,project_id:PROJECT_ID,status:'pending',customer_id:customer,driver_id:actor,vehicle_code:'tricycle',pickup_at:body.p_pickup_at,pickup_local:'2027-01-02 12:00',price_cup:6799,origin_text:f.origin.label,destination_text:f.destination.label,origin_lat:f.origin.lat,origin_lng:f.origin.lon,destination_lat:f.destination.lat,destination_lng:f.destination.lon,duration_minutes:32,notes:f.notes,route_verified:false,customer_confirmed:false};return makeResponse({id:reservation,status:'pending'});},
+    admin_list_marketplace_scheduled_assignments:()=>makeResponse(r?[r]:[]),
+    care_scheduled_route_verify_v1:({body})=>{assert.equal(body.reservation_id,reservation);r.route_verified=true;return makeResponse({data:{verified_route_id:proof}});},
+    admin_record_marketplace_scheduled_customer_confirmation:({body})=>{assert.equal(body.p_price_cup,6799);r.customer_confirmed=true;return makeResponse({reservation_id:reservation,channel:'phone'});}
+  });
+  await reject(write(x.client,'reservation-create',{facts:{...f,pickup_at:'2027-01-02T17:00:00Z'},request_key:req}),'HAVANA_PICKUP_MISMATCH');
+  const result=await write(x.client,'reservation-create',{facts:f,request_key:req});assert.equal(result.status,'pending');
+  const cf={reservation_id:reservation,facts:f,channel:'phone',confirmation_evidence:'El cliente confirmó el servicio exacto'};
+  await reject(write(x.client,'reservation-confirm-customer',cf),'RESERVATION_CONFIRMATION_NOT_READY');
+  assert.equal((await write(x.client,'reservation-verify-route',{reservation_id:reservation,facts:f})).route_verified,true);
+  assert.equal((await write(x.client,'reservation-confirm-customer',cf)).customer_confirmed,true);
+  await reject(x.client.execute('reservation-cancel',{}),'OPERATION_NOT_ALLOWLISTED');
+  await reject(x.client.execute('admin_cancel_assisted_marketplace_job',{}),'OPERATION_NOT_ALLOWLISTED');
 });
