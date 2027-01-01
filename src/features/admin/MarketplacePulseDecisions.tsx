@@ -235,7 +235,7 @@ export default function MarketplacePulseDecisions({
               </PulseMetricLink>
             </>}
           />
-          {canAnalytics ? <AgencyCommissionCollections projectId={projectId} marketplace={commissions}/> : <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p>}
+          {canAnalytics ? <AgencyCommissionCollections projectId={projectId} marketplace={commissions} topups={topups}/> : <p className="text-xs text-text-secondary">El desglose de comisiones requiere permiso de Analítica.</p>}
         </PulseBlock>
       ) : null}
       </PulseDashboardLayout>
