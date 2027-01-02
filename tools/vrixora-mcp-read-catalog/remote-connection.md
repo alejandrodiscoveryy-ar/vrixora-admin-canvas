@@ -1,0 +1,9 @@
+# Conexión remota: decisión inicial
+
+No modificar ni desplegar el piloto local de Radar [#475](https://github.com/alejandrodiscoveryy-ar/vrixora-admin-canvas/pull/475). Ya trae una consulta `diagnosticar_radar_carrera` sobre tres RPC permitidas por `marketplace.view`. Reutilizar esa selección explícita de RPC y el resumen sin datos de conductores; mantener separado su arranque local por stdio y no transportar manualmente tokens del navegador a ChatGPT.
+
+Para el conector general, publicar una sola superficie MCP autenticada con Asistencia y Radar como primeras consultas. La prueba de ChatGPT puede usar HTTPS o un Secure MCP Tunnel, sujeto a disponibilidad en la cuenta. Fuente: [OpenAI — Connect and test your plugin](https://developers.openai.com/plugins/deploy/connect-chatgpt). El túnel no sustituye la autenticación institucional ni los permisos efectivos. Tras verificar disponibilidad, preferir un entorno de prueba y mantener apagado el acceso de producción hasta pasar los controles.
+
+El adaptador de cada consulta debe recibir identidad del servidor y obtener el proyecto y permisos de Vrixora; ni proyecto ni rol se conceden por argumentos del chat. Usar el usuario autenticado con su permiso original. En Asistencia, no convertir un resultado fuera de la lista activa en un «no existe». En Radar, distinguir apertura o emisión de un aviso de entrega al teléfono. Salud lee métricas existentes y nunca crea un monitor frecuente nuevo.
+
+Prueba de salida: descubrir solo herramientas de lectura en ChatGPT; consulta Asistencia y Radar correctas como usuario autorizado de prueba; rechazo con usuario sin permisos y con otro proyecto; salida sin datos privados innecesarios. Comprobar además que cerrar o revocar el acceso realmente impide nuevas consultas. Ninguna herramienta permite publicar, asignar, confirmar ni registrar aceptación.

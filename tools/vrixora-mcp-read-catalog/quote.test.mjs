@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readQuote} from './quote.mjs';
+const projectId='11111111-1111-1111-1111-111111111111';
+const principal={projectId,accountId:'synthetic-operator',scopes:['asistencia.read']};
+const args={reference:'aabbccdd'};
+const row={id:'aabbccdd-1111-1111-1111-111111111111', expected_price:'900',status:'accepted',quote_expires_at:'2099-01-01T00:00:00Z',whatsapp_phone:'mock-private',origin_text:'mock-private',notes:'mock-private'};
+const run=(rows)=>readQuote({args,principal,readPending:async()=>({projectId,rows})});
+test('returns only the permitted summary of the exact reference',async()=>assert.deepEqual(await run([row]),{result:'found',reference:'AABBCCDD',status:'accepted',amount:900,currency:'CUP',expiresAt:'2099-01-01T00:00:00.000Z'}));
+test('authorization fails before any backend invocation',async()=>assert.deepEqual(await readQuote({args,principal:{...principal,scopes:[]},readPending:async()=>assert.fail()}),{result:'forbidden'}));
+test('client cannot override project scope',async()=>assert.deepEqual(await readQuote({args:{...args,projectId},principal,readPending:async()=>assert.fail()}),{result:'invalid_reference'}));
+test('cross-project response fails closed',async()=>assert.deepEqual(await readQuote({args,principal,readPending:async()=>({projectId:'other',rows:[row]})}),{result:'unavailable'}));
+test('missing data is not represented as nonexistence',async()=>assert.deepEqual(await run([]),{result:'not_in_active_list'}));
+test('ambiguous short reference never picks a quote',async()=>assert.deepEqual(await run([row,{...row,id:'aabbccdd-2222-2222-2222-222222222222'}]),{result:'ambiguous_reference'}));
+test('upstream failures do not expose internal error details',async()=>assert.deepEqual(await readQuote({args,principal,readPending:async()=>{throw new Error('mock internal secret')} }),{result:'unavailable'}));
