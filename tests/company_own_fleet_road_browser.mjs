@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const require=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE);
 const {chromium}=require("playwright");
-const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+const browser=await chromium.launch({headless:true,...(process.env.EMPRESAS_CHROMIUM_PATH?{executablePath:process.env.EMPRESAS_CHROMIUM_PATH}:{}),args:["--no-sandbox"]});
 try {
  for(const width of [390,1280]){
   const page=await browser.newPage({viewport:{width,height:900}});
@@ -20,6 +20,10 @@ try {
   await page.getByRole("button",{name:"Calcular propuesta"}).click();
   await page.getByText("Propuesta orientativa, aún sin asignación",{exact:false}).waitFor({timeout:50000});
   assert.equal(await page.getByRole("img",{name:"Esquema de recorrido por carretera"}).count(),2);
+  assert.equal(await page.locator('[aria-label="Vista cartográfica del recorrido seleccionado"]').count(),1);
+  await page.getByLabel("Recorrido en el mapa").selectOption("1");
+  assert.equal(await page.locator('[aria-label="Vista cartográfica del recorrido seleccionado"]').count(),1);
+  assert.equal(await page.locator('[aria-label="Esquema sin mapa base"]').count(),1);
   assert.equal(await page.getByText("desde parada anterior",{exact:false}).count(),4);
   assert.equal(await page.getByText("Carga o capacidad incompleta",{exact:false}).count(),1);
   assert.equal(await page.locator("output").innerText(),"[]");

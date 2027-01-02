@@ -1,3 +1,4 @@
+import {parseCompanyApprovedMapConfig} from "../src/features/empresas-candidate/company-approved-map-config-model";
 import {describe,it,expect} from "bun:test";
 import {parseTrackingSnapshot,gpsCurrentlyVisible,havanaTrackingDay,parseTrackingPosition,activeFocusedRoute,TRACKING_LIST_MS,TRACKING_FOCUSED_MS} from "../src/features/empresas-candidate/company-tracking-model";
 const company="00000000-0000-4000-8000-000000000101";
@@ -61,5 +62,16 @@ describe("company tracking projection",()=>{
   expect(()=>parseTrackingSnapshot({...hist,routes:[{...manual,gps:route(3,"contracted").gps}]},company,now,"2026-12-30")).toThrow("TRACKING_HISTORY_GPS");
   expect(()=>parseTrackingSnapshot({...hist,routes:[{...manual,delivered:12}]},company,now,"2026-12-30")).toThrow("TRACKING_MANUAL_COUNTS");
   expect(()=>parseTrackingSnapshot(hist,other,now,"2026-12-30")).toThrow("TRACKING_SCOPE");
+ });
+});
+
+
+describe("Empresa approved public visual config",()=>{
+ const style="mapbox://styles/alejandrodiscoveryy/cmuxhqa9v00ez01rwegq7703v";
+ const row={capability:"map_visual",enabled:true,provider_code:"mapbox",public_token:"pk.test_fixture",config:{style}};
+ it("accepts only unchanged approved style and anonymous pk",()=>{
+  expect(parseCompanyApprovedMapConfig({capabilities:[row,{capability:"routing",secret:"ignored"}]})).toEqual({accessToken:"pk.test_fixture",mapStyle:style});
+  for(const bad of [{...row,enabled:false},{...row,public_token:"sk.test"},{...row,config:{style:"mapbox/dark-v11"}},{...row,provider_code:"other"}])expect(()=>parseCompanyApprovedMapConfig({capabilities:[bad]})).toThrow("MAP_VISUAL_UNAVAILABLE");
+  expect(()=>parseCompanyApprovedMapConfig({capabilities:[row,row]})).toThrow("MAP_VISUAL_UNAVAILABLE");
  });
 });
