@@ -1,0 +1,23 @@
+name: Delegated brand assets (disposable only)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/security/vrixora-delegated-brand-assets-v1-candidate.sql'
+      - 'docs/security/tuktuk-client-no-mascot-v1-candidate.sql'
+      - 'tests/delegated_brand_assets_isolated.mjs'
+      - '.github/workflows/delegated-brand-assets-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Disposable PGlite fixture (no production credentials)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/brand-fixture" --no-audit --no-fund --ignore-scripts @electric-sql/pglite@0.3.15
+          mkdir -p node_modules
+          ln -s "$RUNNER_TEMP/brand-fixture/node_modules/@electric-sql" node_modules/@electric-sql
+          node tests/delegated_brand_assets_isolated.mjs
