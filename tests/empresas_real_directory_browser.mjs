@@ -3,8 +3,8 @@ import {createRequire} from "node:module";
 const {chromium}=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE)("playwright");
 const browser=await chromium.launch({headless:true,...(process.env.EMPRESAS_CHROMIUM?{executablePath:process.env.EMPRESAS_CHROMIUM}:{})});
 try{
- for(const width of [360,390,430,768,1345,1440])for(const theme of ["light","dark"]){
- const page=await browser.newPage({viewport:{width,height:width===1345?630:900}}),errors=[];
+ for(const width of [360,390,430,768,945,1345,1440])for(const theme of ["light","dark"]){
+ const page=await browser.newPage({viewport:{width,height:width===1345?630:width===945?2048:900}}),errors=[];
  page.on("pageerror",e=>errors.push(e.message));
  await page.goto(process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937");
  await page.evaluate(t=>document.documentElement.classList.toggle("dark",t==="dark"),theme);
@@ -60,12 +60,25 @@ try{
  await profile.getByRole("button",{name:"Editar acuerdo"}).click();
  await profile.getByRole("button",{name:"Cancelar",exact:true}).click();
  const bounds=await page.locator(".company-summary-layout").evaluate(e=>{const rect=s=>e.querySelector(s).getBoundingClientRect().toJSON();return {w:e.clientWidth,identity:rect(".company-summary-identity"),commercial:rect(".company-summary-commercial"),results:rect(".company-summary-results"),activity:rect(".company-summary-activity"),access:rect(".company-summary-access")}});
- if(bounds.w>=850){
+ const compact=width<=760||width<=1000&&width< (width===945?2048:900);
+ if(bounds.w>=850&&!compact){
  assert.ok(Math.abs(bounds.identity.top-bounds.commercial.top)<2&&Math.abs(bounds.commercial.top-bounds.activity.top)<2,"all three columns aligned");
  assert.ok(bounds.identity.right<bounds.commercial.left&&bounds.commercial.right<bounds.activity.left,"agreement centered between identity and activity");
  assert.ok(Math.abs(bounds.identity.left-bounds.access.left)<2&&bounds.access.top-bounds.identity.bottom<=12&&bounds.access.top>=bounds.identity.bottom,"access directly below identity");
  assert.ok(Math.abs(bounds.activity.left-bounds.results.left)<2&&bounds.results.top-bounds.activity.bottom<=12&&bounds.results.top>=bounds.activity.bottom,"delivery chart directly below activity");
- }else assert.ok(bounds.access.top>=bounds.identity.bottom&&bounds.commercial.top>=bounds.access.bottom&&bounds.activity.top>=bounds.commercial.bottom&&bounds.results.top>=bounds.activity.bottom,"mobile sections stack in logical order");
+ }else if(width<=760){
+ assert.ok(bounds.activity.top<bounds.results.top&&bounds.results.top>=bounds.activity.bottom&&bounds.commercial.top>=bounds.results.bottom&&bounds.identity.top>=bounds.commercial.bottom&&bounds.access.top>=bounds.identity.bottom,"phone prioritizes activity/results, commercial then identity/access");
+ assert.ok(bounds.activity.top<175&&bounds.commercial.top<460,"operational activity and tariff visible in first viewport");
+ }else if(compact){
+ assert.ok(Math.abs(bounds.activity.top-bounds.results.top)<2&&bounds.commercial.top>=Math.max(bounds.activity.bottom,bounds.results.bottom)&&bounds.identity.top>=Math.max(bounds.activity.bottom,bounds.results.bottom)&&bounds.access.top>=bounds.identity.bottom,"portrait tablet shows activity/results together above tariff and identity");
+ }else assert.ok(bounds.access.top>=bounds.identity.bottom&&bounds.commercial.top>=bounds.access.bottom&&bounds.activity.top>=bounds.commercial.bottom&&bounds.results.top>=bounds.activity.bottom,"narrow landscape stacks in logical order");
+ if(compact){
+  const shape=await page.locator(".company-360-head--management").evaluate(e=>{const q=s=>e.querySelector(s).getBoundingClientRect();const buttons=[...e.parentElement.querySelectorAll(".company-360-nav button")].map(b=>b.getBoundingClientRect());return {head:e.getBoundingClientRect().height,back:q(".company-head-back").height,eye:q(".portal-open").height,nav:buttons.map(b=>({top:b.top,height:b.height})),colors:[".company-summary-identity",".company-summary-commercial",".company-summary-activity",".company-summary-access"].map(s=>getComputedStyle(document.querySelector(s)).backgroundColor)}});
+  assert.ok(shape.head<=57&&shape.back>=44&&shape.eye>=44,"compact header and accessible actions");
+  assert.equal(shape.nav.length,4);assert.ok(shape.nav.every(b=>b.height>=44&&Math.abs(b.top-shape.nav[0].top)<2),"all tabs one touchable row");
+  assert.equal(new Set(shape.colors).size,4,"distinct restrained block tones");
+ }
+
  const navColors=await page.locator(".company-360-nav").evaluate(e=>({nav:getComputedStyle(e).backgroundColor,active:getComputedStyle(e.querySelector("[aria-pressed=true]")).backgroundColor,card:getComputedStyle(document.querySelector(".company-summary-identity")).backgroundColor}));
  assert.notEqual(navColors.nav,navColors.card,"navigation visibly distinct from information cards");assert.notEqual(navColors.active,navColors.nav,"active tab visibly distinct");
  const blank=await activity.evaluate(e=>e.getBoundingClientRect().bottom-e.querySelector(".company-360-grid").getBoundingClientRect().bottom);

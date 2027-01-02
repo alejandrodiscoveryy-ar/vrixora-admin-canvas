@@ -281,3 +281,64 @@
 .empresas-directory .company-outcome-donut small{font-size:10px;font-weight:600}
 .empresas-directory .company-outcome-line i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 2px var(--co-surface)}
 .empresas-directory .company-outcome-line b{min-width:24px;text-align:center;border-radius:5px;background:var(--co-surface);padding:2px 5px;font-size:12px;color:var(--co-ink)}
+
+/* Ficha 360 small-screen hierarchy. Operational facts and agreement precede
+   editable identity/access. Existing wide landscape columns stay unchanged. */
+@media(max-width:760px),(max-width:1000px) and (orientation:portrait){
+ .empresas-directory .company-360-head--management{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:auto auto;gap:2px 7px;align-items:center;padding-bottom:5px}
+ .empresas-directory .company-360-head--management h2{grid-column:2;grid-row:1;font-size:18px;line-height:1.2;overflow-wrap:anywhere}
+ .empresas-directory .company-360-head--management>.company-tag{grid-column:2;grid-row:2;justify-self:start;max-width:100%;white-space:normal;font-size:10px;padding:2px 5px}
+ .empresas-directory .company-360-head--management :is(.company-head-back,.portal-open){grid-row:1/3;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;margin:0;justify-content:center}
+ .empresas-directory .company-360-head--management .company-head-back{grid-column:1}
+ .empresas-directory .company-360-head--management .portal-open{grid-column:3}
+ .empresas-directory .company-360-head--management .company-head-action-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .empresas-directory .company-360-head--management button svg{width:20px;height:20px}
+ .empresas-directory.company-360 .company-360-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:4px}
+ .empresas-directory.company-360 .company-360-nav button{min-height:44px;min-width:0;padding:3px 2px;font-size:12px}
+ .empresas-directory .company-summary-layout{grid-template-columns:minmax(0,1fr);gap:6px}
+ .empresas-directory .company-summary-side{order:-2;gap:6px}
+ .empresas-directory .company-summary-commercial{order:-1}
+ .empresas-directory .company-summary-left{gap:6px}
+ .empresas-directory .company-summary :is(.company-summary-identity,.company-summary-access,.company-summary-commercial,.company-summary-activity,.company-summary-results){padding:9px 10px}
+ .empresas-directory .company-summary :is(.company-summary-identity,.company-summary-commercial,.company-summary-results) h3{font-size:14px;margin:0 0 5px;padding-bottom:5px}
+ .empresas-directory .company-summary-activity h3,.empresas-directory .company-summary-access h3{font-size:14px;margin:0 0 5px}
+ .empresas-directory .company-summary-activity{background:color-mix(in srgb,var(--co-card) 92%,#16734b 8%);border-color:color-mix(in srgb,var(--co-edge) 80%,#16734b 20%)}
+ .empresas-directory .company-summary-results{background:color-mix(in srgb,var(--co-card) 96%,#16734b 4%)}
+ .empresas-directory .company-summary-commercial{background:color-mix(in srgb,var(--co-card) 94%,#e5a84e 6%);border-color:color-mix(in srgb,var(--co-edge) 75%,#e5a84e 25%)}
+ .empresas-directory .company-summary-access{background:color-mix(in srgb,var(--co-card) 93%,#8290a0 7%)}
+ .empresas-directory .company-summary-activity .company-360-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .empresas-directory .company-summary-activity .company-360-kpi{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;padding:2px 5px;border:0;min-width:0}
+ .empresas-directory .company-summary-activity .company-360-kpi+.company-360-kpi{border-top:0;border-left:1px solid var(--co-edge)}
+ .empresas-directory .company-summary-activity .company-360-kpi small{font-size:11px;line-height:1.2}
+ .empresas-directory .company-summary-activity .company-360-kpi b{font-size:20px;line-height:1}
+ .empresas-directory .company-summary-results .company-outcome-layout{display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:7px}
+ .empresas-directory .company-summary-results .company-outcome-donut{width:90px;align-self:start;margin-top:5px}
+ .empresas-directory .company-summary-results .company-outcome-donut strong{font-size:21px}
+ .empresas-directory .company-summary-results .company-outcome-donut small{font-size:8px}
+ .empresas-directory .company-summary-results .company-outcome-legend{gap:3px;min-width:0}
+ .empresas-directory .company-summary-results .company-outcome-line{gap:4px;font-size:11px}
+ .empresas-directory .company-summary-results .company-outcome-line span{gap:4px}
+ .empresas-directory .company-summary-results .company-outcome-note{font-size:11px;line-height:1.3;padding-top:4px;margin:0}
+ .empresas-directory .company-summary .company-summary-terms{gap:4px}
+ .empresas-directory .company-summary .company-terms-group{padding:5px 7px;background:transparent;border:0;border-radius:0}
+ .empresas-directory .company-summary .company-terms-group+.company-terms-group{border-top:1px solid var(--co-edge)}
+ .empresas-directory .company-summary .company-terms-group h4{margin-bottom:2px;font-size:10px}
+ .empresas-directory .company-summary .company-terms-group .company-360-kpi{padding:3px 0;gap:5px}
+ .empresas-directory .company-summary .company-terms-group .company-360-kpi b{font-size:14px}
+ .empresas-directory .company-summary .company-terms-group:first-child .company-360-kpi:first-of-type b{font-size:21px}
+ .empresas-directory .company-summary-contact .company-360-kpi{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);align-items:center;gap:6px;padding:3px 0}
+ .empresas-directory .company-summary-contact .company-360-kpi small{margin:0;line-height:1.2}
+ .empresas-directory .company-summary-contact .company-360-kpi>div{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0}
+ .empresas-directory .company-summary-contact .company-360-kpi:first-child b{font-size:15px}
+ .empresas-directory .company-summary-contact .company-360-kpi:not(:first-child) b{font-size:12px}
+ .empresas-directory .company-summary-contact .company-360-kpi b{overflow-wrap:anywhere;min-width:0;text-align:right}
+ .empresas-directory .company-summary-contact button{width:44px;height:44px;min-width:44px;min-height:44px}
+ .empresas-directory .company-summary-commercial button,.empresas-directory .company-summary-access button{min-height:44px}
+ .empresas-directory .company-access-toggle{margin-top:5px}
+}
+/* A portrait tablet can exploit width without returning to the long phone
+   stack: activity/results side by side, then agreement and data/access. */
+@media(min-width:761px) and (max-width:1000px) and (orientation:portrait){
+ .empresas-directory .company-summary-layout{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+ .empresas-directory .company-summary-side{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:start}
+}
