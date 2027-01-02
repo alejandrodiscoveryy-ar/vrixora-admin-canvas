@@ -1,0 +1,16 @@
+name: Delegated brand release record
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20270102135634_vrixora_delegated_brand_release_v1.sql'
+      - 'tests/delegated_brand_release_record.test.mjs'
+      - '.github/workflows/delegated-brand-release-record.yml'
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/delegated_brand_release_record.test.mjs
