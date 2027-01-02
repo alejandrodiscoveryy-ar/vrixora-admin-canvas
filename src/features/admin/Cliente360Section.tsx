@@ -300,7 +300,7 @@ export default function Cliente360Section({
       </Button>
 
       <section className="rounded-[var(--radius-card)] border border-[var(--module-clientes-border)] bg-surface-1 p-4 shadow-[var(--shadow-card)] sm:p-6">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex flex-col gap-5 max-md:gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex min-w-0 items-start gap-3 sm:gap-4">
             <Avatar className="h-12 w-12 shrink-0 border border-[var(--module-clientes-border)] sm:h-14 sm:w-14">
               <AvatarImage src={data.client.avatarUrl ?? undefined} />
@@ -310,7 +310,7 @@ export default function Cliente360Section({
             </Avatar>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="truncate text-xl font-bold text-text-primary sm:text-2xl">
+                <h1 className="truncate text-xl font-bold text-text-primary max-md:whitespace-normal max-md:[overflow-wrap:anywhere] max-md:text-lg sm:text-2xl">
                   {data.client.displayName}
                 </h1>
                 {data.license ? (
@@ -331,9 +331,9 @@ export default function Cliente360Section({
                   {data.adoption.level} · {data.adoption.score}
                 </Badge>
               </div>
-              <p className="mt-1 flex items-center gap-1.5 truncate text-sm text-text-secondary">
+              <p className="mt-1 flex items-center gap-1.5 truncate text-sm text-text-secondary max-md:whitespace-normal">
                 <Mail className="h-3.5 w-3.5 shrink-0" />
-                {data.client.email}
+                <span className="max-md:min-w-0 max-md:[overflow-wrap:anywhere]">{data.client.email}</span>
               </p>
               <p className="mt-1 flex items-center gap-1.5 text-sm text-text-secondary">
                 <MessageCircle className="h-3.5 w-3.5" />
@@ -353,14 +353,14 @@ export default function Cliente360Section({
           </div>
           <div className="flex w-full flex-wrap gap-2 lg:w-auto lg:justify-end">
             {canPrepareCharge ? (
-              <Button className="flex-1 sm:flex-none" onClick={() => setPrepareOpen(true)}>
+              <Button className="flex-1 max-md:min-h-11 sm:flex-none" onClick={() => setPrepareOpen(true)}>
                 <CircleDollarSign className="h-4 w-4" /> Preparar cobro
               </Button>
             ) : null}
             {canManageClient ? (
               <Button
                 variant="outline"
-                className="flex-1 sm:flex-none"
+                className="flex-1 max-md:min-h-11 sm:flex-none"
                 onClick={() => {
                   setClientPhone(data.client.phone ?? "");
                   setContactOpen(true);

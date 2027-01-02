@@ -244,13 +244,13 @@ export default function ClientesSection({ projectId }: { projectId: string }) {
                   </Avatar>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-text-primary">
+                    <p className="text-sm font-semibold text-text-primary [overflow-wrap:anywhere]">
                       {client.displayName}
                     </p>
-                    <p className="truncate text-xs text-text-secondary">
+                    <p className="text-xs text-text-secondary [overflow-wrap:anywhere]">
                       {client.email}
                     </p>
-                    <p className="truncate text-xs text-text-secondary">
+                    <p className="text-xs text-text-secondary [overflow-wrap:anywhere]">
                       {client.phone || "Sin teléfono"}
                     </p>
                   </div>
