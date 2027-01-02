@@ -1,3 +1,4 @@
+import {BRAND_ACTION,createBrandAPI,type BrandAPI} from './brand-api';
 import {createClient,type SupabaseClient} from '@supabase/supabase-js';
 import {createBrowserWorkflow,TRANSPORT_GRANTS,type WorkflowCall} from './browser-workflow-api';
 import {ACTIONS,PROJECT_ID,setupOriginAllowed,OPERATIONAL_READ_ACTIONS,SUPPORT_ACTIONS,FINANCE_ACTIONS,DIRECTORY_ACTIONS,REPORTING_ACTIONS} from './console-model.mjs';
@@ -8,6 +9,7 @@ export interface OperatorAPI {
  signIn():Promise<void>;
  signOut():Promise<void>;
  workflow(actor:string):WorkflowCall;
+ brand?(actor:string):BrandAPI;
  call(actor:string,action:string,args:Args,requestId:string,authorizationReference?:string):Promise<unknown>;
 }
 // Unmounted source candidate: activation requires a separate route, allowlisted
@@ -40,10 +42,11 @@ export function createOperatorAPI():OperatorAPI|null{
  const client=createDedicatedOperatorClient();if(!client)return null;
  return {
   async actor(){const {data,error}=await client.auth.getUser();return error?null:data.user?.id??null;},
-  async status(actor){const {data:user,error:authError}=await client.auth.getUser();if(authError||user.user?.id!==actor)return {enabled:false,actions:[]};const {data,error}=await client.rpc('vrixora_delegated_console_status_v1',{p_project:PROJECT_ID});if(error||data?.enabled!==true||!Array.isArray(data.actions))return {enabled:false,actions:[]};return {enabled:true,actions:data.actions.filter((x:unknown)=>typeof x==='string'&&(Object.hasOwn(ACTIONS,x)||Object.hasOwn(TRANSPORT_GRANTS,x)))};},
+  async status(actor){const {data:user,error:authError}=await client.auth.getUser();if(authError||user.user?.id!==actor)return {enabled:false,actions:[]};const {data,error}=await client.rpc('vrixora_delegated_console_status_v1',{p_project:PROJECT_ID});if(error||data?.enabled!==true||!Array.isArray(data.actions))return {enabled:false,actions:[]};return {enabled:true,actions:data.actions.filter((x:unknown)=>typeof x==='string'&&(Object.hasOwn(ACTIONS,x)||Object.hasOwn(TRANSPORT_GRANTS,x)||x===BRAND_ACTION))};},
   async signIn(){const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin+CALLBACK,queryParams:{prompt:'select_account'}}});if(error)throw Error('NO_SE_PUDO_INICIAR_SESIÓN');},
   async signOut(){const {error}=await client.auth.signOut({scope:'local'});if(error)throw Error('NO_SE_PUDO_CERRAR_SESIÓN');},
   workflow(actor){return createBrowserWorkflow(client,actor);},
+  brand(actor){return createBrandAPI(client,actor);},
   async call(actor,action,args,requestId,authorizationReference){
    if(!Object.hasOwn(ACTIONS,action))throw Error('ACCIÓN_NO_DISPONIBLE');
    const {data:user,error:authError}=await client.auth.getUser();
