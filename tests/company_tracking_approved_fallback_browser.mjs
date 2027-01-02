@@ -12,7 +12,7 @@ try{
  assert.equal(await page.locator("svg polyline").evaluateAll(rows=>rows.filter(n=>n.getAttribute("points")?.trim()).length),1);
  assert.equal(await page.locator("svg path[aria-label='Secuencia de paradas, no trazado vial']").count(),1);
  // The two fixture routes share overlapping test points. Select one jornada first, as a user would.
- await page.getByRole("button",{name:/Conductor 1/}).filter({hasText:"Conductor 1"}).first().click();
+ await page.locator(".company-tracking-driver").filter({hasText:"Conductor 1"}).click();
  await page.getByRole("button",{name:"Entrega 1 de Conductor 1",exact:true}).click();
  await page.getByText("Destinatario ejecución fixture",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Cerrar ficha de entrega"}).click();
