@@ -163,23 +163,23 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
           <TableBody>
             {rows.map((member) => (
               <TableRow key={member.id} className="group hover:bg-muted/40 transition-colors">
-                <TableCell>
-                  <div className="flex items-center gap-3">
+                <TableCell className="max-md:before:content-none">
+                  <div className="flex min-w-0 max-w-full items-center gap-3">
                     <Avatar className="h-9 w-9 border border-border/70">
                       <AvatarImage src={member.avatarUrl ?? undefined} />
                       <AvatarFallback className="bg-indigo-500/10 text-indigo-400 text-xs font-semibold">
                         {member.name.slice(0, 2).toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-foreground text-sm truncate">
+                    <div className="min-w-0 flex-1 text-left">
+                      <p className="font-semibold text-foreground text-sm break-words">
                         {member.name}
                       </p>
-                      <p className="text-xs text-muted-foreground truncate">{member.email}</p>
+                      <p className="text-xs text-muted-foreground break-all">{member.email}</p>
                     </div>
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Rol" className="max-md:gap-2">
                   {canManage && member.role !== "owner" ? (
                     <Select
                       value={member.role}
@@ -192,7 +192,7 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
                       }
                     >
                       <SelectTrigger
-                        className="w-full min-w-44"
+                        className="w-full min-w-0 md:min-w-44 max-md:max-w-[calc(100%-3rem)]"
                         aria-label={`Rol de ${member.email}`}
                       >
                         <SelectValue />
@@ -211,7 +211,7 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
                     </Badge>
                   )}
                 </TableCell>
-                <TableCell className="text-right">
+                <TableCell data-label="Acciones" className="text-right max-md:gap-2">
                   {canManage && member.role !== "owner" && (
                     <Button
                       variant="ghost"
@@ -232,7 +232,7 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
 
       {/* Dialog for adding employee kept intact */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md admin-graphite-dialog">
+        <DialogContent className="max-w-md admin-graphite-dialog max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Asignar empleado</DialogTitle>
             <DialogDescription>
