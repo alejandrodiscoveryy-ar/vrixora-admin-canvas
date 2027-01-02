@@ -88,6 +88,17 @@ try{
  await page.getByRole("button",{name:"Abrir hoy vacío"}).click();
  await page.getByRole("region",{name:"Mapa base de La Habana, sin recorridos dibujados"}).waitFor();
  await page.getByText("Sin servicios para esta fecha.",{exact:true}).waitFor();
+ assert.equal(await page.getByText("Sin servicios para esta fecha.",{exact:true}).count(),1);
+ assert.equal(await page.getByRole("complementary",{name:"Conductores y servicios del día"}).count(),0,"empty snapshot has no selection sidebar");
+ assert.equal(await page.getByText(/Selecciona una jornada|Sin actividad para esta fecha|Sin recorridos registrados/).count(),0);
+ for(const viewport of [{width:360,height:800},{width:390,height:844},{width:430,height:932},{width:945,height:2048},{width:1345,height:850}]){
+  await page.setViewportSize(viewport);
+  const emptyRegion=page.getByRole("region",{name:"Mapa base de La Habana, sin recorridos dibujados"});
+  assert.equal(await emptyRegion.isVisible(),true);
+  const geometry=await emptyRegion.evaluate(e=>({width:e.clientWidth,height:e.clientHeight,parent:e.closest(".company-tracking-shell").clientWidth}));
+  assert.ok(geometry.width>=geometry.parent*.97&&Math.abs(geometry.width/geometry.height-640/420)<.025,"empty map uses full available width without distortion");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ }
  assert.equal(await page.locator(".company-tracking-driver").count(),0);
  assert.equal(await page.locator(".company-tracking-canvas svg[role=img]").count(),0,"empty map must not invent markers or routes");
  await page.getByRole("button",{name:"Acercar mapa"}).click();

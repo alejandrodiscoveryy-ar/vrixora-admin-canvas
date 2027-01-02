@@ -81,6 +81,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/empresa-fixture"
           ./node_modules/.bin/esbuild tests/empresas_portal_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/empresa-fixture/app.js" --jsx=automatic --define:import.meta.env='{}'
+          node tests/empresas_portal_candidate_css.mjs "$RUNNER_TEMP/empresa-fixture/app.css"
           printf '%s' '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="./app.css"></head><body><div id="root"></div><script type="module" src="/app.js"></script></body></html>' > "$RUNNER_TEMP/empresa-fixture/index.html"
           npm install --prefix "$RUNNER_TEMP/empresa-browser" --no-audit --no-fund --ignore-scripts playwright@1.51.1
           "$RUNNER_TEMP/empresa-browser/node_modules/.bin/playwright" install --with-deps chromium
@@ -88,3 +89,4 @@ jobs:
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8917/ >/dev/null && break; sleep 1; done
           EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/empresa-browser/package.json" node tests/empresas_portal_candidate_browser.mjs
+          EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/empresa-browser/package.json" node tests/empresas_portal_mobile_browser.mjs

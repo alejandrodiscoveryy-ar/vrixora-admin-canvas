@@ -1,3 +1,4 @@
+import "./company-portal-layout.css";
 import {loadCompanyApprovedMapConfig} from "./company-approved-map-config";
 import {CompanyTrackingMap} from "./CompanyTrackingMap";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -26,7 +27,7 @@ function readInvite(pilot=false): string {
 function removeInvite(pilot=false){try{window.sessionStorage.removeItem(inviteStorageKey(pilot))}catch{/* no persistence fallback */}}
 const money = (q:Quote) => cup(q.totalCupCents);
 const button = "rounded-lg border border-border bg-card px-4 py-2 font-semibold text-card-foreground disabled:opacity-40";
-const primary = button+" border-[#e5a84e] bg-[#e5a84e] text-neutral-950";
+const primary = button+" company-portal-primary border-[#e5a84e] bg-[#e5a84e] text-neutral-950";
 const field = "mt-1 w-full rounded-lg border border-input bg-background p-2 text-foreground";
 const card = "rounded-xl border border-border bg-card p-4 text-card-foreground";
 export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
@@ -90,30 +91,31 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
   async function openOrder(o:OrderSummary){if(!company||o.company_id!==company.id||!orders.some(x=>x.id===o.id)||busy)return;const g=workspaceGeneration.current;setDetail(null);setOrderError("");setBusy(true);try{const d=await api.detail(company,o.id);if(d.order.company_id!==company.id||d.order.id!==o.id)throw new Error("ORDER_INVALID");if(g===workspaceGeneration.current)setDetail(d)}catch{if(g===workspaceGeneration.current)setOrderError("No se puede mostrar ese pedido.")}finally{if(g===workspaceGeneration.current)setBusy(false)}}
   const fieldText=(k:"recipientName"|"address"|"phone"|"alternatePhone"|"reference",label:string,type="text",required=true)=><label>{label}<input className={field} type={type} value={draft[k]} required={required} maxLength={k==="phone"||k==="alternatePhone"?40:k==="recipientName"?120:300} onChange={e=>setDraft(d=>({...d,[k]:e.target.value}))}/></label>;
   const fieldNumber=(k:"kg"|"length"|"width"|"height",label:string)=><label>{label}<input className={field} type="number" min={k==="kg"?".001":".1"} max="300" step={k==="kg"?".001":".1"} value={draft[k]??""} placeholder="Si lo conoces" onChange={e=>setDraft(d=>({...d,[k]:e.target.value===""?null:Number(e.target.value)}))}/></label>;
-  return <div className="min-h-screen bg-background text-foreground">
-    <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 border-b border-neutral-800 bg-neutral-950 p-4 text-neutral-100">
-      {logoUrl?<img src={logoUrl} alt="TukTuk Empresas" className="w-36"/>:<strong>TukTuk Empresas</strong>}
-      {actor&&!checking&&<button className={button} onClick={()=>void signOut()}>Cerrar sesión</button>}
-    </header>
-    <main className="mx-auto max-w-6xl space-y-4 p-4">
-      <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{api.realIntake?"Solicitudes privadas de empresa. TukTuk revisará cada solicitud antes de confirmar el servicio.":api.mode==="fixture"?"Entorno de prueba, datos ficticios":localPilot?(reviewPilot?"Piloto de revisión · usa solo datos ficticios. Se guarda un resumen sin contactos ni solicitud real.":"Acceso privado · piloto visual. Usa solo datos ficticios: ningún pedido se envía."):"Candidato de acceso aislado · operaciones reales deshabilitadas"}</div>
-      {error&&<p role="alert" className="rounded-lg bg-red-950 p-3 text-red-200">{error}</p>}
-      {checking?<p>Cotejando acceso…</p>:!actor?<section className={card}><h1 className="text-xl font-bold">Acceso de empresa</h1><p>Inicia sesión con la cuenta de Google invitada.</p><button className={primary} onClick={()=>{setError("");void api.signIn().catch(()=>setError("No se pudo iniciar sesión."))}}>Continuar con Google</button><button className={button} onClick={()=>void refreshAuth()}>Comprobar acceso</button></section>:
-      <>
-      <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{actor.email}</span>{companies.length===1?<strong>{companies[0].name}</strong>:companies.length>0&&<label>Empresa <select aria-label="Empresa" className={field} value={companyId} onChange={e=>selectCompany(e.target.value)}>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>
-      {(!companies.length||invite)&&<form className={card} onSubmit={claim}><h2 className="font-bold">Aceptar invitación empresarial</h2><p>La invitación solo funciona para el correo autorizado.</p><label>Código de invitación<input className={field} value={invite} autoComplete="off" maxLength={36} onChange={e=>setInvite(e.target.value)} required/></label><button className={primary} disabled={busy||!invitationId(invite)}>Aceptar invitación</button></form>}
-      {!company?<p>No tienes acceso a una empresa activa. Solicita una invitación a TukTuk.</p>:<>
-      {api.realIntake?<><CompanyProcedureManual realIntake operations={!!api.realIntake.prepareQuote} contentsEnabled={!!api.realIntake.submitContents}/><CompanyIntakeRequestPanel key={actor.id+":"+company.id} company={company} actorId={actor.id} api={api.realIntake} tracking={api.tracking} trackingPosition={api.trackingPosition} loadVisualConfig={api.mode==="access-pilot"?loadCompanyApprovedMapConfig:undefined}/></>:<><nav aria-label="Secciones Empresa" className="flex flex-wrap gap-2">{tabs.map(t=><button className={tab===t?primary:button} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
-      <CompanyProcedureManual reviewPilot={reviewPilot}/>
-      {(tab==="Pedidos"||tab==="Rutas")&&<div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
-        <section className={card}><h2 className="text-lg font-semibold">Mapa de entregas</h2><div className="mt-3 rounded-lg border border-border bg-[#14232a] p-3">
+  const mapPreview=<div className="mt-3 rounded-lg border border-border bg-[#14232a] p-3">
           <svg viewBox="0 0 100 100" aria-label="Mapa de planificación de prueba" className="aspect-square w-full max-h-80">
             {[20,40,60,80].map(n=><g key={n} stroke="#344850" strokeWidth=".3"><path d={`M${n},0 V100 M0,${n} H100`}/></g>)}
             {plan&&plan.routes.map((r,i)=><polyline key={i} points={r.keys.map(k=>{const p=plan.points.find(x=>x.key===k)!;return p.x+","+p.y}).join(" ")} fill="none" stroke={["#e5a84e","#70b7f5","#65d6a1"][i%3]} strokeWidth="1"/>)}
             {plan?.points.map((p,i)=><g key={p.key}><circle cx={p.x} cy={p.y} r="4" fill="#e5a84e"/><text x={p.x} y={p.y+1.3} textAnchor="middle" fontSize="3.5" fill="#141414">{i+1}</text></g>)}
-          </svg><p className="text-sm">{api.mode==="fixture"||localPilot?"Mapa esquemático: ubicaciones y recorrido no verificados.":"Geocodificación y recorrido real pendientes de validación del servidor."}</p></div>
-        </section>
-        <section className={card}>{tab==="Pedidos"?<>
+          </svg><p className="text-sm text-slate-100">{api.mode==="fixture"||localPilot?"Mapa esquemático: ubicaciones y recorrido no verificados.":"Geocodificación y recorrido real pendientes de validación del servidor."}</p></div>;
+  const mapEmpty=deliveries.length===0;
+  return <div className="company-portal min-h-screen bg-background text-foreground">
+    <header className="company-portal-header mx-auto flex max-w-6xl items-center justify-between gap-4 border-b border-neutral-800 bg-neutral-950 p-4 text-neutral-100">
+      {logoUrl?<img src={logoUrl} alt="TukTuk Empresas" className="w-36"/>:<strong>TukTuk Empresas</strong>}
+      {actor&&!checking&&<button className={button} onClick={()=>void signOut()}>Cerrar sesión</button>}
+    </header>
+    <main className="company-portal-main mx-auto max-w-6xl space-y-4 p-4">
+      <div className="company-portal-notice rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">{api.realIntake?"Solicitudes privadas de empresa. TukTuk revisará cada solicitud antes de confirmar el servicio.":api.mode==="fixture"?"Entorno de prueba, datos ficticios":localPilot?(reviewPilot?"Piloto de revisión · usa solo datos ficticios. Se guarda un resumen sin contactos ni solicitud real.":"Acceso privado · piloto visual. Usa solo datos ficticios: ningún pedido se envía."):"Candidato de acceso aislado · operaciones reales deshabilitadas"}</div>
+      {error&&<p role="alert" className="rounded-lg bg-red-950 p-3 text-red-200">{error}</p>}
+      {checking?<p>Cotejando acceso…</p>:!actor?<section className={card}><h1 className="text-xl font-bold">Acceso de empresa</h1><p>Inicia sesión con la cuenta de Google invitada.</p><button className={primary} onClick={()=>{setError("");void api.signIn().catch(()=>setError("No se pudo iniciar sesión."))}}>Continuar con Google</button><button className={button} onClick={()=>void refreshAuth()}>Comprobar acceso</button></section>:
+      <>
+      <div className="company-portal-identity flex flex-wrap items-center justify-between gap-2"><span className="text-sm">{actor.email}</span>{companies.length===1?<strong>{companies[0].name}</strong>:companies.length>0&&<label>Empresa <select aria-label="Empresa" className={field} value={companyId} onChange={e=>selectCompany(e.target.value)}>{companies.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</div>
+      {(!companies.length||invite)&&<form className={card} onSubmit={claim}><h2 className="font-bold">Aceptar invitación empresarial</h2><p>La invitación solo funciona para el correo autorizado.</p><label>Código de invitación<input className={field} value={invite} autoComplete="off" maxLength={36} onChange={e=>setInvite(e.target.value)} required/></label><button className={primary} disabled={busy||!invitationId(invite)}>Aceptar invitación</button></form>}
+      {!company?<p>No tienes acceso a una empresa activa. Solicita una invitación a TukTuk.</p>:<>
+      {api.realIntake?<><CompanyProcedureManual realIntake operations={!!api.realIntake.prepareQuote} contentsEnabled={!!api.realIntake.submitContents}/><CompanyIntakeRequestPanel key={actor.id+":"+company.id} company={company} actorId={actor.id} api={api.realIntake} tracking={api.tracking} trackingPosition={api.trackingPosition} loadVisualConfig={api.mode==="access-pilot"?loadCompanyApprovedMapConfig:undefined}/></>:<><nav aria-label="Secciones Empresa" className="company-portal-nav flex flex-wrap gap-2">{tabs.map(t=><button aria-pressed={tab===t} className={tab===t?primary:button} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+      <div className="company-portal-manual"><CompanyProcedureManual reviewPilot={reviewPilot}/></div>
+      {(tab==="Pedidos"||tab==="Rutas")&&<div className={"company-portal-planner grid gap-4 lg:grid-cols-[1fr_1fr] "+(mapEmpty?"company-portal-planner-empty ":"")+(tab==="Pedidos"?"company-portal-registering":"")}>
+        {!mapEmpty&&<section className={card+" company-portal-planning-map"}><h2 className="text-lg font-semibold">Mapa de entregas</h2>{mapPreview}</section>}
+        <section className={card+" company-portal-order-form"}>{tab==="Pedidos"?<>
           <div className="flex flex-wrap justify-between gap-2"><h2 className="text-lg font-semibold">Pedidos registrados · {deliveries.length}</h2><button className={primary} disabled={!deliveries.length||busy} onClick={()=>setTab("Rutas")}>Continuar a rutas</button></div>
           {!quote&&!submittedReview&&!manualPreview&&<form onSubmit={add} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {fieldText("recipientName","Nombre de quien recibe")}{fieldText("phone","Teléfono de contacto","tel")}{fieldText("alternatePhone","Teléfono alternativo (opcional)","tel",false)}{fieldText("address","Dirección de entrega")}{fieldText("reference","Punto de referencia")}<details className="col-span-full rounded-lg border border-border p-2"><summary className="cursor-pointer text-sm">Datos del paquete (opcionales, para calcular capacidad)</summary><div className="mt-2 grid gap-2 sm:grid-cols-2">{fieldNumber("kg","Peso (kg)")}{fieldNumber("length","Largo (cm)")}{fieldNumber("width","Ancho (cm)")}{fieldNumber("height","Alto (cm)")}</div></details>
@@ -127,7 +129,7 @@ export function CompanyPortal({api,logoUrl}:{api:PortalAPI;logoUrl?:string}) {
           <button className={primary} disabled={!api.propose||!deliveries.length||unknownLoads>0||manualPreview||busy||!!quote||!!submittedReview} onClick={()=>void propose()}>Proponer recorridos</button>
           {unknownLoads>0&&!manualPreview&&<div className="rounded-lg border p-3 text-sm"><p>{unknownLoads} paquete(s) con peso o dimensiones sin informar. TukTuk debe revisar capacidad manualmente antes de cotizar.</p><button className={primary} disabled={busy} onClick={()=>{setManualPreview(true);setTab("Seguimiento")}}>Preparar solicitud para revisión manual (prueba)</button></div>}{manualPreview&&<p>Solicitud de revisión manual preparada localmente; todavía no se ha enviado.</p>}{plan&&<><h3 className="mt-3 font-semibold">{plan.routes.length} recorridos propuestos</h3>{plan.routes.map((r,i)=><div key={i} className="mt-2 border border-border p-2">Recorrido {i+1} · {r.keys.length} entregas · {r.vehicle}</div>)}{reviewPilot?<><p className="mt-2 text-sm text-muted-foreground">Sin precio, conductores ni solicitud real.</p><button className={primary} disabled={busy||!!submittedReview} onClick={()=>void sendReview()}>Solicitar revisión de prueba</button></>:<button className={primary} disabled={!api.submit||busy||!!quote} onClick={()=>void submit()}>{localPilot?"Cotización real no habilitada":"Solicitar cotización"}</button>}</>}
           {quote&&<div className="mt-3 rounded-lg border border-[#e5a84e] p-3"><strong>Total empresa: {money(quote)}</strong><p>{quote.deliveries} entregas · {quote.routes} recorridos</p><button className={primary} disabled={!api.accept||busy||!!quote.acceptedAt} onClick={()=>void accept()}>Aceptar cotización</button></div>}
-        </>}</section></div>}
+        </>}</section>{mapEmpty&&<details className={card+" company-portal-empty-map"}><summary>Mapa de entregas · vista esquemática</summary>{mapPreview}</details>}</div>}
       {tab==="Seguimiento"&&api.tracking?<CompanyTrackingMap loadVisualConfig={api.mode==="access-pilot"?loadCompanyApprovedMapConfig:undefined} key={company.id} load={()=>api.tracking!(company)} loadPosition={api.trackingPosition?(route)=>api.trackingPosition!(company,route):undefined}/>:null}
       {(tab==="Historial"||tab==="Seguimiento"&&!api.tracking)&&<section className={card}><h2 className="text-lg font-semibold">{tab==="Seguimiento"?"Seguimiento":"Historial de solicitudes"}</h2>
         {quote&&<p>{quote.acceptedAt?"Cotización aceptada":"Cotización pendiente"} · {money(quote)}. Sin asignación ni GPS operativo.</p>}
