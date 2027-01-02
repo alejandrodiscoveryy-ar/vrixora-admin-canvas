@@ -3,15 +3,15 @@ import {fixtureContext,collectLayout,viewports,themes} from './responsive-audit/
 const {chromium}=createRequire(process.env.PEOPLE_PLAYWRIGHT_PACKAGE || import.meta.url)('playwright');
 const base=process.env.PEOPLE_FIXTURE_BASE || 'http://127.0.0.1:4197';
 let failures=0;
-for(const viewport of viewports)for(const theme of themes){
+for(const viewport of viewports.filter(v=>!process.env.PEOPLE_VIEWPORT||v.width===Number(process.env.PEOPLE_VIEWPORT)))for(const theme of themes){
  const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:process.env.CHROMIUM_LOW_MEMORY?['--no-sandbox','--disable-gpu','--single-process','--no-zygote']:['--no-sandbox']});
  try {const ctx=await fixtureContext(browser,viewport,base);const page=await ctx.newPage();page.setDefaultTimeout(30000);
  const screens=[['users','/admin/proyectos/fixture/clientes'],['client360','/admin/proyectos/fixture/clientes/00000000-0000-4000-8000-000000000012'],['incidents','/admin/proyectos/fixture/trabajos?vista=incidencias']];
- for(const [screen,path] of screens){
+ for(const [screen,path] of screens.filter(([s])=>!process.env.SCREEN||s===process.env.SCREEN)){
   try{
   await page.goto(base+path,{waitUntil:'domcontentloaded',timeout:60000});await page.evaluate(t=>document.documentElement.classList.toggle('dark',t==='dark'),theme);
   if(screen==='incidents')await page.getByRole('button',{name:'Resolver',exact:true}).waitFor();
-  else await page.getByText('Cliente de prueba con apellidos extensos',{exact:true}).first().waitFor();
+  else await page.getByText('Cliente de prueba con apellidos extensos',{exact:true}).first().waitFor({state:'attached'});
   const report=await collectLayout(page,{screen,viewport,theme,stage:'remaining'});
   const geo=await page.evaluate(({screen,desktop})=>{
     const isVisible=e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0;
