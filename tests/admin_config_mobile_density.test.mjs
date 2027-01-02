@@ -31,7 +31,7 @@ test("Identidad móvil: datos clave primero y campos legales desplegables sin pe
 });
 
 test("Marca móvil: logos visibles junto a acciones, ayudas recuperables y miniaturas compactas", () => {
-  const start = config.indexOf('title="Marca e identidad visual"');
+  const start = config.indexOf('title={isMarketplaceReferralProgram ? "Colores del proyecto" : "Marca e identidad visual"}');
   const end = config.indexOf('{visibleSection === "billing" ? (', start);
   const brand = config.slice(start, end);
   assert.match(brand, /grid min-w-0 gap-3 lg:grid-cols-2/);
@@ -52,6 +52,10 @@ test("Marca móvil: logos visibles junto a acciones, ayudas recuperables y minia
   assert.match(brand, /selectBrandAsset\("favicon", file\)/);
   assert.doesNotMatch(brand, /Reemplazar logo completo|Reemplazar icono maestro/);
   assert.match(config, /mx-auto flex size-11/);
+  const scopedBrand = readFileSync(new URL("../src/features/admin/AppBrandingCard.tsx", import.meta.url), "utf8");
+  assert.match(scopedBrand, /grid min-w-0 gap-3 lg:grid-cols-2/);
+  assert.match(scopedBrand, /aria-label="Identidad de aplicación"/);
+  assert.match(scopedBrand, /aria-label="Variantes del icono"/);
 });
 
 test("Guardar cambios al final del formulario móvil sin alterar las RPC ni el flujo Android", () => {

@@ -19,6 +19,7 @@ import { premiumColumnHeaderSurface, premiumControlSurface } from "@/components/
 import PremiumSettingsSnapshot, { type PremiumSettingsMetric } from "./PremiumSettingsSnapshot";
 
 import AppReleaseSettingsCard from "./AppReleaseSettingsCard";
+import AppBrandingCard from "./AppBrandingCard";
 import RuntimeConfigCard from "./RuntimeConfigCard";
 import { PageAlert } from "@/components/admin/PageAlert";
 import { Badge } from "@/components/ui/badge";
@@ -637,11 +638,13 @@ export default function ConfiguracionSection({ projectId }: { projectId: string 
             </div>
           </SectionCard>
 
+          {isMarketplaceReferralProgram ? <AppBrandingCard projectId={projectId} canManage={canManage} legacyLogo={form.logoUrl} legacyIcon={form.iconUrl} iconBackground={form.secondaryColor} /> : null}
           <SectionCard density="compact" appearance="premium"
-            title="Marca e identidad visual"
+            title={isMarketplaceReferralProgram ? "Colores del proyecto" : "Marca e identidad visual"}
             module="configuracion"
           >
             <div className="grid min-w-0 gap-3 lg:grid-cols-2">
+              {!isMarketplaceReferralProgram && <>
               <div className="min-w-0 rounded-[var(--radius-compact)] border border-border-default bg-surface-2/55 p-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="flex h-20 w-28 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-control)] border border-border-default bg-surface-3/70 p-2 sm:w-36">
@@ -718,6 +721,7 @@ export default function ConfiguracionSection({ projectId }: { projectId: string 
                 </details>
               </div>
 
+              </>}
               <div className="space-y-1.5">
                 <Label>Color primario</Label>
                 <div className="flex items-center gap-2">
