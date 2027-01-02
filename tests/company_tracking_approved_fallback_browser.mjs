@@ -8,6 +8,7 @@ try{
  await page.route("**/*",r=>{const url=r.request().url();if(url.startsWith("http://127.0.0.1:8938/"))return r.continue();requests.push(url);return r.abort()});
  await page.goto("http://127.0.0.1:8938/?mapbox-failure=1");
  await page.getByText("Mapa local · © OpenStreetMap contributors",{exact:true}).waitFor({timeout:45000});
+ await page.getByRole("button",{name:"Ampliar mapa",exact:true}).click();assert.equal(await page.locator('[data-expanded="true"]').count(),1);await page.keyboard.press("Escape");assert.equal(await page.locator('[data-expanded="true"]').count(),0);
  await page.getByRole("button",{name:"Entrega 1 de Conductor 1",exact:true}).click();
  await page.getByText("Destinatario ejecución fixture",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Cerrar ficha de entrega"}).click();

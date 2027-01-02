@@ -57,8 +57,13 @@ function CompanyMapSurface({project,config,children}:{project:NonNullable<Return
  const xy=(p:TrackingPoint)=>!fallback&&remote?remote(p)??project.xy(p):project.xy(p);
  return <>{fallback?<Basemap project={project}/>:config?<CompanyApprovedBasemap config={config} bounds={project} width={W} height={H} onProjection={onProjection} onUnavailable={onUnavailable}/>:<div className="absolute inset-0 bg-muted/60" aria-label="Cargando mapa base"/>}{!fallback&&!remote&&<span className="company-tracking-attribution absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">Cargando mapa base…</span>}{children?.(xy)}</>;
 }
-function MapZoom({zoom,onChange}:{zoom:number;onChange:(n:number)=>void}){
- return <div className="company-tracking-zoom" aria-label="Controles del mapa"><Button variant="outline" size="sm" aria-label="Acercar mapa" disabled={zoom>=2.5} onClick={()=>onChange(Math.min(2.5,zoom*1.25))}>+</Button><Button variant="outline" size="sm" aria-label="Alejar mapa" disabled={zoom<=.75} onClick={()=>onChange(Math.max(.75,zoom/1.25))}>−</Button><Button variant="outline" size="sm" aria-label="Ajustar mapa" onClick={()=>onChange(1)}>⤢</Button></div>;
+function useMapExpansion(){
+ const [expanded,setExpanded]=useState(false);
+ useEffect(()=>{if(!expanded)return;const onKey=(event:globalThis.KeyboardEvent)=>{if(event.key==="Escape")setExpanded(false)};window.addEventListener("keydown",onKey);return()=>window.removeEventListener("keydown",onKey)},[expanded]);
+ return [expanded,setExpanded] as const;
+}
+function MapZoom({zoom,onChange,expanded,onExpand}:{zoom:number;onChange:(n:number)=>void;expanded:boolean;onExpand:()=>void}){
+ return <div className="company-tracking-zoom" aria-label="Controles del mapa"><Button variant="outline" size="sm" aria-label="Acercar mapa" disabled={zoom>=2.5} onClick={()=>onChange(Math.min(2.5,zoom*1.25))}>+</Button><Button variant="outline" size="sm" aria-label="Alejar mapa" disabled={zoom<=.75} onClick={()=>onChange(Math.max(.75,zoom/1.25))}>−</Button><Button variant="outline" size="sm" aria-label="Ajustar mapa" onClick={()=>onChange(1)}>⤢</Button><Button variant="outline" size="sm" aria-label={expanded?"Cerrar mapa ampliado":"Ampliar mapa"} aria-expanded={expanded} onClick={onExpand}>{expanded?"×":"⛶"}</Button></div>;
 }
 function StopPopup({ordinal,state,reference=false,load,onClose}:{ordinal:number;state:StopState;reference?:boolean;load?:()=>Promise<MapStopDetail|null>;onClose:()=>void}){
  const [detail,setDetail]=useState<MapStopDetail|null>(null),[pending,setPending]=useState(!!load),[failed,setFailed]=useState(false);
@@ -70,7 +75,8 @@ function activateMarker(event:KeyboardEvent,run:()=>void){if(event.key==="Enter"
 export function TrackingMapView({snapshot,selected,onSelect,history=false,loadStop,loadOwnerStop,visualConfig=null,visualLoading=false}:{snapshot:TrackingSnapshot;selected:string|null;onSelect:(id:string|null)=>void;history?:boolean;loadStop?:LoadMapStop;loadOwnerStop?:LoadOwnerMapStop;visualConfig?:CompanyApprovedMapConfig|null;visualLoading?:boolean}){
  const mapConfig=visualLoading?undefined:visualConfig;
  const visible=selected?snapshot.routes.filter(r=>r.id===selected):snapshot.routes;
- const [zoom,setZoom]=useState(1),[stop,setStop]=useState<{routeId:string;ordinal:number}|null>(null);useEffect(()=>{setZoom(1);setStop(null)},[selected]);
+ const [expanded,setExpanded]=useMapExpansion();
+ const [zoom,setZoom]=useState(1),[stop,setStop]=useState<{routeId:string;ordinal:number}|null>(null);useEffect(()=>{setZoom(1);setStop(null);setExpanded(false)},[selected]);
  const stopRoute=stop?snapshot.routes.find(r=>r.id===stop.routeId):undefined;
  const stopState=stopRoute?.stops.find(p=>p.ordinal===stop?.ordinal)?.status;
  const stopRef=useRef(stopRoute);stopRef.current=stopRoute;
@@ -82,7 +88,7 @@ export function TrackingMapView({snapshot,selected,onSelect,history=false,loadSt
  const showReference=!!snapshot.owner_reference_available&&history&&!project&&(!selected||referenceCandidates.length===1&&referenceCandidates[0].id===selected);
  return <div className="company-tracking-shell"><div className="company-tracking-layout">
  <section className="company-tracking-map-pane" aria-label="Mapa de jornadas">
- {project&&<div className="company-tracking-canvas relative overflow-hidden rounded-xl border border-border bg-muted/50">
+ {project&&<div data-expanded={expanded?"true":undefined} className="company-tracking-canvas relative overflow-hidden rounded-xl border border-border bg-muted/50">
  <CompanyMapSurface project={project} config={mapConfig}>{xy=><svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" style={{width:"100%",maxWidth:"100%"}} role="group" aria-label="Mapa de rutas previstas y entregas confirmadas; GPS solo cuando se comparte durante el servicio">
  {visible.map((r,i)=>{
  const p=r.pickup?xy(r.pickup):null,color=colors[r.state];
@@ -92,10 +98,10 @@ export function TrackingMapView({snapshot,selected,onSelect,history=false,loadSt
  {gpsCurrentlyVisible(r.gps)&&(()=>{const [x,y]=xy(r.gps);return <g pointerEvents="none"><circle cx={x} cy={y} r="15" fill="#0f172a" stroke="white" strokeWidth="2.4"/><path d={`M${x} ${y-9} L${x-7} ${y+7} L${x} ${y+3} L${x+7} ${y+7} Z`} fill="#38bdf8"/><title>{r.driver_name} · GPS ±{Math.round(r.gps.accuracy_m)} m</title></g>})()}
  </g>})}
  <g transform="translate(19 20)"><path d="M0 13 L0 -6 M-5 1 L0 -6 L5 1" stroke="#64748b" strokeWidth="2" fill="none"/><text x="0" y="-9" textAnchor="middle" fill="#64748b" fontSize="10">N</text></g>
- </svg>}</CompanyMapSurface><MapZoom zoom={zoom} onChange={setZoom}/>{stop&&stopRoute&&stopState&&<StopPopup key={stop.routeId+":"+stop.ordinal} ordinal={stop.ordinal} state={stopState} load={loadStop?readStop:undefined} onClose={()=>setStop(null)}/>}</div>}
+ </svg>}</CompanyMapSurface><MapZoom zoom={zoom} onChange={setZoom} expanded={expanded} onExpand={()=>setExpanded(v=>!v)}/>{stop&&stopRoute&&stopState&&<StopPopup key={stop.routeId+":"+stop.ordinal} ordinal={stop.ordinal} state={stopState} load={loadStop?readStop:undefined} onClose={()=>setStop(null)}/>}</div>}
  {project&&<div className="flex flex-wrap gap-3 text-xs text-muted-foreground"><span>🔵 Pendiente</span><span>🟢 Entregado</span><span>🟠 Incidencia</span><span>⚪ No realizada</span>{!history&&<span>↗ GPS compartido</span>}</div>}
  {showReference&&<OwnerReferenceMap key={selected??"all"} loadStop={loadOwnerStop} visualConfig={mapConfig}/>}
- {!project&&!showReference&&<><div className="company-tracking-canvas relative overflow-hidden rounded-xl border border-border bg-muted/50" role="region" aria-label="Mapa base de La Habana, sin recorridos dibujados"><CompanyMapSurface project={emptyProject} config={mapConfig}/><MapZoom zoom={zoom} onChange={setZoom}/></div><div className="company-tracking-empty-note"><h3 className="font-semibold">{snapshot.routes.length?"Recorrido sin puntos guardados":"Sin recorridos registrados"}</h3><p className="text-sm text-muted-foreground">{!snapshot.routes.length?"Sin actividad para esta fecha.":history?"Sin paradas geolocalizadas asociadas.":"Sin paradas ni GPS compartido."}</p></div></>}
+ {!project&&!showReference&&<><div data-expanded={expanded?"true":undefined} className="company-tracking-canvas relative overflow-hidden rounded-xl border border-border bg-muted/50" role="region" aria-label="Mapa base de La Habana, sin recorridos dibujados"><CompanyMapSurface project={emptyProject} config={mapConfig}/><MapZoom zoom={zoom} onChange={setZoom} expanded={expanded} onExpand={()=>setExpanded(v=>!v)}/></div><div className="company-tracking-empty-note"><h3 className="font-semibold">{snapshot.routes.length?"Recorrido sin puntos guardados":"Sin recorridos registrados"}</h3><p className="text-sm text-muted-foreground">{!snapshot.routes.length?"Sin actividad para esta fecha.":history?"Sin paradas geolocalizadas asociadas.":"Sin paradas ni GPS compartido."}</p></div></>}
  </section><aside className="company-tracking-sidebar rounded-xl border border-border bg-card" aria-label="Conductores y servicios del día"><div className="company-tracking-sidebar-head"><div><h3 className="font-semibold">Conductores y servicios del día</h3><p className="text-xs text-muted-foreground">{snapshot.routes.length} {snapshot.routes.length===1?"registro":"registros"} · Selecciona una jornada</p></div>{selected&&<Button variant="outline" size="sm" onClick={()=>onSelect(null)}>Ver todos</Button>}</div>
  <div className="company-tracking-driver-list">{!snapshot.routes.length&&<p className="text-sm text-muted-foreground">Sin servicios para esta fecha.</p>}{snapshot.routes.map(r=><button key={r.id} onClick={()=>onSelect(r.id)} className="company-tracking-driver rounded-lg border border-border bg-card p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary" aria-pressed={selected===r.id}>
  <div className="flex flex-wrap items-center justify-between gap-1"><strong className="text-sm">{r.driver_name}</strong><span className="text-xs font-semibold" style={{color:colors[r.state]}}>{routeText[r.state]}</span></div>
@@ -111,6 +117,7 @@ export function TrackingMapView({snapshot,selected,onSelect,history=false,loadSt
 // No private delivery entrances, recipient records, or reconstructed GPS.
 const ownerReferencePoints:TrackingPoint[]=[[23.122526,-82.4057],[23.139854,-82.396049],[23.133564,-82.376429],[23.131634,-82.372084],[23.127183,-82.371172],[23.122994,-82.367695],[23.129171,-82.350534],[23.105003,-82.355451],[23.102179,-82.371916],[23.097989,-82.354805],[23.077945,-82.330562],[23.058146,-82.350761],[23.056766,-82.375266],[23.055749,-82.379287],[23.079702,-82.382279],[23.066643,-82.38851]].map(([lat,lon])=>({lat,lon}));
 function OwnerReferenceMap({loadStop,visualConfig}:{loadStop?:LoadOwnerMapStop;visualConfig?:CompanyApprovedMapConfig|null}){
+ const [expanded,setExpanded]=useMapExpansion();
  const [block,setBlock]=useState<number|null>(null),[zoom,setZoom]=useState(1),[stop,setStop]=useState<number|null>(null);
  const readStop=useCallback(async()=>stop&&loadStop?loadStop(stop):null,[stop,loadStop]);
  const ranges=[[0,4],[4,8],[8,12],[12,15]],blockColors=["#0284c7","#7c3aed","#b45309","#64748b"];
@@ -122,11 +129,11 @@ function OwnerReferenceMap({loadStop,visualConfig}:{loadStop?:LoadOwnerMapStop;v
   <div className="company-tracking-reference-metrics"><strong>15 paradas · 4 rutas</strong><span className="text-sm"><b className="text-green-600 dark:text-green-400">11 realizadas</b> · 4 no realizadas</span></div>
   <div className="flex flex-wrap gap-1"><Button size="sm" variant={block===null?"default":"outline"} onClick={()=>{setBlock(null);setZoom(1);setStop(null)}}>Jornada</Button>{ranges.map((_,i)=><Button key={i} size="sm" variant={block===i?"default":"outline"} onClick={()=>{setBlock(i);setZoom(1);setStop(null)}}><span className="size-2 rounded-full" style={{background:blockColors[i]}}/>Ruta {i+1}</Button>)}</div>
   {block!==null&&<p className="text-xs font-semibold">Ruta {block+1} · desde {from===0?"almacén A":`parada ${from}`} hasta parada {to}</p>}
-  <div className="company-tracking-canvas relative overflow-hidden rounded-xl border border-border bg-muted/50">
+  <div data-expanded={expanded?"true":undefined} className="company-tracking-canvas relative overflow-hidden rounded-xl border border-border bg-muted/50">
   <CompanyMapSurface project={project} config={visualConfig}>{xy=><svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full" role="group" aria-label="Secuencia referencial de 15 paradas, almacén A, 4 rutas">
   {shown.slice(1).map((pt,i)=>{const [x,y]=xy(shown[i]),[u,v]=xy(pt),ordinal=from+i+1;return <path key={ordinal} d={`M${x} ${y} L${u} ${v}`} stroke={blockColors[ranges.findIndex(([a,b])=>ordinal>a&&ordinal<=b)]} strokeWidth="3.5" strokeDasharray="5 3" fill="none"/>})}
   {shown.map((pt,i)=>{const ordinal=from+i,[x,y]=xy(pt);const open=()=>{if(ordinal>0)setStop(ordinal)};return <g key={ordinal} className={ordinal?"company-tracking-stop-marker":undefined} role={ordinal?"button":undefined} tabIndex={ordinal?0:undefined} aria-label={ordinal?`Entrega ${ordinal}`:undefined} onMouseEnter={open} onClick={open} onKeyDown={e=>activateMarker(e,open)}><circle cx={x} cy={y} r="10" fill={ordinal===0?"#334155":ordinal<=11?"#16a34a":"#737373"} stroke="white" strokeWidth="1.5"/><text x={x} y={y+4} textAnchor="middle" fontSize="11" fill="white">{ordinal===0?"A":ordinal}</text></g>})}
-  </svg>}</CompanyMapSurface><MapZoom zoom={zoom} onChange={setZoom}/>{stop!==null&&<StopPopup key={stop} ordinal={stop} state={stop<=11?"delivered":"not_performed"} reference load={loadStop?readStop:undefined} onClose={()=>setStop(null)}/>}</div><div className="company-tracking-reference-legend text-xs text-muted-foreground"><span>A · Almacén</span><span>🟢 Realizada</span><span>⚪ No realizada</span><span>Línea · orden previsto</span></div>
+  </svg>}</CompanyMapSurface><MapZoom zoom={zoom} onChange={setZoom} expanded={expanded} onExpand={()=>setExpanded(v=>!v)}/>{stop!==null&&<StopPopup key={stop} ordinal={stop} state={stop<=11?"delivered":"not_performed"} reference load={loadStop?readStop:undefined} onClose={()=>setStop(null)}/>}</div><div className="company-tracking-reference-legend text-xs text-muted-foreground"><span>A · Almacén</span><span>🟢 Realizada</span><span>⚪ No realizada</span><span>Línea · orden previsto</span></div>
  </section>
 }
 
