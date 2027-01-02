@@ -88,7 +88,7 @@ export function FilterSelect({
           {labelText}
         </span>
         <select
-          className={cn("mt-0.5 w-full appearance-none bg-transparent pr-6 text-sm font-medium text-foreground outline-none", appearance === "premium" && "dark:[&_option]:bg-[color:color-mix(in_oklab,var(--surface-3)_80%,var(--text-secondary)_20%)]") }
+          className={cn("mt-0.5 min-h-11 w-full appearance-none bg-transparent pr-6 text-sm font-medium text-foreground outline-none sm:min-h-0", appearance === "premium" && "dark:[&_option]:bg-[color:color-mix(in_oklab,var(--surface-3)_80%,var(--text-secondary)_20%)]") }
           value={value}
           onChange={(event) => onChange(event.target.value)}
         >
