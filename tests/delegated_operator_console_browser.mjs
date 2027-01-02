@@ -96,4 +96,22 @@ try{
  await reporting.getByRole('combobox',{name:'Acción'}).selectOption('company-tracking-summary');await reporting.getByLabel('ID de empresa',{exact:true}).fill('00000000-0000-4000-8000-000000000001');await reporting.getByLabel('Fecha Cuba (AAAA-MM-DD)').fill('2027-01-01');
  await reporting.getByRole('button',{name:'Consultar',exact:true}).click();await reporting.getByText(/Consulta recibida/).waitFor();assert.ok((await reporting.getByLabel('Resultado').innerText()).includes('in_service'));
  assert.deepEqual((await reporting.evaluate(()=>globalThis.testCalls)).map(x=>x.op),['reporting-system-health','company-tracking-summary']);await reporting.close();
+
+ const brand=await browser.newPage();
+ await brand.goto('http://127.0.0.1:8939/tests/delegated_operator_console_fixture.html?mode=brand');
+ await brand.getByRole('region',{name:'Identidad visual autorizada'}).waitFor();
+ const panel=brand.getByRole('region',{name:'Identidad visual autorizada'});
+ await panel.getByLabel('Recurso').selectOption('startup');
+ assert.equal(await panel.getByRole('option',{name:'Mascota interior'}).count(),0);
+ const png=await brand.evaluate(()=>{const c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');ctx.fillStyle='#123456';ctx.fillRect(20,20,216,216);return c.toDataURL('image/png').split(',')[1]});
+ await panel.getByLabel('PNG original').setInputFiles({name:'original.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+ await panel.getByAltText('Vista previa del PNG original').waitFor();
+ assert.equal((await brand.evaluate(()=>globalThis.testCalls)).length,0);
+ await panel.getByLabel('Referencia de autorización de Alejandro').fill('Orden fixture 123');
+ assert.equal(await panel.getByRole('button',{name:'Publicar identidad visual'}).isDisabled(),true);
+ await panel.getByRole('checkbox').check();
+ await panel.getByRole('button',{name:'Publicar identidad visual'}).click();
+ await panel.getByText('Publicado y comprobado · revisión 1.').waitFor();
+ assert.deepEqual(await brand.evaluate(()=>globalThis.testCalls),[{op:'brand-publish',app:'cliente',asset:'startup',revision:0,authorization:'Orden fixture 123'}]);
+ await brand.close();
 }finally{await browser.close();}

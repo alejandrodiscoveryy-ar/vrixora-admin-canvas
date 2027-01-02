@@ -1,3 +1,4 @@
+import {BRAND_ACTION} from './brand-api';
 import {getSupabaseClient} from '@/lib/supabase';
 import {TRANSPORT_GRANTS} from './browser-workflow-api';
 import {ACTIONS,PROJECT_ID,setupOriginAllowed,BATCH_READ_ACTIONS,BATCH_ASSIGNMENT_ACTIONS} from './console-model.mjs';
@@ -50,7 +51,7 @@ export function createOwnerAPI():OwnerAPI{
    return observed;
   },
   async grant(actor,action,days){
-   if(!id.test(actor)||(!Object.hasOwn(ACTIONS,action)&&!Object.hasOwn(TRANSPORT_GRANTS,action))||(days!==null&&(!Number.isInteger(days)||days<1||days>29)))throw Error('DATOS_DE_CONCESIÓN_INVÁLIDOS');
+   if(!id.test(actor)||(!Object.hasOwn(ACTIONS,action)&&!Object.hasOwn(TRANSPORT_GRANTS,action)&&action!==BRAND_ACTION)||(days!==null&&(!Number.isInteger(days)||days<1||days>29)))throw Error('DATOS_DE_CONCESIÓN_INVÁLIDOS');
    const current=await status();
    if(days!==null&&!current.released_actions.includes(action))throw Error('ACCIÓN_NO_LIBERADA');
    // Server checks real owner, identity, expiry and exact action. 29-day UI
