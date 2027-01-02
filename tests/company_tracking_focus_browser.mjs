@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 const {chromium}=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE)("playwright");
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,...(process.env.TRACKING_CHROMIUM_PATH?{executablePath:process.env.TRACKING_CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.clock.install({time:new Date("2026-12-31T15:00:00Z")});
@@ -66,6 +66,22 @@ try{
  assert.ok(mobile.sTop>=mobile.mBottom,"mobile stacks the list below the map");
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"no mobile horizontal overflow");
  if(process.env.TRACKING_SCREENSHOTS)await page.screenshot({path:process.env.TRACKING_SCREENSHOTS+"/historical-phone.png",fullPage:true});
+ for(const viewport of [{width:390,height:844},{width:945,height:2048}]){
+  await page.setViewportSize(viewport);
+  const bounds=await ref.locator(".company-tracking-canvas").evaluate(e=>{
+   const rect=e.getBoundingClientRect(),shell=e.closest(".company-tracking-shell").getBoundingClientRect();
+   const side=e.closest(".company-tracking-layout").querySelector(".company-tracking-sidebar").getBoundingClientRect();
+   return {width:rect.width,height:rect.height,shell:shell.width,mapBottom:rect.bottom,listTop:side.top};
+  });
+  assert.ok(bounds.width>=bounds.shell-12,"portrait map uses nearly all available width");
+  assert.ok(Math.abs(bounds.width/bounds.height-640/420)<.03,"portrait projection stays aligned");
+  assert.ok(bounds.listTop>=bounds.mapBottom,"portrait list appears below map even at 945 CSS pixels");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"portrait no horizontal overflow");
+  assert.ok(await ref.getByRole("button",{name:"Ruta 4"}).evaluate(e=>e.getBoundingClientRect().height>=44),"route control has a touch target");
+  assert.ok(await ref.getByRole("button",{name:"Acercar mapa"}).evaluate(e=>e.getBoundingClientRect().height>=44),"zoom control has a touch target");
+  if(process.env.TRACKING_SCREENSHOTS)await page.screenshot({path:process.env.TRACKING_SCREENSHOTS+"/portrait-"+viewport.width+".png",fullPage:true});
+ }
+ await page.setViewportSize({width:390,height:844});
  const historical=await counts();await page.clock.runFor(40000);assert.deepEqual(await counts(),historical,"historical map does not poll");
  await page.getByRole("button",{name:"Abrir hoy vacío"}).click();
  await page.getByRole("region",{name:"Mapa base de La Habana, sin recorridos dibujados"}).waitFor();
