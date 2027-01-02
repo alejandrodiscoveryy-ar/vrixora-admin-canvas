@@ -1,5 +1,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
+import {Button} from "../src/components/ui/button";
+import {ClipboardList,MapPinned} from "lucide-react";
 import {ManualRegisterPanel} from "../src/features/admin/CompanyManualRegister";
 const id=(n:number)=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const companies=[{id:id(1),name:"Print Market",manual:false,driver_usd_cents:null,agency_usd_cents:null,helper_cup_cents:null},{id:id(2),name:"Empresa B",manual:true,driver_usd_cents:200,agency_usd_cents:50,helper_cup_cents:300000}];
@@ -17,4 +19,4 @@ async function rpc(name:string,args:Record<string,unknown>){if(name==="tuktuk_co
  if(name==="tuktuk_company_manual_correct_cancellation_v1"){if(args.p_company!==id(2)||args.p_day!==id(4)||args.p_expected!==2)throw Error("correction scope");days[1]={...days[1],version:3,delivered:Number(args.p_delivered),not_performed:10-Number(args.p_delivered),closed:true,cancelled:false,cancellation_reason:null,cancelled_at:null,can_cancel:false,can_correct_cancellation:false,note:args.p_reason};return 3}
  if(name==="admin_tuktuk_company_profile_v2"&&args.p_company===id(2)){profileReads.push(args);return {company_id:id(2),name:"Empresa B",contract_version:1,contact:{company_id:id(2),version:1,email:"contacto-comercial-largo@example.test",whatsapp:"+5355555555"},manual_terms:{version:1,driver_usd_cents:200,agency_usd_cents:50,helper_cup_cents:300000},access:null};}
  if(name==="tuktuk_company_manual_drivers_v1")return [{id:id(9),name:"Conductor fixture"}];throw Error("fixture only")}
-createRoot(document.getElementById("root")!).render(<ManualRegisterPanel projectId={id(10)} rpc={rpc} fxRate={400}/>);
+createRoot(document.getElementById("root")!).render(<ManualRegisterPanel projectId={id(10)} rpc={rpc} fxRate={400} directoryActions={<><Button variant="outline" size="sm"><ClipboardList/>Solicitudes</Button><Button variant="outline" size="sm"><MapPinned/>Distribución</Button><Button variant="outline" size="sm"><MapPinned/>Seguimiento</Button></>}/>);
