@@ -1,0 +1,1 @@
+export async function getMarketplaceOperationalMapConfig(){const state=(window as any).__routeFixture;state.configCalls++;if(state.failConfig)throw Error('Failed to fetch https://api.mapbox.com/styles/v1/fixture?access_token=FIXTURE_MUST_NOT_RENDER');return {accessToken:'pk.fixture.test',mapStyle:'fixture/approved',generatedAt:new Date().toISOString()};}

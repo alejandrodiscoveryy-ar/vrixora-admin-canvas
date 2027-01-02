@@ -14,6 +14,9 @@ on:
       - 'src/features/admin/MarketplaceConfigurationWorkspace.tsx'
       - 'supabase/migrations/20261124153500_marketplace_radar_point_probe_v1.sql'
       - 'tests/marketplace_radar_point_probe.test.mjs'
+      - 'tests/admin_approved_route_map_browser.mjs'
+      - 'tests/approved-route-map-browser.vite.mjs'
+      - 'tests/fixtures/approved-route-map/**'
       - '.github/workflows/marketplace-radar-point-probe.yml'
 permissions:
   contents: read
@@ -37,3 +40,15 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run build
+
+      - name: Probar los mapas de solicitud, tarifas y laboratorio con SDK real
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/route-map-playwright" --no-audit --no-fund --ignore-scripts playwright@1.51.1
+          node "$RUNNER_TEMP/route-map-playwright/node_modules/playwright/cli.js" install --with-deps chromium
+          export CARE_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/route-map-playwright/package.json"
+          ./node_modules/.bin/vite --config tests/approved-route-map-browser.vite.mjs > "$RUNNER_TEMP/route-map-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/route-map-vite.log"' EXIT
+          for attempt in $(seq 1 30); do if curl --fail --silent http://127.0.0.1:4181/ >/dev/null; then break; fi; sleep 1; done
+          node tests/admin_approved_route_map_browser.mjs

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 import { getMarketplaceOperationalMapConfig } from "@/lib/marketplace-map";
@@ -45,8 +46,21 @@ export default function MarketplaceTestRouteMap({
   const map = useRef<mapboxgl.Map | null>(null);
   const pins = useRef<mapboxgl.Marker[]>([]);
   const radarPins = useRef<mapboxgl.Marker[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false);
   const [ready, setReady] = useState(false);
+  const [visualReady, setVisualReady] = useState(false);
+  const [retry, setRetry] = useState(0);
+  // Same authenticated configuration/cache as the operational radar. Never
+  // select a different basemap or rebuild because only generatedAt changed.
+  const mapConfig = useQuery({
+    queryKey: ["marketplace-operational-map-config", projectId],
+    queryFn: () => getMarketplaceOperationalMapConfig(projectId),
+    staleTime: 15 * 60_000,
+    retry: 1,
+  });
+  const config = useMemo(() => mapConfig.data ? { accessToken: mapConfig.data.accessToken, mapStyle: mapConfig.data.mapStyle } : null,
+    [mapConfig.data?.accessToken, mapConfig.data?.mapStyle]);
+  const unavailable = error || (!config && mapConfig.isError && !mapConfig.isFetching);
   const originRef = useRef(origin);
   const destinationRef = useRef(destination);
   const pickingRef = useRef(picking);
@@ -57,48 +71,76 @@ export default function MarketplaceTestRouteMap({
   pickRef.current = onPick;
 
   useEffect(() => {
-    if (!mount.current) return;
+    if (!mount.current || !config) return;
     let disposed = false;
     let created: mapboxgl.Map | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    let stylePrepared = false;
+    let firstRender = false;
+    let styleProgress = false;
+    let watchdog = 0;
     setReady(false);
-    setError(null);
-    void getMarketplaceOperationalMapConfig(projectId)
-      .then((config) => {
-        if (disposed || !mount.current) return;
-        if (!config.accessToken.startsWith("pk.")) throw Error("MAP_PUBLIC_CREDENTIAL_UNSAFE");
-        mapboxgl.accessToken = config.accessToken;
-        const style = config.mapStyle.startsWith("mapbox://styles/")
-          ? config.mapStyle
-          : `mapbox://styles/${config.mapStyle}`;
-        created = new mapboxgl.Map({
-          container: mount.current,
-          style,
-          center: [-82.3666, 23.1136],
-          zoom: 11,
-          attributionControl: false,
-        });
-        map.current = created;
-        resizeObserver = new ResizeObserver(() => { if (!disposed) created?.resize(); });
-        resizeObserver.observe(mount.current);
-        created.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
-        created.addControl(new mapboxgl.AttributionControl({ compact: true }));
-        created.on("load", () => {
-          if (!disposed) setReady(true);
-        });
-        created.on("click", (event) => {
-          const kind = pickingRef.current;
-          if (kind) pickRef.current(kind, event.lngLat.lat, event.lngLat.lng);
-        });
-        created.on("error", (event) => {
-          if (!disposed) setError(event.error?.message ?? "No se pudo mostrar el mapa.");
-        });
-      })
-      .catch((reason: unknown) => {
-        if (!disposed) setError(reason instanceof Error ? reason.message : "Mapa no disponible.");
+    setVisualReady(false);
+    setError(false);
+    try {
+      if (!config.accessToken.startsWith("pk.")) throw Error("MAP_PUBLIC_CREDENTIAL_UNSAFE");
+      const style = config.mapStyle.startsWith("mapbox://styles/")
+        ? config.mapStyle
+        : `mapbox://styles/${config.mapStyle}`;
+      created = new mapboxgl.Map({
+        container: mount.current,
+        accessToken: config.accessToken,
+        style,
+        center: [-82.3666, 23.1136],
+        zoom: 11,
+        attributionControl: false,
       });
+      map.current = created;
+      resizeObserver = new ResizeObserver(() => { if (!disposed) created?.resize(); });
+      resizeObserver.observe(mount.current);
+      created.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
+      created.addControl(new mapboxgl.AttributionControl({ compact: true }));
+      const prepareStyle = () => {
+        if (disposed) return;
+        stylePrepared = true;
+        // Pins/routes can be added now, even with nonessential tiles pending.
+        setError(false);
+        setReady(true);
+        created?.triggerRepaint();
+      };
+      const reveal = () => {
+        if (disposed || !stylePrepared || firstRender) return;
+        firstRender = true;
+        window.clearTimeout(watchdog);
+        setError(false);
+        setVisualReady(true);
+      };
+      created.on("style.load", prepareStyle);
+      created.on("styledata", () => { styleProgress = true; });
+      created.on("render", reveal);
+      created.on("load", () => { prepareStyle(); reveal(); });
+      if (created.isStyleLoaded()) prepareStyle();
+      created.on("click", (event) => {
+        const kind = pickingRef.current;
+        if (kind && stylePrepared) pickRef.current(kind, event.lngLat.lat, event.lngLat.lng);
+      });
+      // Imported Studio layers need not expose features or finish every tile.
+      // Mapbox errors can contain full URLs/tokens: do not stringify or log.
+      created.on("error", () => undefined);
+      const failIfUnready = () => {
+        if (!disposed && !firstRender) setError(true);
+      };
+      watchdog = window.setTimeout(() => {
+        if (disposed || firstRender) return;
+        if (styleProgress) watchdog = window.setTimeout(failIfUnready, 8_000);
+        else failIfUnready();
+      }, 12_000);
+    } catch {
+      if (!disposed) setError(true);
+    }
     return () => {
       disposed = true;
+      window.clearTimeout(watchdog);
       pins.current.forEach((m) => m.remove());
       pins.current = [];
       radarPins.current.forEach((m) => m.remove());
@@ -107,7 +149,7 @@ export default function MarketplaceTestRouteMap({
       created?.remove();
       map.current = null;
     };
-  }, [projectId]);
+  }, [projectId, config, retry]);
 
   useEffect(() => {
     const m = map.current;
@@ -173,8 +215,9 @@ export default function MarketplaceTestRouteMap({
         properties: {},
       });
     };
-    if (m.isStyleLoaded()) update();
-    else m.once("style.load", update);
+    // ready means the SDK prepared the style; pending basemap tiles must
+    // not block this independently provided route geometry.
+    update();
   }, [route, ready]);
 
 
@@ -218,8 +261,7 @@ export default function MarketplaceTestRouteMap({
         type: "FeatureCollection", features: rings,
       } as Parameters<mapboxgl.GeoJSONSource["setData"]>[0]);
     };
-    if (m.isStyleLoaded()) draw();
-    else m.once("style.load", draw);
+    draw();
     radarPins.current.forEach((marker) => marker.remove());
     radarPins.current = [];
     for (const driver of radarDrivers ?? []) {
@@ -232,7 +274,6 @@ export default function MarketplaceTestRouteMap({
       radarPins.current.push(marker);
     }
     return () => {
-      m.off("style.load", draw);
       radarPins.current.forEach((marker) => marker.remove());
       radarPins.current = [];
     };
@@ -246,22 +287,27 @@ export default function MarketplaceTestRouteMap({
         role="application"
         aria-label={ariaLabel ?? "Mapa de selección del recorrido de prueba"}
       />
-      {picking && (
+      {picking && ready && !unavailable && (
         <div className="pointer-events-none absolute left-3 top-3 rounded-xl border border-cyan-300/40 bg-slate-950/90 px-3 py-2 text-xs font-semibold text-cyan-100">
           Pulsa en el mapa para marcar {pickLabel ?? (picking === "origin" ? "origen" : "destino")}
         </div>
       )}
-      {!ready && !error && (
+      {!visualReady && !unavailable && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/60 text-sm text-slate-200">
           Cargando mapa…
         </div>
       )}
-      {error && (
+      {unavailable && (
         <div
           role="alert"
           className="absolute inset-x-3 bottom-3 rounded-lg border border-rose-400/40 bg-slate-950/95 p-3 text-xs text-rose-200"
         >
-          Mapa no disponible: {error}
+          <p>No se pudo cargar el mapa aprobado. Los datos de la solicitud se conservan.</p>
+          <button type="button" className="mt-2 rounded-md border border-white/30 px-3 py-2 text-slate-100" onClick={() => {
+            setError(false);
+            if (!config || mapConfig.isError) void mapConfig.refetch();
+            setRetry(n => n + 1);
+          }}>Reintentar mapa</button>
         </div>
       )}
     </div>
