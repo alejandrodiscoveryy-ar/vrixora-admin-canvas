@@ -300,35 +300,35 @@ export default function ComercialSection({ projectId }: { projectId: string }) {
       >
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-violet-400/75 via-cyan-400/30 to-transparent" />
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex flex-wrap items-center gap-2 ${isTuktukProject ? "max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:gap-1.5" : ""}`}>
             {isTuktukProject ? (
               <>
                 <Button type="button" variant={commercialView === "campanas" ? "default" : "outline"}
-                  onClick={() => setCommercialView("campanas")} className="admin-subnav-tab"
+                  onClick={() => setCommercialView("campanas")} className="admin-subnav-tab max-sm:min-w-0 max-sm:!justify-start max-sm:!px-1.5 max-sm:!gap-1 max-sm:!text-xs max-sm:[&>.admin-nav-icon]:!size-6 max-sm:[&>.admin-nav-icon>svg]:!size-4"
                   data-nav-tone="comercial" aria-pressed={commercialView === "campanas"}>
                   <span className="admin-nav-icon" aria-hidden="true"><Target /></span>
                   Campañas
                 </Button>
                 <Button type="button" variant={commercialView === "resultados" ? "default" : "outline"}
-                  onClick={() => setCommercialView("resultados")} className="admin-subnav-tab"
+                  onClick={() => setCommercialView("resultados")} className="admin-subnav-tab max-sm:min-w-0 max-sm:!justify-start max-sm:!px-1.5 max-sm:!gap-1 max-sm:!text-xs max-sm:[&>.admin-nav-icon]:!size-6 max-sm:[&>.admin-nav-icon>svg]:!size-4"
                   data-nav-tone="usuarios" aria-pressed={commercialView === "resultados"}>
                   <span className="admin-nav-icon" aria-hidden="true"><TrendingUp /></span>
                   Resultados
                 </Button>
                 <Button type="button" variant={showImpulsa ? "default" : "outline"}
-                  onClick={() => setCommercialView("impulsa")} className="admin-subnav-tab"
+                  onClick={() => setCommercialView("impulsa")} className="admin-subnav-tab max-sm:min-w-0 max-sm:!justify-start max-sm:!px-1.5 max-sm:!gap-1 max-sm:!text-xs max-sm:[&>.admin-nav-icon]:!size-6 max-sm:[&>.admin-nav-icon>svg]:!size-4"
                   data-nav-tone="finanzas" aria-pressed={showImpulsa}>
                   <span className="admin-nav-icon" aria-hidden="true"><Rocket /></span>
                   Impulsa
                 </Button>
                 <Button type="button" variant={showAllies ? "default" : "outline"}
-                  onClick={() => setCommercialView("aliados")} className="admin-subnav-tab"
+                  onClick={() => setCommercialView("aliados")} className="admin-subnav-tab max-sm:min-w-0 max-sm:!justify-start max-sm:!px-1.5 max-sm:!gap-1 max-sm:!text-xs max-sm:[&>.admin-nav-icon]:!size-6 max-sm:[&>.admin-nav-icon>svg]:!size-4"
                   data-nav-tone="comercial" aria-pressed={showAllies}>
                   <span className="admin-nav-icon" aria-hidden="true"><Handshake /></span>
                   Aliados
                 </Button>
                 <Button type="button" variant={showManagement ? "default" : "outline"}
-                  onClick={() => setCommercialView("configuracion")} className="admin-subnav-tab"
+                  onClick={() => setCommercialView("configuracion")} className="admin-subnav-tab max-sm:min-w-0 max-sm:!justify-start max-sm:!px-1.5 max-sm:!gap-1 max-sm:!text-xs max-sm:[&>.admin-nav-icon]:!size-6 max-sm:[&>.admin-nav-icon>svg]:!size-4"
                   data-nav-tone="tarifas" aria-pressed={showManagement}>
                   <span className="admin-nav-icon" aria-hidden="true"><Layers /></span>
                   Gestión

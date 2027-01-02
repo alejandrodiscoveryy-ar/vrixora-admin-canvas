@@ -112,7 +112,7 @@ export default function ComunicadosSection({ projectId, premium = false }: { pro
               : "Intenta actualizar la sección nuevamente."}
           </PageAlert>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3">
             <AudienceMetric
               label="Usuarios Android elegibles"
               value={audienceQuery.data.eligibleAndroidUsers}

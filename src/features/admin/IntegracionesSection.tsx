@@ -353,7 +353,7 @@ export default function IntegracionesSection({
         }
       >
         
-        <div className="min-w-0 space-y-4">
+        <div className="min-w-0 space-y-4 max-md:flex max-md:flex-col max-md:gap-3 max-md:space-y-0">
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="eltoque-api-key">
@@ -384,7 +384,7 @@ export default function IntegracionesSection({
               </p>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
               <div className="rounded-[var(--radius-compact)] border border-border-default bg-surface-2/65 p-3">
                 <p className="text-xs text-muted-foreground">
                   Moneda base
@@ -406,7 +406,7 @@ export default function IntegracionesSection({
           </div>
 
           <div className="border-t border-border-subtle pt-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center justify-between gap-3 sm:gap-4">
               <div>
                 <p className="font-medium">
                   Actualización automática
@@ -462,7 +462,7 @@ export default function IntegracionesSection({
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2 max-md:order-first md:grid-cols-3 md:gap-4">
             <div className="rounded-[var(--radius-compact)] border border-border-default bg-surface-2/65 p-3">
               <p className="text-xs text-muted-foreground">
                 Tasa actual
@@ -488,7 +488,7 @@ export default function IntegracionesSection({
               </p>
             </div>
 
-            <div className="rounded-[var(--radius-compact)] border border-border-default bg-surface-2/65 p-3">
+            <div className="rounded-[var(--radius-compact)] border border-border-default bg-surface-2/65 p-3 max-md:col-span-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-2">
               <p className="text-xs text-muted-foreground">
                 Última sincronización
               </p>
