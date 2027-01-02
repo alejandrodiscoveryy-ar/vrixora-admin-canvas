@@ -2925,6 +2925,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                     key={id}
                     size="sm"
                     variant={incidentState === id ? "default" : "ghost"}
+                    className="max-md:min-h-11"
                     onClick={() => setIncidentState(id)}
                   >
                     {name}
@@ -2985,6 +2986,7 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
                         {canManageMarketplace && !item.resolved ? (
                           <Button
                             variant="outline"
+                            className="max-md:min-h-11"
                             onClick={() => {
                               setIncident(item.jobId);
                               setReason("");
