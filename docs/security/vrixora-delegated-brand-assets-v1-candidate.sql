@@ -3,7 +3,7 @@
 create table app_private.vrixora_brand_upload_ticket_v1(
  id uuid primary key default gen_random_uuid(),project_id uuid not null references public.projects(id),actor_id uuid not null references auth.users(id),
  app_key text not null,asset_key text not null,object_path text not null unique,expected_revision bigint not null check(expected_revision>=0),
- authorization_reference text not null check(length(btrim(authorization_reference)) between 5 and 240),expires_at timestamptz not null,consumed_at timestamptz
+ authorization_reference text not null check(length(btrim(authorization_reference)) between 5 and 240),created_at timestamptz not null default clock_timestamp(),expires_at timestamptz not null,consumed_at timestamptz
 );
 alter table app_private.vrixora_brand_upload_ticket_v1 enable row level security;
 revoke all on app_private.vrixora_brand_upload_ticket_v1 from public,anon,authenticated;
@@ -35,6 +35,10 @@ begin
  if not app_private.vrixora_brand_scope_v1(p_app,p_asset) or p_format is null or p_format not in ('png','webp') or (p_asset='exterior' and p_format<>'png') or p_expected is null or p_expected<0 or p_authorization is null or length(btrim(p_authorization)) not between 5 and 240
  then raise exception 'INVALID_BRAND_SCOPE' using errcode='22023';end if;
  if coalesce((select b.revision from app_private.app_brand_assets_v1 b where b.project_id=p_project and b.app_key=p_app and b.asset_key=p_asset),0)<>p_expected then raise exception 'BRAND_REVISION_CHANGED' using errcode='40001';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_project::text||':'||auth.uid()::text||':brand-ticket',0));
+ if (select count(*) from app_private.vrixora_brand_upload_ticket_v1 x where x.project_id=p_project and x.actor_id=auth.uid() and x.created_at>clock_timestamp()-interval '24 hours')>=24
+ or (select count(*) from app_private.vrixora_brand_upload_ticket_v1 x where x.project_id=p_project and x.actor_id=auth.uid() and x.expires_at>clock_timestamp() and x.consumed_at is null)>=8
+ then raise exception 'BRAND_UPLOAD_LIMIT' using errcode='22023';end if;
  path:=p_project::text||'/'||case when p_asset='exterior' then 'favicon-' else 'logo-' end||gen_random_uuid()::text||'.'||p_format;
  insert into app_private.vrixora_brand_upload_ticket_v1(project_id,actor_id,app_key,asset_key,object_path,expected_revision,authorization_reference,expires_at)
  values(p_project,auth.uid(),p_app,p_asset,path,p_expected,btrim(p_authorization),clock_timestamp()+interval '15 minutes');
