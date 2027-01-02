@@ -23,6 +23,8 @@ try{
  const approved=canvas.locator("div.mapboxgl-map");
  await approved.waitFor({state:"attached",timeout:10000});
  try{await page.waitForFunction(()=>document.querySelector(".company-tracking-canvas .mapboxgl-map")?.getAttribute("aria-hidden")==="false",{},{timeout:12000})}catch(e){console.log({roots,imports,held,requests,errors});throw e}
+ // style.load + first render may precede the asynchronous secondary tile request.
+ for(let n=0;n<100&&held===0;n++)await page.waitForTimeout(50);
  assert.ok(roots>=1&&imports>=1&&held>=1,"real SDK requested root/import/held raster");
  assert.equal(await approved.getAttribute("aria-hidden"),"false");
  assert.equal(await canvas.getByText("Mapa local · © OpenStreetMap contributors",{exact:true}).count(),0,"approved first rendered frame must not be replaced by local fallback");
