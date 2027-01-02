@@ -326,7 +326,7 @@ function ProjectNavItem({
             }`}
           >
             {project.slug === "tuktuk-control" ? (
-              <img src={tuktukProjectMark} alt="" className="h-6 w-6 rounded-md bg-[#101012] p-0.5 object-contain" />
+              <img src={tuktukProjectMark} alt="" className="h-7 w-7 object-contain" />
             ) : project.iconUrl ? (
               <img
                 src={projectIconVariantUrl(project.iconUrl, "pwa-192.png")}
@@ -958,7 +958,7 @@ function TopBar({
       ) : (
       <Link to="/admin/proyectos" className="flex min-w-0 items-center gap-2 lg:hidden">
         {project?.slug === "tuktuk-control" ? (
-          <img src={tuktukProjectMark} alt="" className="h-7 w-7 rounded-lg bg-[#101012] p-0.5 object-contain" />
+          <img src={tuktukProjectMark} alt="" className="h-7 w-7 object-contain" />
         ) : project?.iconUrl ? (
           <img
             src={projectIconVariantUrl(project.iconUrl, "pwa-192.png")}

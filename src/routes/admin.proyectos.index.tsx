@@ -105,7 +105,7 @@ function ProjectsList() {
                         <img
                           src={p.slug === "tuktuk-control" ? tuktukProjectMark : p.iconUrl!}
                           alt=""
-                          className={`h-full w-full rounded-lg object-contain ${p.slug === "tuktuk-control" ? "bg-[#101012] p-0.5" : ""}`}
+                          className={p.slug === "tuktuk-control" ? "h-full w-full object-contain" : "h-full w-full rounded-lg object-contain"}
                         />
                       </div>
                     ) : null}
