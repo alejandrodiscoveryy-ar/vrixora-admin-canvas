@@ -79,6 +79,13 @@ try{
   assert.equal(new Set(shape.colors).size,4,"distinct restrained block tones");
  }
 
+ const tones=await page.locator(".company-summary-layout").evaluate(e=>[".company-summary-identity",".company-summary-access",".company-summary-commercial",".company-summary-activity"].map(s=>{
+  const node=e.querySelector(s),css=getComputedStyle(node),heading=getComputedStyle(node.querySelector("h3"));
+  return {background:css.backgroundColor,accent:css.borderInlineStartColor,width:parseFloat(css.borderInlineStartWidth),heading:heading.color};
+ }));
+ const luminance=s=>{const rgb=s.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2]};
+ for(const tone of tones){const a=luminance(tone.background),b=luminance(tone.heading);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,"heading contrast on its tone");assert.ok(tone.width>=4&&tone.heading===tone.accent,"section band and heading share distinct accent");}
+ assert.equal(new Set(tones.map(t=>t.background)).size,4);assert.equal(new Set(tones.map(t=>t.accent)).size,4);
  const navColors=await page.locator(".company-360-nav").evaluate(e=>({nav:getComputedStyle(e).backgroundColor,active:getComputedStyle(e.querySelector("[aria-pressed=true]")).backgroundColor,card:getComputedStyle(document.querySelector(".company-summary-identity")).backgroundColor}));
  assert.notEqual(navColors.nav,navColors.card,"navigation visibly distinct from information cards");assert.notEqual(navColors.active,navColors.nav,"active tab visibly distinct");
  const blank=await activity.evaluate(e=>e.getBoundingClientRect().bottom-e.querySelector(".company-360-grid").getBoundingClientRect().bottom);
@@ -156,6 +163,12 @@ try{
  await page.getByRole("button",{name:"Volver al listado"}).click();
  assert.equal(await page.locator(".agreement-row").count(),2);
  await page.getByRole("button",{name:"Abrir ficha 360 de Print Market"}).click();
+ const empty=page.locator('.company-summary-side[data-empty-outcomes="true"]');
+ await empty.getByRole("heading",{name:"Actividad y resultados"}).waitFor();
+ assert.match(await empty.innerText(),/Sin datos confirmados disponibles\./);
+ assert.deepEqual(await empty.locator(".company-360-kpi b").allTextContents(),["—","—","—"],"unknown activity is not numeric zero");
+ assert.equal(await empty.locator(".company-summary-results,.company-outcome-donut").count(),0,"no second empty card or invented chart");
+ if(width<=430)assert.ok((await empty.boundingBox()).height<=145,"one compact empty activity/result block");
  await page.getByRole("button",{name:"Editar comisión"}).click();
  await page.getByRole("textbox",{name:"Nueva comisión (%)"}).fill("20");
  await page.getByRole("button",{name:"Revisar cambio"}).click();
@@ -167,6 +180,9 @@ try{
  assert.match(await page.locator('[aria-label="Ficha 360 de Print Market"]').innerText(),/Conductor por entrega \(neto\)[\s\S]*2,00 USD|Conductor por entrega \(neto\)[\s\S]*2\.00 USD/);
  assert.match(await page.locator('[aria-label="Ficha 360 de Print Market"]').innerText(),/Ayudante íntegro\/día/);
  assert.match(await page.locator('[aria-label="Ficha 360 de Print Market"]').innerText(),/Cotización automática no habilitada/);
+ const highlights=await page.locator(".company-summary-commercial").evaluate(e=>[...e.querySelectorAll(".company-terms-group:nth-child(1) .company-360-kpi:first-of-type b,.company-terms-group:nth-child(2) .company-360-kpi:last-child b,.company-terms-group:nth-child(3) .company-360-kpi:first-of-type b")].map(n=>({text:n.textContent,color:getComputedStyle(n).color,size:parseFloat(getComputedStyle(n).fontSize)})));
+ assert.equal(highlights.length,3);assert.match(highlights[0].text,/2[.,]50 USD/);assert.equal(highlights[1].text,"20%");assert.match(highlights[2].text,/3[.\s,]?000[.,]00 CUP/);assert.ok(highlights.every(h=>h.size>=18&&h.color===highlights[0].color));
+ if(process.env.EMPRESAS_SCREENSHOTS){await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/empty-summary-"+width+"-"+theme+".png",fullPage:true});}
  await page.getByRole("button",{name:"Volver al listado"}).click();
  assert.match(await page.locator(".agreement-row").first().innerText(),/20%/);
  assert.deepEqual(errors,[]);
