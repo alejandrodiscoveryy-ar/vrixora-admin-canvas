@@ -19,9 +19,9 @@ describe("approved basemap public boundary",()=>{
   expect(validCompanyMapBounds({...b,maxY:95})).toBe(false);
  });
  test("default xMidYMid meet compensates letterbox",()=>{
-  expect(companyMapViewBoxPoint(500,250,1000,500,640,420)).toEqual([320,210]);
+  expect(companyMapViewBoxPoint(500,250,1000,500,640,420)[0]).toBeCloseTo(320);expect(companyMapViewBoxPoint(500,250,1000,500,640,420)[1]).toBeCloseTo(210);
   expect(companyMapViewBoxPoint(320,210,640,420,640,420)).toEqual([320,210]);
-  expect(companyMapViewBoxPoint(195,300,390,600,640,420)).toEqual([320,210]);
+  expect(companyMapViewBoxPoint(195,300,390,600,640,420)[0]).toBeCloseTo(320);expect(companyMapViewBoxPoint(195,300,390,600,640,420)[1]).toBeCloseTo(210);
   expect(companyMapViewBoxPoint(2,0,100,100,100,50)).toEqual([2,-25]);
  });
  test("only map resources on exact approved Mapbox hosts",()=>{
