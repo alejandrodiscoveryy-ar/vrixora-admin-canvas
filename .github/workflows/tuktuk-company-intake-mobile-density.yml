@@ -1,0 +1,38 @@
+name: Empresas solicitudes and distribution responsive density
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/admin/EmpresasPilotSection.tsx'
+      - 'src/features/admin/CompanyIntakePanel.tsx'
+      - 'src/features/admin/CompanyIntakeInbox.tsx'
+      - 'src/features/admin/CompanyRouteDraftPanel.tsx'
+      - 'tests/company_intake_mobile*'
+      - '.github/workflows/tuktuk-company-intake-mobile-density.yml'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - name: Compile actual global Tailwind stylesheet with isolated synthetic fixture
+        run: |
+          ./node_modules/.bin/vite build --config tests/company_intake_mobile_vite.config.ts --outDir "$RUNNER_TEMP/intake-mobile" --emptyOutDir
+          mkdir -p "$RUNNER_TEMP/intake-pw" "$RUNNER_TEMP/intake-shots"
+          npm install --prefix "$RUNNER_TEMP/intake-pw" playwright@1.51.1
+          "$RUNNER_TEMP/intake-pw/node_modules/.bin/playwright" install --with-deps chromium
+          python3 -m http.server 8924 --bind 127.0.0.1 --directory "$RUNNER_TEMP/intake-mobile" &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8924/company_intake_mobile_fixture.html >/dev/null && break; sleep 1; done
+          export EMPRESAS_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/intake-pw/package.json" EMPRESAS_MOBILE_SCREENSHOTS="$RUNNER_TEMP/intake-shots"
+          node tests/company_intake_mobile_browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-intake-responsive
+          path: ${{ runner.temp }}/intake-shots
