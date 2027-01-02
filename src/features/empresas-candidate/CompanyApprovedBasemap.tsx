@@ -76,10 +76,10 @@ export function CompanyApprovedBasemap({config,bounds,width,height,onProjection,
     map.on("sourcedata",event=>{const source=event as {sourceId?:string;sourceDataType?:string;coord?:unknown};if(source.sourceDataType==="content"&&source.coord&&source.sourceId)geographic=true});
     map.on("render",reveal);map.on("idle",reveal);
     map.on("webglcontextlost",fail);
-    timeout=window.setTimeout(()=>{if(!ready){reveal();if(!ready)fail()}},15000);
     resizeAndFit();
    }catch{fail()}
   };
+  timeout=window.setTimeout(()=>{if(!ready){reveal();if(!ready)fail()}},15000);
   syncRef.current=()=>{if(map)resizeAndFit();else initialize()};
   if(typeof ResizeObserver==="undefined"){fail();return}
   observer=new ResizeObserver(()=>syncRef.current?.());observer.observe(container);
@@ -91,5 +91,5 @@ export function CompanyApprovedBasemap({config,bounds,width,height,onProjection,
   };
  },[token,style]);
  useEffect(()=>{syncRef.current?.()},[bounds.minX,bounds.maxX,bounds.minY,bounds.maxY,width,height]);
- return <div ref={node} aria-hidden={!visible} className="absolute inset-0 h-full w-full" style={{visibility:visible?"visible":"hidden",pointerEvents:"none"}}/>;
+ return <div ref={node} aria-hidden={!visible} className="absolute inset-0 h-full w-full" style={{position:"absolute",inset:0,width:"100%",height:"100%",visibility:visible?"visible":"hidden",pointerEvents:"none"}}/>;
 }

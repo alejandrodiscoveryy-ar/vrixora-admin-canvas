@@ -4,6 +4,7 @@ import {Input} from "@/components/ui/input";
 import {useSupabaseAuth} from "@/lib/supabase-auth";
 import {useProjectPermissions} from "@/hooks/useProjects";
 import {getSupabaseClient} from "@/lib/supabase";
+import {loadCompanyApprovedMapConfig} from "@/features/empresas-candidate/company-approved-map-config";
 import {CompanyTrackingMap,type MapStopDetail} from "@/features/empresas-candidate/CompanyTrackingMap";
 import {havanaTrackingDay,parseTrackingSnapshot,parseTrackingPosition,type TrackingRoute,type StopState} from "@/features/empresas-candidate/company-tracking-model";
 // Only mount with confirmed admin session. Backend verifies project permission again.
@@ -48,7 +49,7 @@ export function CompanyAdminTrackingMap({projectId,companyId,userId,selection}:{
   return {ordinal,recipient:x.recipient,address:x.address,phone:x.phone};
  },[projectId,companyId,userId,history,selectedDay]);
  if(import.meta.env.VITE_EMPRESAS_TRACKING_V1_ENABLED==="false")return null;
- return <div className="space-y-2">{companyId&&<div className="flex flex-wrap items-center gap-2"><Button size="sm" variant={!history?"default":"outline"} onClick={()=>setHistory(false)}>En curso hoy</Button><Button size="sm" variant={history?"default":"outline"} onClick={()=>setHistory(true)}>Historial</Button>{history&&<label className="flex items-center gap-2 text-sm">Fecha<Input type="date" aria-label="Fecha del recorrido" value={day} max={havanaTrackingDay()} onChange={e=>{if(e.target.value&&e.target.value<=havanaTrackingDay())setDay(e.target.value)}} className="max-w-40"/></label>}</div>}<CompanyTrackingMap key={projectId+":"+companyId+":"+userId+":"+history+":"+selectedDay} load={load} loadPosition={history?undefined:loadPosition} historyDay={history?selectedDay:undefined} initialSelected={selection?.day===selectedDay?selection.execution:undefined} loadOwnerStop={history&&companyId?loadOwnerStop:undefined} loadStop={companyId?loadStop:undefined}/></div>;
+ return <div className="space-y-2">{companyId&&<div className="flex flex-wrap items-center gap-2"><Button size="sm" variant={!history?"default":"outline"} onClick={()=>setHistory(false)}>En curso hoy</Button><Button size="sm" variant={history?"default":"outline"} onClick={()=>setHistory(true)}>Historial</Button>{history&&<label className="flex items-center gap-2 text-sm">Fecha<Input type="date" aria-label="Fecha del recorrido" value={day} max={havanaTrackingDay()} onChange={e=>{if(e.target.value&&e.target.value<=havanaTrackingDay())setDay(e.target.value)}} className="max-w-40"/></label>}</div>}<CompanyTrackingMap loadVisualConfig={loadCompanyApprovedMapConfig} key={projectId+":"+companyId+":"+userId+":"+history+":"+selectedDay} load={load} loadPosition={history?undefined:loadPosition} historyDay={history?selectedDay:undefined} initialSelected={selection?.day===selectedDay?selection.execution:undefined} loadOwnerStop={history&&companyId?loadOwnerStop:undefined} loadStop={companyId?loadStop:undefined}/></div>;
 }
 
 export function AuthorizedCompanyAdminTrackingMap({projectId,companyId,selection}:{projectId:string;companyId:string|null;selection?:CompanyMapSelection}){
