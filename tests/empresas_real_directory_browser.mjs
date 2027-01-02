@@ -3,7 +3,7 @@ import {createRequire} from "node:module";
 const {chromium}=createRequire(process.env.EMPRESAS_PLAYWRIGHT_PACKAGE)("playwright");
 const browser=await chromium.launch({headless:true,...(process.env.EMPRESAS_CHROMIUM?{executablePath:process.env.EMPRESAS_CHROMIUM}:{})});
 try{
- for(const width of [360,390,768,1345,1440])for(const theme of ["light","dark"]){
+ for(const width of [360,390,430,768,1345,1440])for(const theme of ["light","dark"]){
  const page=await browser.newPage({viewport:{width,height:width===1345?630:900}}),errors=[];
  page.on("pageerror",e=>errors.push(e.message));
  await page.goto(process.env.EMPRESAS_FIXTURE_URL||"http://127.0.0.1:8937");
@@ -18,6 +18,18 @@ try{
  assert.match(await page.locator(".agreement-row").first().innerText(),/2,50|2\.50/);
  assert.equal(await page.locator("iframe").count(),0);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"directory overflow");
+ if(width<=430){
+ const layout=await page.locator(".agreement-tools").evaluate(e=>{
+  const box=x=>x.getBoundingClientRect(),heading=box(e.querySelector(".agreement-title")),create=box(e.querySelector(".gold-action")),nav=box(e.querySelector(".agreement-nav"));
+  const buttons=[...e.querySelectorAll(".agreement-nav>button")].map(box);
+  return {heading:{top:heading.top,bottom:heading.bottom,right:heading.right},create:{top:create.top,bottom:create.bottom,left:create.left,height:create.height},nav:{top:nav.top,left:nav.left,right:nav.right},buttons:buttons.map(b=>({top:b.top,height:b.height,width:b.width,right:b.right}))};
+ });
+ assert.ok(layout.create.top<layout.heading.bottom&&layout.create.left>=layout.heading.right-1,"create action alongside directory heading");
+ assert.ok(layout.nav.top>=Math.max(layout.create.bottom,layout.heading.bottom)-1,"navigation under heading");
+ assert.equal(layout.buttons.length,3);assert.ok(layout.buttons.every(b=>Math.abs(b.top-layout.buttons[0].top)<2&&b.height>=44&&b.right<=width),"three compact horizontal touch targets");
+ assert.ok(layout.create.height>=44,"create action touch target");
+ await page.getByRole("button",{name:"+ Nueva empresa",exact:true}).click();await page.getByRole("button",{name:"Cancelar",exact:true}).click();
+ }
  if(process.env.EMPRESAS_SCREENSHOTS)await page.screenshot({path:process.env.EMPRESAS_SCREENSHOTS+"/directory-"+width+"-"+theme+".png"});
  await page.getByRole("button",{name:"Abrir ficha 360 de Empresa B"}).click();
  const activity=page.locator(".company-summary-activity"),profile=page.locator(".company-summary-profile");
