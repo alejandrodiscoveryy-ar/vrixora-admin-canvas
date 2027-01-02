@@ -115,7 +115,7 @@ export function AdminPeriodSelector({
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-2"
+              className={cn("inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-2", appearance === "premium" && "max-sm:h-11 max-sm:w-11")}
               aria-label="Abrir selector de rango personalizado"
               title="Personalizar fechas"
             ><CalendarDays className="size-4" aria-hidden="true"/></button>
