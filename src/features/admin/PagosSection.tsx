@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarClock,
+  ChevronDown,
   CheckCircle2,
   CircleDollarSign,
   FileText,
@@ -82,6 +83,7 @@ const paymentPeriodOptions: AdminPeriodOption[] = [
 export default function PagosSection({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
+  const [chartExpanded, setChartExpanded] = useState(false);
   const [search, setSearch] = useState("");
   const [plan, setPlan] = useState("all");
   const [status, setStatus] = useState("all");
@@ -390,7 +392,18 @@ export default function PagosSection({ projectId }: { projectId: string }) {
       </KpiGrid>
 
       {/* Gráfico Compacto Últimos 30 días */}
-      <SectionCard appearance="premium" density="compact" title="Evolución de ingresos (últimos 30 días)" module="pagos">
+      {isMobile ? (
+        <button type="button" aria-expanded={chartExpanded} onClick={() => setChartExpanded((value) => !value)}
+          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-1 px-3 py-2 text-left shadow-[var(--shadow-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">Evolución de ingresos (últimos 30 días)</span>
+            <span className="block text-xs text-muted-foreground">{chartExpanded ? "Ocultar gráfico" : revenue30d.hasRevenue ? "Ver gráfico" : "Sin ingresos recientes"}</span>
+          </span>
+          <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform ${chartExpanded ? "rotate-180" : ""}`} />
+        </button>
+      ) : null}
+      {(!isMobile || chartExpanded) ? (
+      <SectionCard appearance="premium" density="compact" title={isMobile ? undefined : "Evolución de ingresos (últimos 30 días)"} module="pagos">
         {revenue30d.hasRevenue ? (
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -438,6 +451,7 @@ export default function PagosSection({ projectId }: { projectId: string }) {
           />
         )}
       </SectionCard>
+      ) : null}
 
       <SectionCard appearance="premium" density="compact"
         title="Prefacturas"

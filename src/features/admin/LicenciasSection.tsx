@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   CalendarClock,
+  ChevronDown,
   History,
   KeyRound,
   Laptop,
@@ -166,6 +167,7 @@ function errorMessage(error: unknown) {
 export default function LicenciasSection({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
+  const [chartExpanded, setChartExpanded] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("all");
   const [plan, setPlan] = useState("all");
@@ -369,7 +371,18 @@ export default function LicenciasSection({ projectId }: { projectId: string }) {
       </KpiGrid>
 
       {/* Distribución por plan */}
-      <SectionCard density="compact" appearance="premium" title="Distribución de licencias por plan" module="licencias">
+      {isMobile ? (
+        <button type="button" aria-expanded={chartExpanded} onClick={() => setChartExpanded((value) => !value)}
+          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-1 px-3 py-2 text-left shadow-[var(--shadow-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">Distribución de licencias por plan</span>
+            <span className="block text-xs text-muted-foreground">{chartExpanded ? "Ocultar gráfico" : planDistribution.length ? "Ver gráfico" : "Sin distribución"}</span>
+          </span>
+          <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform ${chartExpanded ? "rotate-180" : ""}`} />
+        </button>
+      ) : null}
+      {(!isMobile || chartExpanded) ? (
+      <SectionCard density="compact" appearance="premium" title={isMobile ? undefined : "Distribución de licencias por plan"} module="licencias">
         {planDistribution.length > 0 ? (
           <div className="h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -408,6 +421,7 @@ export default function LicenciasSection({ projectId }: { projectId: string }) {
           />
         )}
       </SectionCard>
+      ) : null}
 
       {/* Tabla con FilterToolbar & AdminDataTableShell */}
       <AdminDataTableShell density="compact" appearance="premium"

@@ -440,15 +440,15 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
           <div className="relative z-10 mt-2 hidden border-t border-border/50 px-2.5 pt-2.5 text-[10px] text-muted-foreground sm:block">Precios y accesos según permisos</div>
         </nav>
         <div className="min-w-0 space-y-3">
-          <header data-nav-tone={adminSubnavTone("precios", selectedPricingView.code)} className="relative isolate overflow-hidden rounded-[22px] border border-cyan-400/20 bg-gradient-to-r from-slate-950 via-slate-900 to-cyan-950/75 px-4 py-4 text-white shadow-[0_18px_42px_-35px_rgba(14,165,233,0.45)] sm:px-5 admin-graphite-header">
+          <header data-nav-tone={adminSubnavTone("precios", selectedPricingView.code)} className="relative isolate overflow-hidden rounded-[22px] border border-cyan-400/20 bg-gradient-to-r from-slate-950 via-slate-900 to-cyan-950/75 px-3 py-2.5 sm:py-4 text-white shadow-[0_18px_42px_-35px_rgba(14,165,233,0.45)] sm:px-5 admin-graphite-header">
             <SelectedPricingIcon aria-hidden="true" className="pointer-events-none absolute -right-8 -top-12 z-0 h-44 w-44 -rotate-12 admin-nav-watermark opacity-[0.06]" />
-            <div className={`relative z-10 grid min-w-0 items-center gap-3 ${selectedPricingView.code === "global"
+            <div className={`relative z-10 grid min-w-0 items-center gap-2 sm:gap-3 ${selectedPricingView.code === "global"
               ? "xl:grid-cols-[minmax(0,1fr)_minmax(185px,230px)_minmax(235px,300px)]"
               : "lg:grid-cols-[minmax(0,1fr)_minmax(235px,320px)]"}`}>
               <div className="min-w-0">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-cyan-300/90">{selectedPricingView.number} / {selectedPricingView.eyebrow}</p>
-                <div className="mt-2 flex items-center gap-3">
-                  <span className="admin-workspace-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-300/25 bg-cyan-300/[0.08] text-cyan-200"><SelectedPricingIcon className="h-5 w-5" /></span>
+                <div className="mt-1 flex items-center gap-2 sm:mt-2 sm:gap-3">
+                  <span className="admin-workspace-icon flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-300/25 bg-cyan-300/[0.08] text-cyan-200"><SelectedPricingIcon className="h-5 w-5" /></span>
                   <h2 className="text-xl font-semibold tracking-tight text-white">{selectedPricingView.label}</h2>
                 </div>
                 <p className="mt-2 hidden max-w-xl text-xs leading-relaxed text-slate-300 sm:block">{selectedPricingView.description}</p>
@@ -462,22 +462,22 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
                     setWorkspace("curve");
                     setPricingRouteScenario(null);
                   }}
-                  className={`group relative isolate flex min-h-[78px] w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-2xl border px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300
+                  className={`group relative isolate flex min-h-11 sm:min-h-[78px] w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-2xl border px-3 py-1.5 sm:py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300
                     ${workspace === "curve"
                       ? "border-cyan-300/60 bg-cyan-400/15"
-                      : "border-cyan-400/25 bg-slate-950/35 hover:border-cyan-300/55 hover:bg-cyan-400/10"}`}>
+                      : "border-cyan-400/25 bg-slate-950/35 hover:border-cyan-300/55 hover:bg-cyan-400/10 max-sm:not-dark:bg-surface-2"}`}>
                   <Activity aria-hidden="true" className="pointer-events-none absolute -right-5 -top-6 z-0 h-20 w-20 -rotate-12 text-cyan-300 opacity-[0.06]" />
                   <span aria-hidden="true" className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-xl border border-cyan-300/25 bg-cyan-400/10 text-cyan-300">
                     <Activity className="h-4.5 w-4.5" />
                   </span>
                   <span className="relative z-10 min-w-0 flex-1">
-                    <span className="block text-xs font-semibold leading-snug text-white">Curva de precios por km</span>
-                    <span className="mt-1 block text-[11px] leading-snug text-slate-300">Comparar las 4 modalidades</span>
+                    <span className="block text-xs font-semibold leading-snug text-white max-sm:not-dark:text-foreground">Curva de precios por km</span>
+                    <span className="mt-1 block text-[11px] leading-snug text-slate-300 max-sm:not-dark:text-muted-foreground">Comparar las 4 modalidades</span>
                   </span>
-                  <ChevronRight aria-hidden="true" className="relative z-10 size-4 shrink-0 text-cyan-200 transition-transform group-hover:translate-x-0.5" />
+                  <ChevronRight aria-hidden="true" className="relative z-10 size-4 shrink-0 text-cyan-200 max-sm:not-dark:text-primary transition-transform group-hover:translate-x-0.5" />
                 </button>
               ) : null}
-              <aside aria-label="Tasa USD CUP informativa integrada en Centro de precios" className="min-w-0 rounded-2xl border border-cyan-400/20 bg-slate-950/55 px-3.5 py-3 shadow-inner shadow-black/25 admin-graphite-control">
+              <aside aria-label="Tasa USD CUP informativa integrada en Centro de precios" className="min-w-0 rounded-2xl border border-cyan-400/20 bg-slate-950/55 px-3 py-2 sm:px-3.5 sm:py-3 shadow-inner shadow-black/25 admin-graphite-control">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-200"><DollarSign className="h-4 w-4 text-cyan-300" />Tasa USD/CUP · API</span>
                   <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${exchange.isError || (exchange.data?.autoSyncEnabled && exchange.data?.lastAutoSyncStatus !== "ok") ? "border-amber-400/40 bg-amber-500/10 text-amber-200" : exchange.data?.autoSyncEnabled ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300" : "border-slate-400/30 bg-slate-500/10 text-slate-300"}`}>
@@ -487,7 +487,7 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
                 {exchange.isLoading ? <p className="mt-2 text-xs text-slate-300">Consultando tasa vigente…</p>
                   : exchange.isError ? <p className="mt-2 text-xs text-amber-300">Tasa temporalmente no disponible</p>
                   : <>
-                    <p className="mt-2 text-right text-lg font-bold tabular-nums text-white">1 USD = {rate.toLocaleString("es-CU")} CUP</p>
+                    <p className="mt-1 sm:mt-2 text-right text-lg font-bold tabular-nums text-white">1 USD = {rate.toLocaleString("es-CU")} CUP</p>
                     <p className="mt-1 text-right text-[10px] text-slate-300">{exchange.data?.rateSource ?? "Fuente automática"} · {exchange.data?.rateUpdatedAt ? new Date(exchange.data.rateUpdatedAt).toLocaleString("es-CU") : "sin fecha de actualización"}</p>
                   </>}
               </aside>
