@@ -5,7 +5,7 @@ const browser=await chromium.launch({headless:true,...(process.env.TRACKING_CHRO
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}});
  await page.clock.install({time:new Date("2026-12-31T15:00:00Z")});
- await page.goto("http://127.0.0.1:8938");
+ await page.goto(process.env.TRACKING_FIXTURE_URL||"http://127.0.0.1:8938");
  await page.locator(".company-tracking-sidebar").getByRole("button",{name:/^Conductor 1/}).waitFor();
  await page.getByText("Vehículo: Vehículo propio fixture",{exact:true}).waitFor();
  await page.getByText("Paradas confirmadas · trazado vial aún no guardado · línea discontinua = secuencia",{exact:true}).waitFor();
@@ -80,6 +80,8 @@ try{
   assert.ok(await ref.getByRole("button",{name:"Ruta 4"}).evaluate(e=>e.getBoundingClientRect().height>=44),"route control has a touch target");
   assert.ok(await ref.getByRole("button",{name:"Acercar mapa"}).evaluate(e=>e.getBoundingClientRect().height>=44),"zoom control has a touch target");
   if(process.env.TRACKING_SCREENSHOTS)await page.screenshot({path:process.env.TRACKING_SCREENSHOTS+"/portrait-"+viewport.width+".png",fullPage:true});
+
+
  }
  await page.setViewportSize({width:390,height:844});
  const historical=await counts();await page.clock.runFor(40000);assert.deepEqual(await counts(),historical,"historical map does not poll");
@@ -91,3 +93,40 @@ try{
  await page.getByRole("button",{name:"Acercar mapa"}).click();
  console.log("PASS mixed fleet, eight-second single route, thirty-second global, stop after unmount, historical results and route reference");
 }finally{await browser.close()}
+
+// Real-clock responsive expansion: do not entangle layout ResizeObserver with the
+// controlled clock used by the GPS cadence tests above.
+const expandedBrowser=await chromium.launch({headless:true,...(process.env.TRACKING_CHROMIUM_PATH?{executablePath:process.env.TRACKING_CHROMIUM_PATH,args:["--no-sandbox"]}:{})});
+try{
+ const page=await expandedBrowser.newPage({viewport:{width:390,height:844}});
+ await page.goto(process.env.TRACKING_FIXTURE_URL||"http://127.0.0.1:8938");
+ await page.getByRole("button",{name:"Abrir historial"}).click();
+ const ref=page.getByRole("region",{name:"Referencia privada del recorrido"});
+ await ref.waitFor();
+ for(const viewport of [{width:390,height:844},{width:945,height:2048}]){
+  await page.setViewportSize(viewport);
+  await ref.getByRole("button",{name:"Ampliar mapa",exact:true}).click();
+  const expanded=ref.locator(".company-tracking-canvas[data-expanded=true]");
+  await page.waitForFunction(()=>{
+   const el=document.querySelector(".company-tracking-canvas[data-expanded=true]"),canvas=el?.querySelector("canvas"),svg=el?.querySelector("svg[viewBox]");
+   return !!el&&!!canvas&&!!svg&&canvas.width===el.clientWidth&&canvas.height===el.clientHeight&&svg.getAttribute("viewBox")===`0 0 ${canvas.width} ${canvas.height}`;
+  });
+  await expanded.getByText(/Mapa local ·/).waitFor();
+  const filled=await expanded.evaluate(el=>{
+   const c=el.querySelector("canvas"),s=el.querySelector("svg[viewBox]"),ctx=c.getContext("2d"),r=el.getBoundingClientRect(),cr=c.getBoundingClientRect();
+   const circles=[...s.querySelectorAll("g>circle")].map(n=>({x:+n.getAttribute("cx"),y:+n.getAttribute("cy"),r:+n.getAttribute("r")}));
+   return {w:r.width,h:r.height,cw:cr.width,ch:cr.height,viewBox:s.getAttribute("viewBox"),sourceWidth:c.width,sourceHeight:c.height,
+    opaque:[ctx.getImageData(1,1,1,1).data[3],ctx.getImageData(c.width-2,c.height-2,1,1).data[3]],
+    count:circles.length,fit:circles.every(p=>p.x>=p.r&&p.y>=p.r&&p.x+p.r<=c.width&&p.y+p.r<=c.height)};
+  });
+  assert.ok(filled.w>=viewport.width*.90&&filled.h>=viewport.height*.90&&filled.cw>=filled.w*.98&&filled.ch>=filled.h*.98,"expanded map fills the available portrait viewport");
+  assert.ok(Math.abs(filled.cw/filled.ch-filled.sourceWidth/filled.sourceHeight)<.02,"expanded canvas uses same proportions: no visual stretch or letterbox");
+  assert.deepEqual(filled.opaque,[255,255],"local basemap draws both extremes, not a narrow centered strip");
+  assert.equal(filled.count,16,"warehouse and all fifteen stops remain in expanded overview");
+  assert.ok(filled.fit,"all markers fit the expanded projection");
+  if(process.env.TRACKING_SCREENSHOTS)await page.screenshot({path:process.env.TRACKING_SCREENSHOTS+"/expanded-portrait-"+viewport.width+".png"});
+  await page.keyboard.press("Escape");await expanded.waitFor({state:"hidden"});
+  assert.equal(await ref.locator(".company-tracking-canvas[data-expanded=true]").count(),0);
+ }
+ console.log("PASS expanded portrait true projection and all 15 delivery stops");
+}finally{await expandedBrowser.close()}
