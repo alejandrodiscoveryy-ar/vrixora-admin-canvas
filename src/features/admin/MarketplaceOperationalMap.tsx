@@ -13,7 +13,8 @@ import { toast } from "sonner";
 import { createPortal } from "react-dom";
 import mapboxgl, { type CircleLayerSpecification } from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
-import { marketplaceRoutePaint } from "@/lib/marketplace-route-style";
+import { loadOperationalLocalMapStyle } from "./operational-local-map-style";
+import { marketplaceRoutePaint, marketplaceRouteStyle } from "@/lib/marketplace-route-style";
 
 if (typeof window !== "undefined") {
   mapboxgl.prewarm();
@@ -827,17 +828,20 @@ export default function MarketplaceOperationalMap({
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapInitNonce, setMapInitNonce] = useState(0);
   const [mapLoadError, setMapLoadError] = useState(false);
+  const [localMode, setLocalMode] = useState(false);
   const [mapViewportHeight, setMapViewportHeight] = useState<number | null>(null);
   const [driverListMode, setDriverListMode] = useState<"working" | "resting">("working");
   const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
   const mapNodeRef = useRef<HTMLDivElement | null>(null);
+  const localRoadCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const localRoadRedraw = useRef<(() => void) | null>(null);
+  const localRouteFeatures = useRef<{geometry:{coordinates:Coordinate[]};properties:{segment:"pickup"|"trip";selected:boolean}}[]>([]);
   const mapViewportRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
   const driverMarkersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const jobMarkersRef = useRef<Map<string, mapboxgl.Marker>>(new Map());
   const jobHoverPopupRef = useRef<mapboxgl.Popup | null>(null);
   const coverageClusterMarkersRef = useRef<mapboxgl.Marker[]>([]);
-  const mapInitRetryRef = useRef(0);
   const lastFocusedJobIdRef = useRef<string | null>(null);
   const fittedRouteJobIdRef = useRef<string | null>(null);
   const fleetCameraRef = useRef<{center: mapboxgl.LngLat; zoom: number; bearing: number; pitch: number} | null>(null);
@@ -914,15 +918,28 @@ export default function MarketplaceOperationalMap({
     retry: 1,
   });
 
-  const mapUnavailable = !mapLoaded && (mapLoadError || mapConfig.isError);
+  const localStyle = useQuery({
+    queryKey: ["operational-local-havana-style"],
+    queryFn: loadOperationalLocalMapStyle,
+    enabled: isVisible && localMode && operationalReady,
+    staleTime: Infinity,
+    retry: 1,
+  });
+  const remoteConfig = localMode ? null : mapConfig.data;
+  const selectedLocalStyle = localMode ? localStyle.data : undefined;
+  const mapUnavailable = !mapLoaded && localMode && (mapLoadError || localStyle.isError);
+  useEffect(() => {
+    if (mapConfig.isError && !mapConfig.isFetching && operationalReady && !localMode) setLocalMode(true);
+  }, [mapConfig.isError, mapConfig.isFetching, operationalReady, localMode]);
   const retryInteractiveMap = useCallback(() => {
-    mapInitRetryRef.current = 0;
     setMapLoadError(false);
+    setLocalMode(false);
     if (mapConfig.isError || !mapConfig.data) void mapConfig.refetch();
     setMapInitNonce((value) => value + 1);
   }, [mapConfig.isError, mapConfig.data, mapConfig.refetch]);
 
-  // Recover once on a real network reconnection; no polling or background retries.
+  // Retry only when the fallback itself failed. A functioning local map must
+  // not disappear because the device briefly reconnects to a flaky provider.
   useEffect(() => {
     if (!isVisible || !mapUnavailable) return;
     window.addEventListener("online", retryInteractiveMap);
@@ -1045,6 +1062,48 @@ export default function MarketplaceOperationalMap({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+
+  // Canvas underlay uses the same local road geometry and exact SDK projection.
+  // On devices where WebGL initializes but its basemap frame is not composited,
+  // the geographic reference remains visible behind the live DOM markers.
+  useEffect(() => {
+    const canvas = localRoadCanvasRef.current, map = mapRef.current;
+    if (!localMode || !mapLoaded || !selectedLocalStyle || !canvas || !map || typeof map.getBounds !== "function") return;
+    const source = selectedLocalStyle.sources["havana-oadbl-roads"] as { data?: { features?: { geometry: { coordinates: number[][][] } }[] } };
+    const groups = source.data?.features ?? [];
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let frame = 0;
+    const draw = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const width = canvas.clientWidth, height = canvas.clientHeight;
+        if (!width || !height) return;
+        const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+        const w = Math.round(width * ratio), h = Math.round(height * ratio);
+        if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+        ctx.setTransform(ratio,0,0,ratio,0,0);
+        ctx.fillStyle = "#192731"; ctx.fillRect(0,0,width,height);
+        const bounds = map.getBounds(); if (!bounds) return;
+        const west = bounds.getWest(), east = bounds.getEast(), south = bounds.getSouth(), north = bounds.getNorth();
+        ctx.beginPath();
+        for (const group of groups) for (const line of group.geometry.coordinates) {
+          const [a,b] = line;
+          if ((a[0]<west&&b[0]<west)||(a[0]>east&&b[0]>east)||(a[1]<south&&b[1]<south)||(a[1]>north&&b[1]>north)) continue;
+          const p = map.project([a[0],a[1]]), q = map.project([b[0],b[1]]);
+          ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);
+        }
+        ctx.strokeStyle = "#647784";ctx.lineWidth = Math.min(2.5, Math.max(.45, (map.getZoom()-8)*.24));ctx.stroke();
+        // Same server route geometry, filters, segment colors and selection as WebGL.
+        for (const route of localRouteFeatures.current) {
+          ctx.beginPath();route.geometry.coordinates.forEach((point,index)=>{const p=map.project(point);if(index)ctx.lineTo(p.x,p.y);else ctx.moveTo(p.x,p.y);});
+          ctx.strokeStyle=marketplaceRouteStyle[route.properties.segment];ctx.lineWidth=route.properties.selected?marketplaceRouteStyle.activeWidth:marketplaceRouteStyle.inactiveWidth;ctx.stroke();
+        }
+      });
+    };
+    localRoadRedraw.current=draw;map.on("move", draw);map.on("resize", draw);draw();
+    return () => {localRoadRedraw.current=null;window.cancelAnimationFrame(frame); map.off("move",draw);map.off("resize",draw);};
+  }, [localMode, mapLoaded, selectedLocalStyle]);
 
   const selectedJob = useMemo(
     () => operational.data?.jobs.find((job) => job.jobId === selectedJobId) ?? null,
@@ -1204,9 +1263,10 @@ export default function MarketplaceOperationalMap({
 
   useEffect(() => {
     const node = mapNodeRef.current;
-    const config = mapConfig.data;
+    const config = remoteConfig;
+    const local = selectedLocalStyle;
 
-    if (!node || !config || mapRef.current) return;
+    if (!node || (!config && !local) || mapRef.current) return;
 
     let disposed = false;
     let map: mapboxgl.Map | null = null;
@@ -1266,8 +1326,7 @@ export default function MarketplaceOperationalMap({
       prepareStyle();
       ready = true;
 
-      mapInitRetryRef.current = 0;
-      setMapLoadError(false);
+        setMapLoadError(false);
 
       window.requestAnimationFrame(() => {
         if (!disposed && map && mapRef.current === map) {
@@ -1313,11 +1372,10 @@ export default function MarketplaceOperationalMap({
         return;
       }
 
-      mapboxgl.accessToken = config.accessToken;
-
-      const mapStyleUrl = config.mapStyle.startsWith("mapbox://styles/")
-        ? config.mapStyle
-        : `mapbox://styles/${config.mapStyle}`;
+      if (config) mapboxgl.accessToken = config.accessToken;
+      const mapStyleUrl = local ?? (config!.mapStyle.startsWith("mapbox://styles/")
+        ? config!.mapStyle
+        : `mapbox://styles/${config!.mapStyle}`);
 
       try {
         map = new mapboxgl.Map({
@@ -1330,7 +1388,8 @@ export default function MarketplaceOperationalMap({
       } catch {
         // A synchronous WebGL/SDK failure must also preserve the agenda and retry.
         initializationFailed = true;
-        setMapLoadError(true);
+        if (local) setMapLoadError(true);
+        else setLocalMode(true);
         return;
       }
 
@@ -1362,27 +1421,14 @@ export default function MarketplaceOperationalMap({
         map.resize();
         map.triggerRepaint();
 
-        if (mapInitRetryRef.current < 1) {
-          mapInitRetryRef.current += 1;
-
-          map.off("style.load", prepareStyle);
-          map.off("load", revealOnFirstRender);
-          map.off("idle", markReady);
-          map.off("error", captureMapError);
-          map.remove();
-
-          if (mapRef.current === map) {
-            mapRef.current = null;
-          }
-
-          setMapLoaded(false);
-          setMapLoadError(false);
-          setMapInitNonce((value) => value + 1);
+        if (!local) {
+          // Prefer the already hosted local road network over showing a black
+          // canvas through another remote request cycle.
+          setLocalMode(true);
           return;
         }
-
         setMapLoadError(true);
-      }, 12_000);
+      }, local ? 15_000 : 8_000);
     };
 
     const observer = new ResizeObserver(() => {
@@ -1445,7 +1491,7 @@ export default function MarketplaceOperationalMap({
         }
       }
     };
-  }, [mapConfig.data, mapInitNonce, operationalReady]);
+  }, [remoteConfig, selectedLocalStyle, mapInitNonce, operationalReady]);
   useEffect(() => {
     const map = mapRef.current;
     const node = mapNodeRef.current;
@@ -1980,6 +2026,11 @@ export default function MarketplaceOperationalMap({
       ];
     });
   }, [operational.data?.drivers, mapJobs, decodedRoutes, selectedJobId, focusedJobId, focusedDriver]);
+  useEffect(() => {
+    localRouteFeatures.current = mapViewMode === "operations" && layers.routes ? routeFeatures : [];
+    localRoadRedraw.current?.();
+  }, [routeFeatures, mapViewMode, layers.routes]);
+
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2512,26 +2563,36 @@ export default function MarketplaceOperationalMap({
               ) : null}
             </div>
 
-            {mapConfig.data ? (
+            {localMode && selectedLocalStyle ? <canvas data-testid="radar-local-road-underlay" ref={localRoadCanvasRef} className="absolute inset-0 h-full w-full pointer-events-none" aria-hidden="true" /> : null}
+            {(remoteConfig || selectedLocalStyle) ? (
               <div ref={mapNodeRef} className="absolute inset-0 h-full w-full" />
-            ) : mapConfig.isLoading ? (
+             ) : (mapConfig.isLoading || localMode && !mapUnavailable && !selectedLocalStyle) ? (
               <div className="flex h-full min-h-[420px] items-center justify-center">
                 <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
             ) : null}
 
+            {localMode && !mapUnavailable ? (
+              <div role="status" className="absolute bottom-3 left-14 right-14 z-10 max-w-sm rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white shadow-lg">
+                {mapLoaded ? "Mapa local de La Habana · posiciones según GPS recibido · © OpenStreetMap" : "Cargando mapa local de La Habana…"}
+                {mapLoaded && <button type="button" className="ml-2 underline text-cyan-200" onClick={retryInteractiveMap}>Volver al mapa habitual</button>}
+              </div>
+            ) : null}
+            {!localMode && !mapLoaded && remoteConfig && !mapUnavailable ? (
+              <div role="status" className="absolute bottom-3 left-14 right-14 z-10 max-w-sm rounded-xl bg-slate-950/90 px-3 py-2 text-xs text-white">Conectando mapa…</div>
+            ) : null}
             {mapUnavailable ? (
               <div className="absolute inset-0 z-10 flex min-w-0 items-center justify-center overflow-hidden px-4 text-center">
                 {staticFallback.data && !focusedJobId ? (
                   <img
                     src={staticFallback.data.dataUrl}
                     alt="Vista estática general del mapa operativo de TukTuk"
-                    className="absolute inset-0 h-full w-full object-contain"
+                    className="absolute inset-0 h-full w-full object-cover"
                   />
                 ) : (
                   <div className="absolute inset-0 bg-background/90 backdrop-blur-sm" />
                 )}
-                <div role="status" className={`relative w-full min-w-0 max-w-sm rounded-[22px] border border-amber-400/20 bg-background/95 px-4 py-4 shadow-lg ${staticFallback.data && !focusedJobId ? "mt-auto mb-4" : ""}`}>
+                <div role="status" className={`relative w-full min-w-0 max-w-xs rounded-xl border border-amber-400/20 bg-background/95 px-3 py-2 shadow-lg ${staticFallback.data && !focusedJobId ? "mt-auto mb-4" : ""}`}>
                   <MapPin className="mx-auto h-7 w-7 text-amber-300" />
                   <p className="mt-2 text-sm font-semibold text-foreground">Mapa interactivo no disponible</p>
                   <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">

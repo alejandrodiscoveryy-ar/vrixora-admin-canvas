@@ -22,6 +22,8 @@ on:
       - 'tests/fixtures/operational-map/**'
       - 'tests/admin_operational_map_focus_browser.mjs'
       - 'tests/admin_operational_map_recovery_browser.mjs'
+      - 'tests/admin_operational_map_real_local_browser.mjs'
+      - 'src/features/admin/operational-local-map-style.ts'
       - 'tests/operational-map-browser.vite.mjs'
       - 'tests/admin_map_hidden_polling.test.mjs'
       - 'tests/admin_sidebar_collapse.test.mjs'
@@ -80,4 +82,9 @@ jobs:
           curl --fail --silent http://127.0.0.1:4180/ >/dev/null
           node tests/admin_operational_map_focus_browser.mjs
           node tests/admin_operational_map_recovery_browser.mjs
+          kill "$server"; wait "$server" || true
+          REAL_MAPBOX=1 ./node_modules/.bin/vite --config tests/operational-map-browser.vite.mjs >> "$RUNNER_TEMP/map-vite.log" 2>&1 &
+          server=$!
+          for attempt in $(seq 1 30); do if curl --fail --silent http://127.0.0.1:4180/ >/dev/null; then break; fi; sleep 1; done
+          node tests/admin_operational_map_real_local_browser.mjs
           node --test tests/admin_service_card_toggle.test.mjs tests/admin_map_coverage_v3.test.mjs tests/marketplace_route_visual_style.test.mjs

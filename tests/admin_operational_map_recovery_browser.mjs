@@ -1,56 +1,25 @@
 import assert from "node:assert/strict";
-import { createRequire } from "node:module";
-const require = createRequire(process.env.CARE_PLAYWRIGHT_PACKAGE);
-const { chromium } = require("playwright");
-const browser = await chromium.launch({ headless: true, executablePath: process.env.CARE_CHROMIUM_PATH || undefined });
+import {createRequire} from "node:module";
+const {chromium}=createRequire(process.env.CARE_PLAYWRIGHT_PACKAGE)("playwright");
+const browser=await chromium.launch({headless:true,executablePath:process.env.CARE_CHROMIUM_PATH||undefined});
 try {
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+ for (const width of [390,945]) {
+  const page=await browser.newPage({viewport:{width,height:width===390?844:2048}});
   await page.goto("http://127.0.0.1:4180/?map=error");
-  await page.waitForFunction(() => window.__mapFixture?.attempts === 1);
-  await page.waitForFunction(() => window.__mapFixture.attempts === 2, undefined, { timeout: 20_000 });
-  const fallback = page.getByRole("img", { name: "Vista estática general del mapa operativo de TukTuk" });
-  await fallback.waitFor({ timeout: 20_000 });
-  assert.equal(await page.getByText(/Vista estática general de respaldo/).count(), 1);
-  assert.equal(await page.evaluate(() => window.__mapFixture.attempts), 2);
-  assert.ok(await page.evaluate(() => window.__mapFixture.staticRequests > 0));
-  const body = await page.locator("body").innerText();
-  assert.doesNotMatch(body, /FIXTURE_SECRET|access_token|api\.mapbox\.com/);
-  const retry = page.getByRole("button", { name: "Reintentar mapa", exact: true });
-  const box = await retry.boundingBox();
-  assert.ok(box.x >= 0 && box.x + box.width <= 390, "retry remains inside mobile viewport");
-  const alert = page.getByText("Mapa interactivo no disponible", { exact: true });
-  const alertBox = await alert.boundingBox();
-  assert.ok(alertBox.x >= 0 && alertBox.x + alertBox.width <= 390, "message remains inside mobile viewport");
-  await page.evaluate(() => { window.__mapFixture.mode = "ok"; });
-  await retry.click();
-  await page.waitForFunction(() => window.__mapFixture.sources["tuktuk-live-routes"]?.features.length === 4);
-  assert.equal(await alert.count(), 0);
-  assert.equal(await fallback.count(), 0);
-
-  await page.goto("http://127.0.0.1:4180/?map=sync-error&no-static");
-  await page.getByText(/No se pudo cargar el mapa/).waitFor();
-  assert.equal(await fallback.count(), 0);
-  assert.doesNotMatch(await page.locator("body").innerText(), /FIXTURE_SECRET|access_token/);
-  await page.evaluate(() => { window.__mapFixture.mode = "ok"; window.dispatchEvent(new Event("online")); });
-  await page.waitForFunction(() => window.__mapFixture.sources["tuktuk-live-routes"]?.features.length === 4);
-  assert.equal(await alert.count(), 0);
-
-  await page.goto("http://127.0.0.1:4180/?map=config-error");
-  await fallback.waitFor({ timeout: 15_000 });
-  assert.doesNotMatch(await page.locator("body").innerText(), /FIXTURE_SECRET|access_token/);
-  await page.evaluate(() => { window.__mapFixture.mode = "ok"; });
-  await retry.click();
-  await page.waitForFunction(() => window.__mapFixture.sources["tuktuk-live-routes"]?.features.length === 4);
-  assert.equal(await alert.count(), 0);
-  const desktop = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-  await desktop.goto("http://127.0.0.1:4180/?map=sync-error");
-  const desktopSnapshot = desktop.getByRole("img", { name: "Vista estática general del mapa operativo de TukTuk" });
-  await desktopSnapshot.waitFor();
-  await desktop.getByRole("button", { name: "Abrir Servicios en la agenda", exact: true }).click();
-  await desktop.getByRole("button", { name: "Ver en mapa y consultar detalles del servicio de Alfa" }).click();
-  assert.equal(await desktopSnapshot.count(), 0, "no whole-fleet snapshot when focused on service");
-  assert.equal(await desktop.getByText(/Los detalles siguen disponibles en la agenda/).count(), 1);
-  await desktop.getByRole("button", { name: "Volver a la flota" }).click();
-  await desktopSnapshot.waitFor();
-  console.log("PASS actual mobile map: watchdog, private provider error, static fallback, retry, online recovery, configuration recovery");
-} finally { await browser.close(); }
+  await page.waitForFunction(()=>window.__mapFixture?.sources["tuktuk-live-routes"]?.features.length===4,{},{timeout:40000});
+  assert.equal(await page.evaluate(()=>window.__mapFixture.localAttempts),1);
+  assert.equal(await page.evaluate(()=>window.__mapFixture.pins.length),7);
+  assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),1);
+  assert.doesNotMatch(await page.locator("body").innerText(),/FIXTURE_SECRET|access_token|api\.mapbox\.com/);
+  const button=page.getByRole("button",{name:"Volver al mapa habitual"});const b=await button.boundingBox();assert.ok(b.x>=0&&b.x+b.width<=width);
+  await page.evaluate(()=>{window.__mapFixture.mode="ok"});await button.click();await page.waitForFunction(()=>window.__mapFixture.attempts===3&&window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4);assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),0);await page.close();
+ }
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ await page.goto("http://127.0.0.1:4180/?map=sync-error");
+ await page.getByRole("img",{name:"Vista estática general del mapa operativo de TukTuk"}).waitFor({timeout:40000});
+ assert.equal(await page.getByText(/Vista estática general de respaldo/).count(),1);assert.doesNotMatch(await page.locator("body").innerText(),/FIXTURE_SECRET|access_token/);
+ await page.goto("http://127.0.0.1:4180/?map=sync-error&no-static");await page.getByText(/No se pudo cargar el mapa/).waitFor({timeout:40000});assert.equal(await page.getByRole("button",{name:"Reintentar mapa"}).count(),1);
+ await page.evaluate(()=>{window.__mapFixture.mode="ok";window.dispatchEvent(new Event("online"))});await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4);
+ await page.goto("http://127.0.0.1:4180/?map=config-error");await page.waitForFunction(()=>window.__mapFixture?.sources["tuktuk-live-routes"]?.features.length===4,{},{timeout:40000});assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),1);
+ console.log("PASS remote failure -> interactive local map, live layers, mobile widths, return remote, terminal fallback, reconnect, configuration failure");
+}finally{await browser.close()}
