@@ -1,5 +1,6 @@
-import assert from "node:assert/strict";import {createRequire} from "node:module";
+import assert from "node:assert/strict";import {inflateSync} from "node:zlib";import {createRequire} from "node:module";
 const {chromium}=createRequire(process.env.CARE_PLAYWRIGHT_PACKAGE)("playwright");
+function inspectPng(png){const width=png.readUInt32BE(16),height=png.readUInt32BE(20),channels=png[25]===6?4:3;assert.equal(png[24],8);assert.ok([2,6].includes(png[25]));const chunks=[];for(let i=8;i<png.length;){const n=png.readUInt32BE(i);if(png.toString("ascii",i+4,i+8)==="IDAT")chunks.push(png.subarray(i+8,i+8+n));i+=12+n;}const raw=inflateSync(Buffer.concat(chunks)),stride=width*channels;let prev=Buffer.alloc(stride),current=Buffer.alloc(stride),dark=0,roads=0;for(let y=0,idx=0;y<height;y++){const f=raw[idx++];for(let x=0;x<stride;x++){const a=x>=channels?current[x-channels]:0,b=prev[x],c=x>=channels?prev[x-channels]:0,p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);current[x]=(raw[idx++]+(f===1?a:f===2?b:f===3?Math.floor((a+b)/2):f===4?(pa<=pb&&pa<=pc?a:pb<=pc?b:c):0))&255;}if(y>height*.20&&y<height*.82){for(let x=Math.floor(width*.12)*channels;x<width*.80*channels;x+=channels){const r=current[x],g=current[x+1],b=current[x+2];if(r===25&&g===39&&b===49)dark++;if(r>27&&r<105&&g>42&&g<125&&b>53&&b<145)roads++;}}[prev,current]=[current,prev];}return {dark,roads};}
 const browser=await chromium.launch({headless:true,executablePath:process.env.CARE_CHROMIUM_PATH||undefined,args:["--enable-unsafe-swiftshader","--use-angle=swiftshader"]});
 try{for(const width of [390,945]){
  const page=await browser.newPage({viewport:{width,height:width===390?844:2048}});
@@ -11,6 +12,7 @@ try{for(const width of [390,945]){
  await page.waitForFunction(()=>document.querySelectorAll(".mapboxgl-marker").length>=3);
  assert.ok(await page.locator("canvas.mapboxgl-canvas").count());assert.equal(external.length,0);
  assert.equal(await page.getByText(/Mapa interactivo no disponible/).count(),0);
- await page.waitForFunction(()=>{const c=document.querySelector('canvas[aria-hidden="true"]');if(!c||!c.width)return false;const d=c.getContext('2d')?.getImageData(0,0,c.width,c.height).data;if(!d)return false;let roads=0;for(let i=0;i<d.length;i+=4){if(d[i]>45&&d[i]<110&&d[i+1]>65&&d[i+2]>85)roads++;}return roads>1000;},{},{timeout:15000});await page.screenshot({path:`/tmp/radar-local-real-${width}.png`});
+ const shot=await page.screenshot({path:`/tmp/radar-local-real-${width}.png`});const counts=inspectPng(shot);assert.ok(counts.dark>1000&&counts.roads>1000,`visible geographic background and road pixels: ${JSON.stringify(counts)}`);
+
  console.log("PASS real Mapbox GL local style, no external maps, live fixture markers, viewport",width);await page.close();
 }}finally{await browser.close()}

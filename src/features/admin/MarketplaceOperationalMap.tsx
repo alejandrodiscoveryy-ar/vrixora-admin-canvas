@@ -2563,7 +2563,7 @@ export default function MarketplaceOperationalMap({
               ) : null}
             </div>
 
-            {localMode && selectedLocalStyle ? <canvas ref={localRoadCanvasRef} className="absolute inset-0 h-full w-full pointer-events-none" aria-hidden="true" /> : null}
+            {localMode && selectedLocalStyle ? <canvas data-testid="radar-local-road-underlay" ref={localRoadCanvasRef} className="absolute inset-0 h-full w-full pointer-events-none" aria-hidden="true" /> : null}
             {(remoteConfig || selectedLocalStyle) ? (
               <div ref={mapNodeRef} className="absolute inset-0 h-full w-full" />
              ) : (mapConfig.isLoading || localMode && !mapUnavailable && !selectedLocalStyle) ? (
