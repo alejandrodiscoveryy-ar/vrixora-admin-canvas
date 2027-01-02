@@ -626,7 +626,7 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
             }}
           />
           <details className="tuktuk-v3-secondary rounded-xl border border-slate-500/45 px-3 py-2">
-            <summary className="flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground sm:min-h-0">Introducir distancia manualmente</summary>
+            <summary className="min-h-11 cursor-pointer py-3 text-xs text-muted-foreground sm:min-h-0 sm:py-0">Introducir distancia manualmente</summary>
             <div className="mt-3">
               <MarketplacePricingLaboratoryV2
                 serviceCode={selectedService}
@@ -717,7 +717,6 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
                       </span>
                       {canManage ? (
                         <Switch
-                          className="max-sm:h-11 max-sm:w-14 max-sm:[&>span]:size-7 max-sm:[&>span[data-state=checked]]:translate-x-6"
                           aria-label={`Publicar ${categoryLabel(vehicleCategoryCode)} en ${serviceLabel(selectedService)}`}
                           checked={published}
                           disabled={!tariff || !publication.isSuccess || visibility.isPending}

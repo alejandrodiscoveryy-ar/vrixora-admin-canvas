@@ -57,7 +57,8 @@ test('simulacion vacia oculta publicacion', () => {
 test("las tarifas conservan un toque de 44px para editar y publicar en móvil sin cambiar el escritorio", () => {
   const source = readFileSync(new URL("../src/features/admin/MarketplacePricingSection.tsx", import.meta.url), "utf8");
   assert.match(source, /flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap sm:items-start/);
-  assert.match(source, /max-sm:h-11 max-sm:w-14/);
+  assert.doesNotMatch(source, /max-sm:h-11 max-sm:w-14|mobileTouchTarget=\{false\}/);
+  assert.match(source, /<Switch\s+aria-label=/);
   assert.match(source, /h-11 w-11 shrink-0 sm:h-8 sm:w-8/);
-  assert.match(source, /flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground sm:min-h-0/);
+  assert.match(source, /min-h-11 cursor-pointer py-3 text-xs text-muted-foreground sm:min-h-0 sm:py-0/);
 });
