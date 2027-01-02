@@ -465,16 +465,16 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
                   className={`group relative isolate flex min-h-11 sm:min-h-[78px] w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-2xl border px-3 py-1.5 sm:py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300
                     ${workspace === "curve"
                       ? "border-cyan-300/60 bg-cyan-400/15"
-                      : "border-cyan-400/25 bg-slate-950/35 hover:border-cyan-300/55 hover:bg-cyan-400/10"}`}>
+                      : "border-cyan-400/25 bg-slate-950/35 hover:border-cyan-300/55 hover:bg-cyan-400/10 max-sm:not-dark:bg-surface-2"}`}>
                   <Activity aria-hidden="true" className="pointer-events-none absolute -right-5 -top-6 z-0 h-20 w-20 -rotate-12 text-cyan-300 opacity-[0.06]" />
                   <span aria-hidden="true" className="relative z-10 flex size-9 shrink-0 items-center justify-center rounded-xl border border-cyan-300/25 bg-cyan-400/10 text-cyan-300">
                     <Activity className="h-4.5 w-4.5" />
                   </span>
                   <span className="relative z-10 min-w-0 flex-1">
-                    <span className="block text-xs font-semibold leading-snug text-white">Curva de precios por km</span>
-                    <span className="mt-1 block text-[11px] leading-snug text-slate-300">Comparar las 4 modalidades</span>
+                    <span className="block text-xs font-semibold leading-snug text-white max-sm:not-dark:text-foreground">Curva de precios por km</span>
+                    <span className="mt-1 block text-[11px] leading-snug text-slate-300 max-sm:not-dark:text-muted-foreground">Comparar las 4 modalidades</span>
                   </span>
-                  <ChevronRight aria-hidden="true" className="relative z-10 size-4 shrink-0 text-cyan-200 transition-transform group-hover:translate-x-0.5" />
+                  <ChevronRight aria-hidden="true" className="relative z-10 size-4 shrink-0 text-cyan-200 max-sm:not-dark:text-primary transition-transform group-hover:translate-x-0.5" />
                 </button>
               ) : null}
               <aside aria-label="Tasa USD CUP informativa integrada en Centro de precios" className="min-w-0 rounded-2xl border border-cyan-400/20 bg-slate-950/55 px-3 py-2 sm:px-3.5 sm:py-3 shadow-inner shadow-black/25 admin-graphite-control">

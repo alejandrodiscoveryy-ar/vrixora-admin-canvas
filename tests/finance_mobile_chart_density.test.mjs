@@ -27,3 +27,10 @@ test("Precios: encabezado más compacto sólo en móvil, sin reducir textos ni c
   assert.match(src, /min-h-11 sm:min-h-\[78px\]/);
   assert.match(src, /px-3 py-2 sm:px-3\.5 sm:py-3/);
 });
+
+test("Curva: texto semántico en móvil claro; escritorio y oscuro conservan tonos", () => {
+  const src = read("MarketplacePricingSection");
+  assert.match(src, /max-sm:not-dark:bg-surface-2/);
+  assert.match(src, /max-sm:not-dark:text-foreground/);
+  assert.match(src, /max-sm:not-dark:text-muted-foreground/);
+});
