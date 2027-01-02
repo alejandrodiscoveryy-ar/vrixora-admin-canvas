@@ -1,7 +1,7 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {PROJECT_ID} from './console-model.mjs';
-import {readImageDimensions} from '@/lib/image-file';
-import {generateProjectIconVariants,PROJECT_ICON_VARIANT_NAMES} from '@/lib/project-icon-variants';
+import {readImageDimensions} from '../../lib/image-file';
+import {generateProjectIconVariants,PROJECT_ICON_VARIANT_NAMES} from '../../lib/project-icon-variants';
 export const BRAND_ACTION='brand-cliente-conductor';
 export const BRAND_LABEL='Identidad visual · Cliente y Conductor';
 export type BrandApp='cliente'|'conductor';
