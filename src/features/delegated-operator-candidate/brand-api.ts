@@ -1,5 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {PROJECT_ID} from './console-model.mjs';
+import {requireTransparentArtwork} from '../../lib/app-brand-preview.mjs';
 import {readImageDimensions} from '../../lib/image-file';
 import {generateProjectIconVariants,PROJECT_ICON_VARIANT_NAMES} from '../../lib/project-icon-variants';
 export const BRAND_ACTION='brand-cliente-conductor';
@@ -16,6 +17,7 @@ export async function validateBrandFile(file:File,asset:BrandAsset){
  const bytes=new Uint8Array(await file.slice(0,8).arrayBuffer());if(bytes.join(',')!=='137,80,78,71,13,10,26,10')throw Error('PNG inválido.');
  const {width,height}=await readImageDimensions(file);
  if(width<128||height<128||width>2048||height>2048||asset==='exterior'&&(width!==1024||height!==1024)||asset==='logo'&&(width/height<2||width/height>3))throw Error('Dimensiones no válidas. Exterior 1024 × 1024; logo horizontal 2:1 a 3:1; resto 128–2048 px.');
+ if(asset!=='exterior')await requireTransparentArtwork(file);
 }
 export function createBrandAPI(client:SupabaseClient,actor:string):BrandAPI{
  const bucket=client.storage.from('project-branding');
