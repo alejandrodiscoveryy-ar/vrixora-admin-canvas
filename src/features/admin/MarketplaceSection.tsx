@@ -643,22 +643,22 @@ function Customer360Detail({
     <div data-nav-tone="usuarios" className="marketplace-360 marketplace-360-customer min-w-0 space-y-3">
       <section aria-label="Identidad del cliente" className={cn("marketplace-360-hero relative isolate min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-3 sm:p-4", premiumSurface)}>
         <span aria-hidden="true" className="marketplace-360-watermark">360°</span>
-        <div className="relative flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 sm:flex sm:flex-row sm:items-center sm:gap-3">
           <div className="marketplace-360-avatar"><UserRound className="h-7 w-7" aria-hidden="true" /></div>
           <div className="min-w-0 flex-1">
             <p className="marketplace-360-kicker">Expediente 360 · Cliente</p>
             <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-              <h2 className="min-w-0 break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">{detail.customer.displayName}</h2>
+              <h2 className="min-w-0 break-words text-lg font-bold tracking-tight text-foreground sm:text-2xl">{detail.customer.displayName}</h2>
               <span className="inline-flex min-w-0 items-center gap-1 text-xs text-text-secondary"><CalendarDays className="h-3.5 w-3.5 shrink-0" />Cliente desde {formatCustomerDateTime(detail.customer.createdAt)} (Cuba)</span>
             </div>
           </div>
-          <div className="flex min-w-0 flex-wrap gap-2 sm:justify-end">
+          <div className="col-span-2 flex min-w-0 flex-wrap gap-1 max-sm:[&_a]:px-2 max-sm:[&_a]:text-xs max-sm:[&_button]:px-2 max-sm:[&_button]:text-xs sm:gap-2 sm:justify-end">
             {whatsapp ? <AdminWhatsAppOpenChooser links={whatsapp} driverName={detail.customer.displayName} inviteToGroup={false} buttonClassName="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border-default px-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/10" /> : null}
             {phone ? <Button variant="outline" size="sm" asChild><a href={`tel:${phone}`} className="min-h-11"><Phone className="mr-1.5 h-4 w-4" />Llamar</a></Button> : null}
             {detail.customer.email ? <Button variant="outline" size="sm" asChild><a href={`mailto:${detail.customer.email}`} className="min-h-11"><Mail className="mr-1.5 h-4 w-4" />Correo</a></Button> : null}
           </div>
         </div>
-        <div className="relative mt-3 grid min-w-0 gap-2 border-t border-border/60 pt-3 sm:grid-cols-2">
+        <div className="relative mt-2 grid min-w-0 gap-1 border-t border-border/60 pt-2 sm:mt-3 sm:grid-cols-2 sm:gap-2 sm:pt-3">
           <RecordMetric labelText="Teléfono / WhatsApp" value={phone || "No registrado"} />
           <RecordMetric labelText="Correo" value={detail.customer.email ?? "Sin correo registrado"} />
         </div>
@@ -3069,8 +3069,8 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
           }
         }}
       >
-        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[1180px] overflow-y-auto border-cyan-500/20 bg-background/95 p-0 shadow-[0_30px_90px_-35px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:max-w-6xl admin-graphite-dialog">
-          <DialogHeader className="sr-only">
+        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[1180px] overflow-y-auto border-cyan-500/20 bg-background/95 p-0 shadow-[0_30px_90px_-35px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:max-w-6xl admin-graphite-dialog max-md:gap-0 max-md:p-0">
+          <DialogHeader className="sr-only max-md:absolute max-md:pb-0">
             <DialogTitle>Ficha 360 del conductor</DialogTitle>
             <DialogDescription>Expediente completo del conductor</DialogDescription>
           </DialogHeader>
@@ -3140,8 +3140,8 @@ export default function MarketplaceSection({ projectId, welcomeDrivers = false }
           if (!open) setCustomerId(null);
         }}
       >
-        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[1180px] overflow-y-auto border-border-default bg-background/95 p-0 sm:max-w-6xl admin-graphite-dialog">
-          <DialogHeader className="sr-only">
+        <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[1180px] overflow-y-auto border-border-default bg-background/95 p-0 sm:max-w-6xl admin-graphite-dialog max-md:gap-0 max-md:p-0">
+          <DialogHeader className="sr-only max-md:absolute max-md:pb-0">
             <DialogTitle>Ficha 360 del cliente</DialogTitle>
             <DialogDescription>Actividad, consumo, modalidades e historial de servicios.</DialogDescription>
           </DialogHeader>

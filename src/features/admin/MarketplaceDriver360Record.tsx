@@ -78,9 +78,9 @@ const serviceText = (service: string) =>
   ] ?? service;
 const statusClass = (status: string) => {
   if (["active", "completed", "settled"].includes(status))
-    return "border-emerald-400/25 bg-emerald-400/10 text-emerald-200";
+    return "border-emerald-400/25 bg-emerald-400/10 text-emerald-200 max-md:text-emerald-800 dark:max-md:text-emerald-200";
   if (["incident", "suspended", "cancelled_by_customer", "cancelled_by_driver"].includes(status))
-    return "border-rose-400/25 bg-rose-400/10 text-rose-200";
+    return "border-rose-400/25 bg-rose-400/10 text-rose-200 max-md:text-rose-800 dark:max-md:text-rose-200";
   return "border-cyan-400/20 bg-cyan-400/[0.07] text-primary";
 };
 
@@ -261,7 +261,7 @@ export default function MarketplaceDriver360Record({
     <div data-nav-tone="equipo" className="marketplace-360 marketplace-360-driver min-w-0 space-y-3">
       <section aria-label="Identidad del conductor" className={cn("marketplace-360-hero relative isolate min-w-0 overflow-hidden rounded-[var(--radius-card)] border p-3 sm:p-4", premiumSurface)}>
         <div aria-hidden="true" className="marketplace-360-watermark">360°</div>
-        <div className="relative flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-2 sm:flex sm:flex-row sm:items-center sm:gap-3">
           <ImageWithFallback
             url={media?.avatarUrl}
             fallbackUrl={media?.googleAvatarUrl}
@@ -273,7 +273,7 @@ export default function MarketplaceDriver360Record({
               Expediente del conductor · 360
             </p>
             <div className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-              <h2 className="min-w-0 break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">{displayName}</h2>
+              <h2 className="min-w-0 break-words text-lg font-bold tracking-tight text-foreground sm:text-2xl">{displayName}</h2>
               {identity?.verified === true && <DriverVerifiedBadge />}
               <span className="inline-flex items-center gap-1 text-xs text-text-secondary"><CalendarDays className="h-3.5 w-3.5 shrink-0" />Alta: {date(detail.driver.activatedAt ?? detail.driver.createdAt)}</span>
             </div>
@@ -297,7 +297,7 @@ export default function MarketplaceDriver360Record({
 
             </p>
           </div>
-          <div className="flex min-w-0 flex-wrap gap-2 [&_a]:min-h-11 sm:justify-end">
+          <div className="col-span-2 flex min-w-0 flex-wrap gap-1 [&_a]:min-h-11 max-sm:[&_a]:px-2 max-sm:[&_a]:text-xs max-sm:[&_button]:px-2 max-sm:[&_button]:text-xs sm:gap-2 sm:justify-end">
             {whatsApp ? (
               <AdminWhatsAppOpenChooser links={whatsApp} driverName={displayName}
                 inviteToGroup={false}
@@ -321,7 +321,7 @@ export default function MarketplaceDriver360Record({
             ) : null}
           </div>
         </div>
-        <div className="relative mt-3 grid min-w-0 gap-2 border-t border-border/60 pt-3 sm:grid-cols-2">
+        <div className="relative mt-2 grid min-w-0 gap-1 border-t border-border/60 pt-2 sm:mt-3 sm:grid-cols-2 sm:gap-2 sm:pt-3">
           <Fact label="Teléfono / WhatsApp" value={text(contactPhone)} />
           <Fact label="Correo" value={text(contactEmail)} />
         </div>
@@ -368,7 +368,7 @@ export default function MarketplaceDriver360Record({
                 <h3 className="mt-1 text-lg font-semibold text-text-primary">{text(mainVehicle?.vehicle.name, "Sin vehículo asociado")}</h3>
               </div>
               {mainVehicle?.assignment?.isActive ? (
-                <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200">Principal</span>
+                <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200 max-md:shrink-0 max-md:whitespace-nowrap max-md:text-emerald-800 dark:max-md:text-emerald-200">Principal</span>
               ) : null}
             </div>
             {mainVehicle ? (
