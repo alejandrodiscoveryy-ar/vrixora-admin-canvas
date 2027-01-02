@@ -196,6 +196,19 @@ jobs:
           done
           curl --fail --silent http://127.0.0.1:4187/ >/dev/null
           node tests/tuktuk_capacity_probe_browser.mjs
+      - name: Verificar directorios y fichas 360 en móvil y escritorio (datos sintéticos)
+        run: |
+          export PEOPLE_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/pulse-visual/package.json"
+          export STRICT=1
+          ./node_modules/.bin/vite --config tests/people-audit.vite.mjs > "$RUNNER_TEMP/people-vite.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat "$RUNNER_TEMP/people-vite.log"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4197/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4197/ >/dev/null
+          node tests/admin-people-responsive-audit.mjs
       - name: Guardar comparativa visual sintética de Pulso
         uses: actions/upload-artifact@v4
         with:
