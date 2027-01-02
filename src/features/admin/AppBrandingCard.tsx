@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SectionCard } from "@/components/admin/SectionCard";
+import { readPublishedOpaqueBackground, requireTransparentArtwork } from "@/lib/app-brand-preview.mjs";
 import { readImageDimensions } from "@/lib/image-file";
 import { projectIconVariantUrl } from "@/lib/project-icon-variants";
 import { requireOnline } from "@/lib/pwa";
@@ -51,7 +52,7 @@ export default function AppBrandingCard({
   const [app, setApp] = useState<AppKey>("conductor");
   const [draft, setDraft] = useState<Draft | null>(null);
   const queryClient = useQueryClient();
-  const [background, setBackground] = useState(iconBackground);
+  const [backgroundOverride, setBackgroundOverride] = useState<{ app: AppKey; source?: string; color: string } | null>(null);
   const queryKey = ["app-branding-v1", projectId, app] as const;
   const assets = useQuery({
     queryKey,
@@ -66,6 +67,15 @@ export default function AppBrandingCard({
     retry: false,
   });
 
+  const savedExteriorUrl = currentAssetUrl(assets.data?.find(row => row.asset_key === "exterior"));
+  const actualBackground = useQuery({
+    queryKey: ["app-brand-background-v1", app, savedExteriorUrl],
+    queryFn: () => readPublishedOpaqueBackground(projectIconVariantUrl(savedExteriorUrl!, "maskable-192.png")),
+    enabled: Boolean(savedExteriorUrl), staleTime: Infinity, retry: false,
+  });
+  const background = backgroundOverride?.app === app && backgroundOverride.source === savedExteriorUrl
+    ? backgroundOverride.color : savedExteriorUrl ? actualBackground.data ?? null : iconBackground;
+  const setBackground = (color: string) => setBackgroundOverride({ app, source: savedExteriorUrl, color });
   const upload = useMutation({
     mutationFn: async ({ file, key, targetApp, revision }: { file: File; key: AssetKey; targetApp: AppKey; revision: number }) => {
       if (!canManage || !assets.isSuccess) throw new Error("No está disponible la edición de marca.");
@@ -77,7 +87,9 @@ export default function AppBrandingCard({
       if (key === "exterior" && (width !== 1024 || height !== 1024)) throw new Error("El icono debe medir 1024 × 1024.");
       if (key === "logo" && (width / height < 2 || width / height > 3)) throw new Error("El logo debe tener proporción horizontal de 2:1 a 3:1.");
       if (width < 128 || height < 128 || width > 2048 || height > 2048) throw new Error("Usa dimensiones de 128 a 2048 píxeles.");
-      const url = await supabaseServices.projects.uploadBrandAsset(projectId, key === "exterior" ? "favicon" : "logo", file, {iconBackgroundColor: background});
+      if (targetApp !== "vrixora" && key !== "exterior") await requireTransparentArtwork(file);
+      if (key === "exterior" && !background) throw new Error("Elige el fondo de las variantes antes de cargar el icono.");
+      const url = await supabaseServices.projects.uploadBrandAsset(projectId, key === "exterior" ? "favicon" : "logo", file, {iconBackgroundColor: background ?? iconBackground});
       return {app: targetApp, key, url, path: uploadObjectPath(url, projectId), revision};
     },
     onSuccess: setDraft,
@@ -118,7 +130,7 @@ export default function AppBrandingCard({
       actions={<div role="group" aria-label="Identidad de aplicación" className="flex flex-wrap gap-1.5">
         {APPS.map(({key, label}) => (
           <Button key={key} type="button" variant={app === key ? "default" : "outline"} size="sm"
-            aria-pressed={app === key} disabled={locked || Boolean(draft)} onClick={() => { setApp(key); setBackground(iconBackground); }}>
+            aria-pressed={app === key} disabled={locked || Boolean(draft)} onClick={() => { setApp(key); setBackgroundOverride(null); }}>
             {label}
           </Button>
         ))}
@@ -131,7 +143,7 @@ export default function AppBrandingCard({
           const saved = assets.data?.find((row) => row.asset_key === key);
           const pending = draft?.app === app && draft.key === key ? draft : null;
           const source = pending?.url ?? currentAssetUrl(saved) ?? fallback(key);
-          const preview = key === "exterior" && (pending || saved) ? projectIconVariantUrl(source, "pwa-192.png") : source;
+          const preview = key === "exterior" && (pending || saved) ? projectIconVariantUrl(source, "android-launcher-192.png") : source;
           const inputId = `brand-${app}-${key}`;
           return <div key={key} className="min-w-0 rounded-[var(--radius-compact)] border border-border-default bg-surface-2/55 p-3">
             <div className="flex gap-3 items-center">
@@ -145,17 +157,18 @@ export default function AppBrandingCard({
               </div>
             </div>
             {key === "exterior" && preview && <div className="mt-3 flex gap-3" aria-label="Variantes del icono">
-              {(["pwa-192.png","round-192.png","maskable-192.png"] as const).map((variant,i) =>
+              {(["android-launcher-192.png","round-192.png","maskable-192.png"] as const).map((variant,i) =>
                 <div key={variant} className="text-center text-xs text-text-secondary"><img alt="" src={saved || pending ? projectIconVariantUrl(source,variant) : preview} className={`mx-auto size-11 object-contain border border-border-default bg-surface-3/70 ${i === 1 ? "rounded-full" : i === 2 ? "rounded-xl" : ""}`} />{["Cuadrado","Círculo","Redondeado"][i]}</div>
               )}
             </div>}
-            {key === "exterior" && <label className="mt-2 flex items-center gap-2 text-xs text-text-secondary">Fondo de las variantes <Input type="color" value={background} disabled={locked || Boolean(draft) || !canManage} onChange={(event) => setBackground(event.target.value)} className="h-10 w-16" /></label>}
+            {key === "exterior" && (background ? <label className="mt-2 flex items-center gap-2 text-xs text-text-secondary">Fondo de las variantes <Input type="color" value={background} disabled={locked || Boolean(draft) || !canManage} onChange={(event) => setBackground(event.target.value)} className="h-10 w-16" /><span>{background}</span></label> : <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-secondary"><span>{actualBackground.isFetching ? "Comprobando fondo publicado…" : "Fondo publicado no comprobado."}</span>{!actualBackground.isFetching && canManage && <Button type="button" size="sm" variant="outline" disabled={locked || Boolean(draft)} onClick={() => setBackground(iconBackground)}>Elegir nuevo fondo</Button>}</div>)}
+            {app !== "vrixora" && key !== "exterior" && <p className="mt-2 text-xs text-text-secondary">PNG o WEBP con fondo transparente.</p>}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {pending ? <><Button type="button" size="sm" disabled={locked} onClick={() => save.mutate(pending)}><Save className="size-4" /> Guardar</Button>
                 <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => setDraft(null)}><X className="size-4" /> Descartar</Button></> :
-                <><Input id={inputId} type="file" className="sr-only" accept={key === "exterior" ? "image/png" : "image/png,image/webp"} disabled={!canManage || !assets.isSuccess || locked || Boolean(draft)}
+                <><Input id={inputId} type="file" className="sr-only" accept={key === "exterior" ? "image/png" : "image/png,image/webp"} disabled={!canManage || !assets.isSuccess || locked || Boolean(draft) || (key === "exterior" && !background)}
                   onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) upload.mutate({file, key, targetApp:app, revision:saved?.revision ?? 0}); }} />
-                  <Button type="button" size="sm" variant="secondary" disabled={!canManage || !assets.isSuccess || locked || Boolean(draft)} onClick={() => document.getElementById(inputId)?.click()}>
+                  <Button type="button" size="sm" variant="secondary" disabled={!canManage || !assets.isSuccess || locked || Boolean(draft) || (key === "exterior" && !background)} onClick={() => document.getElementById(inputId)?.click()}>
                     {locked ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Cambiar
                   </Button></>}
             </div>
