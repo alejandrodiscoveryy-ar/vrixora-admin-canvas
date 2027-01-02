@@ -103,6 +103,10 @@ try{
  const panel=brand.getByRole('region',{name:'Identidad visual autorizada'});
  await panel.getByLabel('Recurso').selectOption('startup');
  assert.equal(await panel.getByRole('option',{name:'Mascota interior'}).count(),0);
+ const opaque=await brand.evaluate(()=>{const c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');ctx.fillStyle='#123456';ctx.fillRect(0,0,256,256);return c.toDataURL('image/png').split(',')[1]});
+ await panel.getByLabel('PNG original').setInputFiles({name:'opaque.png',mimeType:'image/png',buffer:Buffer.from(opaque,'base64')});
+ await panel.getByText(/debe tener fondo transparente/).waitFor();
+ assert.equal((await brand.evaluate(()=>globalThis.testCalls)).length,0);
  const png=await brand.evaluate(()=>{const c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');ctx.fillStyle='#123456';ctx.fillRect(20,20,216,216);return c.toDataURL('image/png').split(',')[1]});
  await panel.getByLabel('PNG original').setInputFiles({name:'original.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
  await panel.getByAltText('Vista previa del PNG original').waitFor();

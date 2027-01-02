@@ -39,6 +39,7 @@ import { SupabaseAuthProvider, useSupabaseAuth } from "@/lib/supabase-auth";
 import { useProject, useProjectPermissions, useUserProjects } from "@/hooks/useProjects";
 import type { ProjectPermission } from "@/lib/services";
 import { useTuktukManualAccess } from "@/features/admin/tuktuk-manual-access";
+import tuktukProjectMark from "@/features/admin/empresas-pilot/tuktuk-project-mark.svg";
 import { projectIconVariantUrl } from "@/lib/project-icon-variants";
 
 const PRICING_VIEWS = PRICING_WORKSPACE_VIEWS;
@@ -324,7 +325,9 @@ function ProjectNavItem({
                 : "bg-sidebar-accent/50 group-hover:bg-sidebar-accent"
             }`}
           >
-            {project.iconUrl ? (
+            {project.slug === "tuktuk-control" ? (
+              <img src={tuktukProjectMark} alt="" className="h-6 w-6 rounded-md bg-[#101012] p-0.5 object-contain" />
+            ) : project.iconUrl ? (
               <img
                 src={projectIconVariantUrl(project.iconUrl, "pwa-192.png")}
                 alt=""
@@ -954,7 +957,9 @@ function TopBar({
         </div>
       ) : (
       <Link to="/admin/proyectos" className="flex min-w-0 items-center gap-2 lg:hidden">
-        {project?.iconUrl ? (
+        {project?.slug === "tuktuk-control" ? (
+          <img src={tuktukProjectMark} alt="" className="h-7 w-7 rounded-lg bg-[#101012] p-0.5 object-contain" />
+        ) : project?.iconUrl ? (
           <img
             src={projectIconVariantUrl(project.iconUrl, "pwa-192.png")}
             alt=""

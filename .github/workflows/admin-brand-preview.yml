@@ -1,0 +1,17 @@
+name: Admin - identidad visual y variantes
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/admin/AppBrandingCard.tsx'
+      - 'src/lib/app-brand-preview.*'
+      - 'tests/admin_app_branding_contract.test.mjs'
+      - '.github/workflows/admin-brand-preview.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/admin_app_branding_contract.test.mjs

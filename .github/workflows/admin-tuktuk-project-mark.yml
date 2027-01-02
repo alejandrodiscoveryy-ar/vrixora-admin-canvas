@@ -1,0 +1,18 @@
+name: Admin - neutral TukTuk project mark
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/routes/admin.tsx'
+      - 'src/routes/admin.proyectos.index.tsx'
+      - 'src/features/admin/empresas-pilot/tuktuk-project-mark.svg'
+      - 'tests/admin_tuktuk_project_mark.test.mjs'
+      - '.github/workflows/admin-tuktuk-project-mark.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test tests/admin_tuktuk_project_mark.test.mjs
