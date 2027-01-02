@@ -626,7 +626,7 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
             }}
           />
           <details className="tuktuk-v3-secondary rounded-xl border border-slate-500/45 px-3 py-2">
-            <summary className="cursor-pointer text-xs text-muted-foreground">Introducir distancia manualmente</summary>
+            <summary className="min-h-11 cursor-pointer py-3 text-xs text-muted-foreground sm:min-h-0 sm:py-0">Introducir distancia manualmente</summary>
             <div className="mt-3">
               <MarketplacePricingLaboratoryV2
                 serviceCode={selectedService}
@@ -694,8 +694,8 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
                 <div className={`h-1 bg-gradient-to-r ${selectedVisual.strip}`} />
 
                 <div className="p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap sm:items-start">
+                    <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto">
                       <div
                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${vehicleVisual}`}
                       >
@@ -731,7 +731,7 @@ export default function MarketplacePricingSection({ projectId }: { projectId: st
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-8 w-8 shrink-0"
+                        className="h-11 w-11 shrink-0 sm:h-8 sm:w-8"
                         onClick={() => openTariff(selectedService, vehicleCategoryCode, tariff)}
                         aria-label={tariff ? "Editar tarifa" : "Configurar tarifa"}
                       >
