@@ -166,7 +166,7 @@ export default function AppBrandingCard({
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {pending ? <><Button type="button" size="sm" disabled={locked} onClick={() => save.mutate(pending)}><Save className="size-4" /> Guardar</Button>
                 <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => setDraft(null)}><X className="size-4" /> Descartar</Button></> :
-                <><Input id={inputId} type="file" className="sr-only" accept={key === "exterior" ? "image/png" : "image/png,image/webp"} disabled={!canManage || !assets.isSuccess || locked || Boolean(draft) || (key === "exterior" && !background)}
+                <><input id={inputId} type="file" className="sr-only" accept={key === "exterior" ? "image/png" : "image/png,image/webp"} disabled={!canManage || !assets.isSuccess || locked || Boolean(draft) || (key === "exterior" && !background)}
                   onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) upload.mutate({file, key, targetApp:app, revision:saved?.revision ?? 0}); }} />
                   <Button type="button" size="sm" variant="secondary" disabled={!canManage || !assets.isSuccess || locked || Boolean(draft) || (key === "exterior" && !background)} onClick={() => document.getElementById(inputId)?.click()}>
                     {locked ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />} Cambiar

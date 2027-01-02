@@ -655,7 +655,7 @@ export default function ConfiguracionSection({ projectId }: { projectId: string 
                   </div>
                   <div className="min-w-0 flex-1 space-y-2">
                     <p className="text-sm font-semibold text-text-primary">Logo completo</p>
-                    <Input
+                    <input
                       id="project-logo" type="file" accept="image/png,image/webp" className="sr-only"
                       onChange={(event) => {
                         const file = event.target.files?.[0];
@@ -690,7 +690,7 @@ export default function ConfiguracionSection({ projectId }: { projectId: string 
                   </div>
                   <div className="min-w-0 flex-1 space-y-2">
                     <p className="text-sm font-semibold text-text-primary">Icono maestro</p>
-                    <Input
+                    <input
                       id="project-favicon" type="file" accept="image/png" className="sr-only"
                       onChange={(event) => {
                         const file = event.target.files?.[0];
