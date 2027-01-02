@@ -49,13 +49,14 @@ function Basemap({project}:{project:NonNullable<ReturnType<typeof projection>>})
  return <><canvas ref={canvas} width={W} height={H} className="absolute inset-0 w-full h-full" style={{width:"100%",maxWidth:"100%"}} aria-hidden="true"/><span className="company-tracking-attribution absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">{ready?"Mapa local · © OpenStreetMap contributors":"Trazado sin fondo vial"}</span></>;
 }
 function CompanyMapSurface({project,config,children}:{project:NonNullable<ReturnType<typeof projection>>;config:CompanyApprovedMapConfig|null|undefined;children?:(xy:(p:TrackingPoint)=>number[])=>ReactNode}){
- const [remote,setRemote]=useState<CompanyMapProjector|null>(null),[failed,setFailed]=useState(false);
- const onProjection=useCallback((p:CompanyMapProjector|null)=>setRemote(()=>p),[]);
- const onUnavailable=useCallback(()=>{setRemote(null);setFailed(true)},[]);
- useEffect(()=>{setRemote(null);setFailed(false)},[config?.accessToken,config?.mapStyle]);
- const fallback=config===null||failed;
- const xy=(p:TrackingPoint)=>!fallback&&remote?remote(p)??project.xy(p):project.xy(p);
- return <>{fallback?<Basemap project={project}/>:config?<CompanyApprovedBasemap config={config} bounds={project} width={W} height={H} onProjection={onProjection} onUnavailable={onUnavailable}/>:<div className="absolute inset-0 bg-muted/60" aria-label="Cargando mapa base"/>}{!fallback&&!remote&&<span className="company-tracking-attribution absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">Cargando mapa base…</span>}{children?.(xy)}</>;
+ const configKey=config?config.mapStyle+"|"+config.accessToken:"", [remote,setRemote]=useState<{key:string;projector:CompanyMapProjector}|null>(null),[failedKey,setFailedKey]=useState<string|null>(null);
+ const onProjection=useCallback((p:CompanyMapProjector|null)=>setRemote(p?{key:configKey,projector:p}:null),[configKey]);
+ // Do not reset a synchronous constructor/WebGL failure in a parent effect.
+ const onUnavailable=useCallback(()=>{setRemote(null);setFailedKey(configKey)},[configKey]);
+ const fallback=config===null||!!config&&failedKey===configKey;
+ const readyProjector=remote?.key===configKey?remote.projector:null;
+ const xy=(p:TrackingPoint)=>!fallback&&readyProjector?readyProjector(p):project.xy(p);
+ return <>{fallback?<Basemap project={project}/>:config?<CompanyApprovedBasemap config={config} bounds={project} width={W} height={H} onProjection={onProjection} onUnavailable={onUnavailable}/>:<div className="absolute inset-0 bg-muted/60" aria-label="Cargando mapa base"/>}{!fallback&&!readyProjector&&<span className="company-tracking-attribution absolute bottom-1 right-2 bg-background/90 px-1 text-[10px] text-muted-foreground">Cargando mapa base…</span>}{children?.(xy)}</>;
 }
 function useMapExpansion(){
  const [expanded,setExpanded]=useState(false);

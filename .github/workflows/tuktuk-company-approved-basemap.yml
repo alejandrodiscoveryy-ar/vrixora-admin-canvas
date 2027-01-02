@@ -1,0 +1,22 @@
+name: Empresas approved basemap source boundary
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/features/empresas-candidate/CompanyApprovedBasemap.tsx'
+      - 'src/features/empresas-candidate/company-approved-basemap-model.ts'
+      - 'tests/company_approved_basemap.test.ts'
+      - '.github/workflows/tuktuk-company-approved-basemap.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun test tests/company_approved_basemap.test.ts
+      - run: ./node_modules/.bin/esbuild src/features/empresas-candidate/CompanyApprovedBasemap.tsx --bundle --platform=browser --format=esm --outdir=/tmp/company-map-check --splitting --jsx=automatic
