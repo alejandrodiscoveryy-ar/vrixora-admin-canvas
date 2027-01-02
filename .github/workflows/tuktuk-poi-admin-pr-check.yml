@@ -24,6 +24,7 @@ on:
       - 'tests/admin_operational_map_recovery_browser.mjs'
       - 'tests/admin_operational_map_real_local_browser.mjs'
       - 'tests/admin_operational_map_real_partial_browser.mjs'
+      - 'tests/admin_operational_map_real_imported_browser.mjs'
       - 'src/features/admin/operational-local-map-style.ts'
       - 'tests/operational-map-browser.vite.mjs'
       - 'tests/admin_map_hidden_polling.test.mjs'
@@ -89,4 +90,5 @@ jobs:
           for attempt in $(seq 1 30); do if curl --fail --silent http://127.0.0.1:4180/ >/dev/null; then break; fi; sleep 1; done
           node tests/admin_operational_map_real_local_browser.mjs
           node tests/admin_operational_map_real_partial_browser.mjs
+          node tests/admin_operational_map_real_imported_browser.mjs
           node --test tests/admin_service_card_toggle.test.mjs tests/admin_map_coverage_v3.test.mjs tests/marketplace_route_visual_style.test.mjs

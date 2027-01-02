@@ -668,20 +668,6 @@ function coordinatesAlmostEqual(first: Coordinate, second: Coordinate, tolerance
   return Math.abs(first[0] - second[0]) <= tolerance && Math.abs(first[1] - second[1]) <= tolerance;
 }
 
-// A geographic frame can be usable while nonessential tiles, glyphs or
-// application sources are still loading. Never require global map idle.
-function isGeographicSource(source: unknown) {
-  return typeof source === "string" && source.length > 0 && source !== MAP_SOURCE_POINTS && source !== MAP_SOURCE_ROUTES && source !== "havana-oadbl-roads";
-}
-function hasGeographicFrame(map: mapboxgl.Map) {
-  try { return map.queryRenderedFeatures().some(feature => isGeographicSource(feature.source ?? (feature.layer as { source?: string } | undefined)?.source)); }
-  catch { return false; }
-}
-type SourceProgress = { sourceId?: string; sourceDataType?: string; coord?: unknown };
-function hasGeographicTile(event: SourceProgress) {
-  return event.sourceDataType === "content" && Boolean(event.coord) && isGeographicSource(event.sourceId);
-}
-
 function addOperationalLayers(map: mapboxgl.Map) {
   if (!map.getSource(MAP_SOURCE_ROUTES)) {
     map.addSource(MAP_SOURCE_ROUTES, {
@@ -955,8 +941,8 @@ export default function MarketplaceOperationalMap({
   useEffect(() => { const sync = () => setNetworkOnline(navigator.onLine); window.addEventListener("online",sync);window.addEventListener("offline",sync);return()=>{window.removeEventListener("online",sync);window.removeEventListener("offline",sync);}; }, []);
   const mapUnavailable = !mapVisualReady && localMode && (mapLoadError || localStyle.isError);
   useEffect(() => {
-    if (mapConfig.isError && !mapConfig.isFetching && operationalReady && !localMode) setLocalMode(true);
-  }, [mapConfig.isError, mapConfig.isFetching, operationalReady, localMode]);
+    if (mapConfig.isError && !mapConfig.isFetching && operationalReady && !localMode && !mapConfig.data && !mapVisualReady) setLocalMode(true);
+  }, [mapConfig.isError, mapConfig.isFetching, operationalReady, localMode, mapConfig.data, mapVisualReady]);
   const retryInteractiveMap = useCallback(() => {
     setMapLoadError(false);
     setLocalMode(false);
@@ -979,12 +965,12 @@ export default function MarketplaceOperationalMap({
     const map = mapRef.current, local = selectedLocalStyle;
     if (!showLocal || !mapLoaded || !local || !map || remoteRetryCleanup.current || !navigator.onLine) return;
     const canvas = map.getCanvas();
-    let ended = false, watchdog = 0, styleReady = false, geographicTile = false;
+    let ended = false, watchdog = 0, styleReady = false;
     const detach = () => {
       if (ended) return;
       ended = true; window.clearTimeout(watchdog);
       map.off("idle", checkReady); map.off("render", checkReady);
-      map.off("style.load", retryStyleReady); map.off("sourcedata", retrySourceProgress);
+      map.off("style.load", retryStyleReady);
       remoteRetryCleanup.current = null;
     };
     const finish = (success: boolean) => {
@@ -1002,12 +988,12 @@ export default function MarketplaceOperationalMap({
       setRetryingRemote(false);
     };
     const retryStyleReady = () => { styleReady = true; };
-    const retrySourceProgress = (event: SourceProgress) => { if (hasGeographicTile(event)) geographicTile = true; };
     const checkReady = () => {
       if (ended || mapRef.current !== map || !styleReady) return;
-      // A real rendered geographic feature or a rendered frame with a loaded
-      // geographic tile suffices. Other pending tiles must not hide a usable map.
-      if (geographicTile || hasGeographicFrame(map)) finish(true);
+      // Studio basemaps may import private layers that queryRenderedFeatures
+      // cannot enumerate. SDK style.load followed by render is authoritative;
+      // secondary tile and overlay failures do not revoke the loaded style.
+      finish(true);
     };
     remoteRetryCleanup.current = detach;
     setRetryingRemote(true);
@@ -1024,7 +1010,7 @@ export default function MarketplaceOperationalMap({
     mapboxgl.accessToken = config.accessToken;
     const url = config.mapStyle.startsWith("mapbox://styles/") ? config.mapStyle : `mapbox://styles/${config.mapStyle}`;
     try {
-      map.on("style.load", retryStyleReady); map.on("sourcedata", retrySourceProgress);
+      map.on("style.load", retryStyleReady);
       map.on("idle", checkReady); map.on("render", checkReady);
       map.setStyle(url, { diff: false });
 
@@ -1398,7 +1384,6 @@ export default function MarketplaceOperationalMap({
     let stylePrepared = false;
     let styleNeedsSync = false;
     let someStyleProgress = false;
-    let geographicTile = false;
     let firstRenderArmed = false;
 
     const prepareStyle = () => {
@@ -1424,7 +1409,9 @@ export default function MarketplaceOperationalMap({
         return;
       }
       if (!stylePrepared) return;
-      if (local ? !map.isStyleLoaded() : !(geographicTile || hasGeographicFrame(map))) return;
+      // The approved Studio style can render imported layers without exposing
+      // source IDs or features. Never wait for every nonessential tile.
+      if (local && !map.isStyleLoaded()) return;
       ready = true;
       setMapLoadError(false);
       setMapVisualReady(true);
@@ -1450,7 +1437,6 @@ export default function MarketplaceOperationalMap({
     // the readiness watchdog handles genuine startup failures.
     const captureMapError = () => undefined;
     const captureStyleProgress = (event: { dataType?: string }) => { if (event.dataType === "style") someStyleProgress = true; };
-    const captureSourceProgress = (event: SourceProgress) => { if (hasGeographicTile(event)) geographicTile = true; };
 
     const initialize = () => {
       if (disposed || initializationFailed || mapRef.current) {
@@ -1504,7 +1490,6 @@ export default function MarketplaceOperationalMap({
 
       map.on("style.load", prepareStyle);
       map.on("styledata", captureStyleProgress);
-      map.on("sourcedata", captureSourceProgress);
       map.on("render", markReady);
       map.on("load", revealOnFirstRender);
       map.on("idle", markReady);
@@ -1518,7 +1503,6 @@ export default function MarketplaceOperationalMap({
 
       const failStartup = () => {
         if (disposed || !map || mapRef.current !== map || ready) return;
-        markReady(); if (ready) return;
         map.resize(); map.triggerRepaint();
         if (!local) setLocalMode(true);
         else setMapLoadError(true);
@@ -1586,7 +1570,6 @@ export default function MarketplaceOperationalMap({
       if (map) {
         map.off("style.load", prepareStyle);
         map.off("styledata", captureStyleProgress);
-        map.off("sourcedata", captureSourceProgress);
         map.off("render", markReady);
         map.off("load", revealOnFirstRender);
         map.off("idle", markReady);
