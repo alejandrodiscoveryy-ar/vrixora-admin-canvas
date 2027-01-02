@@ -826,7 +826,7 @@ export default function MarketplaceOperationalMap({
   const [customerDetailsJobId, setCustomerDetailsJobId] = useState<string | null>(null);
   const [mapLoaded, setMapLoaded] = useState(false);
   const [mapInitNonce, setMapInitNonce] = useState(0);
-  const [mapLoadError, setMapLoadError] = useState<string | null>(null);
+  const [mapLoadError, setMapLoadError] = useState(false);
   const [mapViewportHeight, setMapViewportHeight] = useState<number | null>(null);
   const [driverListMode, setDriverListMode] = useState<"working" | "resting">("working");
   const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
@@ -913,6 +913,21 @@ export default function MarketplaceOperationalMap({
     staleTime: 15 * 60_000,
     retry: 1,
   });
+
+  const mapUnavailable = !mapLoaded && (mapLoadError || mapConfig.isError);
+  const retryInteractiveMap = useCallback(() => {
+    mapInitRetryRef.current = 0;
+    setMapLoadError(false);
+    if (mapConfig.isError || !mapConfig.data) void mapConfig.refetch();
+    setMapInitNonce((value) => value + 1);
+  }, [mapConfig.isError, mapConfig.data, mapConfig.refetch]);
+
+  // Recover once on a real network reconnection; no polling or background retries.
+  useEffect(() => {
+    if (!isVisible || !mapUnavailable) return;
+    window.addEventListener("online", retryInteractiveMap);
+    return () => window.removeEventListener("online", retryInteractiveMap);
+  }, [isVisible, mapUnavailable, retryInteractiveMap]);
 
   const driverAvatars = useQuery({
     queryKey: ["marketplace-operational-driver-avatars", projectId],
@@ -1022,10 +1037,13 @@ export default function MarketplaceOperationalMap({
   });
 
   const staticFallback = useQuery({
-    queryKey: ["marketplace-operational-map-static-fallback", projectId, routeKey],
+    queryKey: ["marketplace-operational-map-static-fallback", projectId, routeKey, layers.routes],
     queryFn: () => getMarketplaceOperationalStaticMap(projectId, { showRoutes: layers.routes }),
-    enabled: isVisible && !focusedJobId && Boolean(operational.data && mapConfig.isError),
+    enabled: isVisible && !focusedJobId && Boolean(operational.data && mapUnavailable),
     staleTime: 20_000,
+    retry: 1,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   const selectedJob = useMemo(
@@ -1198,6 +1216,7 @@ export default function MarketplaceOperationalMap({
     let initTimer = 0;
     let watchdog = 0;
     let ready = false;
+    let initializationFailed = false;
 
     const settleMap = () => {
       if (disposed || !map || mapRef.current !== map) {
@@ -1225,7 +1244,6 @@ export default function MarketplaceOperationalMap({
 
     let stylePrepared = false;
     let firstRenderArmed = false;
-    let lastMapError: string | null = null;
 
     const prepareStyle = () => {
       if (disposed || !map || mapRef.current !== map) {
@@ -1249,7 +1267,7 @@ export default function MarketplaceOperationalMap({
       ready = true;
 
       mapInitRetryRef.current = 0;
-      setMapLoadError(null);
+      setMapLoadError(false);
 
       window.requestAnimationFrame(() => {
         if (!disposed && map && mapRef.current === map) {
@@ -1271,19 +1289,13 @@ export default function MarketplaceOperationalMap({
       map.triggerRepaint();
     };
 
-    const captureMapError = (event: unknown) => {
-      const candidate = (event as { error?: unknown }).error;
-
-      lastMapError =
-        candidate instanceof Error
-          ? candidate.message
-          : candidate
-            ? String(candidate)
-            : "Error de carga de Mapbox";
-    };
+    // Mapbox provider errors may include complete request URLs and access tokens.
+    // Do not store, stringify, render or log them. A tile error is not fatal;
+    // the readiness watchdog handles genuine startup failures.
+    const captureMapError = () => undefined;
 
     const initialize = () => {
-      if (disposed || mapRef.current) {
+      if (disposed || initializationFailed || mapRef.current) {
         return;
       }
 
@@ -1307,18 +1319,25 @@ export default function MarketplaceOperationalMap({
         ? config.mapStyle
         : `mapbox://styles/${config.mapStyle}`;
 
-      map = new mapboxgl.Map({
-        container: current,
-        style: mapStyleUrl,
-        center: [-82.3666, 23.1136],
-        zoom: 11,
-        attributionControl: false,
-      });
+      try {
+        map = new mapboxgl.Map({
+          container: current,
+          style: mapStyleUrl,
+          center: [-82.3666, 23.1136],
+          zoom: 11,
+          attributionControl: false,
+        });
+      } catch {
+        // A synchronous WebGL/SDK failure must also preserve the agenda and retry.
+        initializationFailed = true;
+        setMapLoadError(true);
+        return;
+      }
 
       mapRef.current = map;
 
       setMapLoaded(false);
-      setMapLoadError(null);
+      setMapLoadError(false);
 
       map.addControl(new mapboxgl.NavigationControl({ showCompass: true }), "bottom-left");
 
@@ -1357,16 +1376,12 @@ export default function MarketplaceOperationalMap({
           }
 
           setMapLoaded(false);
-          setMapLoadError(null);
+          setMapLoadError(false);
           setMapInitNonce((value) => value + 1);
           return;
         }
 
-        setMapLoadError(
-          lastMapError
-            ? `Mapbox no pudo completar la carga: ${lastMapError}`
-            : "El mapa no completó su carga inicial.",
-        );
+        setMapLoadError(true);
       }, 12_000);
     };
 
@@ -2498,58 +2513,43 @@ export default function MarketplaceOperationalMap({
             </div>
 
             {mapConfig.data ? (
-              <>
-                <div ref={mapNodeRef} className="absolute inset-0 h-full w-full" />
-
-                {!mapLoaded && mapLoadError ? (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/78 px-6 text-center backdrop-blur-sm">
-                    <div className="rounded-[22px] border border-amber-400/20 bg-background/75 px-6 py-5 shadow-[0_20px_60px_-38px_rgba(251,191,36,0.65)]">
-                      <MapPin className="mx-auto h-7 w-7 text-amber-300" />
-
-                      <p className="mt-3 text-sm font-semibold text-foreground">
-                        El mapa necesita reintentarse
-                      </p>
-
-                      <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-                        {mapLoadError}
-                      </p>
-
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="pointer-events-auto mt-4"
-                        onClick={() => {
-                          mapInitRetryRef.current = 0;
-                          setMapLoadError(null);
-                          setMapInitNonce((value) => value + 1);
-                        }}
-                      >
-                        <RefreshCw className="mr-2 h-3.5 w-3.5" />
-                        Reintentar mapa
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </>
+              <div ref={mapNodeRef} className="absolute inset-0 h-full w-full" />
             ) : mapConfig.isLoading ? (
               <div className="flex h-full min-h-[420px] items-center justify-center">
                 <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
               </div>
-            ) : staticFallback.data && !focusedJobId ? (
-              <img
-                src={staticFallback.data.dataUrl}
-                alt="Mapa operativo de TukTuk Marketplace"
-                className="h-full min-h-[420px] w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full min-h-[420px] flex-col items-center justify-center px-6 text-center">
-                <MapPin className="h-10 w-10 text-orange-300" />
-                <p className="mt-3 font-semibold text-foreground">Mapa interactivo no disponible</p>
-                <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                  {focusedJobId ? "El mapa estático de toda la flota no se muestra durante el enfoque. Los detalles del servicio siguen disponibles." : "Los datos operativos siguen visibles en el panel lateral."}
-                </p>
+            ) : null}
+
+            {mapUnavailable ? (
+              <div className="absolute inset-0 z-10 flex min-w-0 items-center justify-center overflow-hidden px-4 text-center">
+                {staticFallback.data && !focusedJobId ? (
+                  <img
+                    src={staticFallback.data.dataUrl}
+                    alt="Vista estática general del mapa operativo de TukTuk"
+                    className="absolute inset-0 h-full w-full object-contain"
+                  />
+                ) : (
+                  <div className="absolute inset-0 bg-background/90 backdrop-blur-sm" />
+                )}
+                <div role="status" className={`relative w-full min-w-0 max-w-sm rounded-[22px] border border-amber-400/20 bg-background/95 px-4 py-4 shadow-lg ${staticFallback.data && !focusedJobId ? "mt-auto mb-4" : ""}`}>
+                  <MapPin className="mx-auto h-7 w-7 text-amber-300" />
+                  <p className="mt-2 text-sm font-semibold text-foreground">Mapa interactivo no disponible</p>
+                  <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
+                    {focusedJobId
+                      ? "El mapa estático general no se muestra al enfocar un servicio. Los detalles siguen disponibles en la agenda."
+                      : staticFallback.data
+                        ? "Vista estática general de respaldo. No refleja los filtros ni las posiciones en tiempo real."
+                        : staticFallback.isFetching
+                          ? "Intentando cargar una vista estática de respaldo. Los datos operativos siguen disponibles en la agenda."
+                          : "No se pudo cargar el mapa. Los datos operativos siguen disponibles en la agenda."}
+                  </p>
+                  <Button size="sm" variant="outline" className="pointer-events-auto mt-3 max-w-full" onClick={retryInteractiveMap}>
+                    <RefreshCw className="mr-2 h-3.5 w-3.5" />
+                    Reintentar mapa
+                  </Button>
+                </div>
               </div>
-            )}
+            ) : null}
             <div
               className="pointer-events-none absolute inset-y-3 right-3 z-30 flex min-h-0 items-stretch"
               style={{ width: panelOpen ? (agendaTab === "drivers" ? "min(342px, calc(100% - 24px))" : "min(420px, calc(100% - 24px))") : "44px" }}
