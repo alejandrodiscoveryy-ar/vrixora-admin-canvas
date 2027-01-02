@@ -51,6 +51,8 @@ for(const v of variants)await upload(ex.replace(/\.png$/,"")+"/"+v+".png");
 await save("conductor","exterior",ex);
 const mascot=await prep("conductor","mascot");await upload(mascot);await save("conductor","mascot",mascot);
 const pending=await prep("cliente","startup");await upload(pending);
+for(let i=0;i<7;i++)await prep("conductor","startup");
+await assert.rejects(prep("conductor","startup"),/BRAND_UPLOAD_LIMIT/);
 await role(owner);await grant(false);
 await role(actor);await assert.rejects(save("cliente","startup",pending),/BRAND_ACCESS_DENIED/);await assert.rejects(prep("cliente","startup"),/BRAND_ACCESS_DENIED/);
 await root();assert.equal(Number((await db.query("select count(*) from public.audit_events")).rows[0].count),3);
