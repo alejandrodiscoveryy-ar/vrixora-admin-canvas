@@ -104,7 +104,7 @@ export default function AppBrandingCard({
   });
 
   const locked = upload.isPending || save.isPending;
-  const available = ASSETS.filter(({key}) => app !== "vrixora" || key !== "mascot");
+  const available = ASSETS.filter(({key}) => app !== "vrixora" || key === "exterior" || key === "logo");
   const fallback = (key: AssetKey) => {
     if (app === "conductor") return key === "logo" ? legacyLogo : legacyIcon;
     if (app === "cliente") return key === "exterior" ? CLIENT_ICON : "";
@@ -138,7 +138,7 @@ export default function AppBrandingCard({
               </div>
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm font-semibold text-text-primary">{title}</p>
-                <p className="text-xs text-text-secondary">{pending ? "Vista previa sin guardar" : saved ? "Personalizado" : "Identidad actual"}</p>
+                <p className="text-xs text-text-secondary">{pending ? "Vista previa sin guardar" : saved ? "Personalizado" : source ? "Identidad actual" : key === "mascot" ? "Sin configurar" : "Diseño integrado"}</p>
                 <p className="text-xs text-text-secondary">{note}</p>
               </div>
             </div>

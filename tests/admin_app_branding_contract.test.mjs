@@ -12,7 +12,7 @@ test("Identidades independientes, recursos diferenciados y sin mutación del mas
   assert.match(ui,/target_app_key: pending\.app, target_asset_key: pending\.key/);
   assert.match(ui,/expected_revision: pending\.revision/);
   assert.match(ui,/key === "exterior" \? "favicon" : "logo"/);
-  assert.match(ui,/app !== "vrixora" \|\| key !== "mascot"/);
+  assert.match(ui,/app !== "vrixora" \|\| key === "exterior" \|\| key === "logo"/);
   assert.match(config,/isMarketplaceReferralProgram \? <AppBrandingCard/);
 });
 test("Aislamiento de la escritura y recursos de Storage aprobados",()=>{

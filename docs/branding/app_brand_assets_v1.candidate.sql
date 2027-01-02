@@ -9,7 +9,7 @@ create table app_private.app_brand_assets_v1 (
   revision bigint not null default 1 check (revision > 0),
   updated_at timestamptz not null default now(),
   primary key (project_id, app_key, asset_key),
-  check (app_key <> 'vrixora' or asset_key <> 'mascot')
+  check (app_key <> 'vrixora' or asset_key in ('exterior','logo'))
 );
 alter table app_private.app_brand_assets_v1 enable row level security;
 revoke all on app_private.app_brand_assets_v1 from public, anon, authenticated;
@@ -59,7 +59,7 @@ begin
   end if;
   if target_app_key is null or target_app_key not in ('vrixora','cliente','conductor')
      or target_asset_key is null or target_asset_key not in ('exterior','logo','startup','mascot')
-     or (target_app_key = 'vrixora' and target_asset_key = 'mascot')
+     or (target_app_key = 'vrixora' and target_asset_key not in ('exterior','logo'))
      or expected_revision is null or expected_revision < 0 then
     raise exception 'INVALID_BRAND_SCOPE' using errcode='22023';
   end if;
