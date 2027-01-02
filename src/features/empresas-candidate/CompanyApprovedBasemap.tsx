@@ -15,9 +15,6 @@ type Props={
  onProjection:(value:CompanyMapProjector|null)=>void;
  onUnavailable?:()=>void;
 };
-function hasGeography(map:mapboxgl.Map){
- try{return map.queryRenderedFeatures().some(feature=>typeof feature.source==="string"&&feature.source.length>0)}catch{return false}
-}
 /** Basemap only. The route, GPS, stop and contact overlay remains local SVG.
  * No private features, geolocation APIs, remote route API or geocoding here.
  * Mapbox map-load usage accounting still applies to the authorized public map.
@@ -32,7 +29,7 @@ export function CompanyApprovedBasemap({config,bounds,width,height,onProjection,
   callback.current(null);setVisible(false);
   const container=node.current;
   if(!token||!style||!container||!validCompanyMapBounds(frame.current.bounds)){unavailable.current?.();return}
-  let map:mapboxgl.Map|null=null,disposed=false,ready=false,failed=false,geographic=false,timeout=0;
+  let map:mapboxgl.Map|null=null,disposed=false,ready=false,failed=false,styleReady=false,timeout=0;
   let observer:ResizeObserver|null=null,sdk:typeof mapboxgl|null=null,lastFrame="";
   const publish=()=>{
    const current=map;if(disposed||failed||!current||!ready)return;
@@ -49,7 +46,7 @@ export function CompanyApprovedBasemap({config,bounds,width,height,onProjection,
    try{current?.remove()}catch{/* no provider URL or token in logs */}
   };
   const reveal=()=>{
-   if(disposed||failed||!map||ready||!(geographic||hasGeography(map)))return;
+   if(disposed||failed||!map||ready||!styleReady)return;
    ready=true;window.clearTimeout(timeout);setVisible(true);publish();
   };
   const resizeAndFit=()=>{
@@ -73,13 +70,15 @@ export function CompanyApprovedBasemap({config,bounds,width,height,onProjection,
      transformRequest:(url,resourceType)=>({url:companyBasemapResourceAllowed(url,resourceType)?url:"data:application/octet-stream,"}),
     });
     map.on("error",()=>{/* no provider URL/token logging; watchdog handles startup */});
-    map.on("sourcedata",event=>{const source=event as {sourceId?:string;sourceDataType?:string;coord?:unknown};if(source.sourceDataType==="content"&&source.coord&&source.sourceId)geographic=true});
-    map.on("render",reveal);map.on("idle",reveal);
+    // Imported Studio basemaps render layers that the parent style cannot enumerate.
+    // As with Radar, a style.load followed by a rendered frame is authoritative.
+    map.on("style.load",()=>{styleReady=true});
+    map.on("render",reveal);
     map.on("webglcontextlost",fail);
     resizeAndFit();
    }catch{fail()}
   };
-  timeout=window.setTimeout(()=>{if(!ready){reveal();if(!ready)fail()}},15000);
+  timeout=window.setTimeout(()=>{if(!ready)fail()},15000);
   syncRef.current=()=>{if(map)resizeAndFit();else initialize()};
   if(typeof ResizeObserver==="undefined"){fail();return}
   observer=new ResizeObserver(()=>syncRef.current?.());observer.observe(container);

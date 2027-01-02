@@ -23,7 +23,7 @@ export function companyMapViewBoxPoint(x:number,y:number,cssWidth:number,cssHeig
  const scale=Math.min(cssWidth/width,cssHeight/height);
  return [(x-(cssWidth-width*scale)/2)/scale,(y-(cssHeight-height*scale)/2)/scale];
 }
-const RESOURCE_TYPES=new Set(["Style","Source","Tile","Glyphs","SpriteImage","SpriteJSON"]);
+const RESOURCE_TYPES=new Set(["Style","Source","Tile","Glyphs","SpriteImage","SpriteJSON","Iconset"]);
 /** No arbitrary third-party sources, remote geocoding or routing APIs. */
 export function companyBasemapResourceAllowed(url:string,type:unknown){
  if(!RESOURCE_TYPES.has(String(type)))return false;
@@ -31,6 +31,11 @@ export function companyBasemapResourceAllowed(url:string,type:unknown){
   const u=new URL(url);
   if(u.protocol!=="https:"||u.port||u.username||u.password)return false;
   const host=u.hostname==="api.mapbox.com"||u.hostname==="tiles.mapbox.com"||/^[a-d]\.tiles\.mapbox\.com$/.test(u.hostname);
-  return host&&(/^\/(styles|fonts)\/v1\//.test(u.pathname)||/^\/v4\//.test(u.pathname)||/^\/tiles\/v4\//.test(u.pathname));
+  if(!host)return false;
+  // Mapbox GL 3.32 Studio imports fetch the iconset protobuf separately.
+  if(type==="Iconset")return /^\/styles\/v1\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/iconset\.pbf$/.test(u.pathname);
+  // The SDK normalizes standard raster and raster-array tile requests to these tile-only prefixes.
+  if(type==="Tile"&&/^\/(raster|rasterarrays)\/v1\//.test(u.pathname))return true;
+  return /^\/(styles|fonts)\/v1\//.test(u.pathname)||/^\/v4\//.test(u.pathname)||/^\/tiles\/v4\//.test(u.pathname);
  }catch{return false}
 }

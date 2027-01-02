@@ -63,6 +63,7 @@ jobs:
           export TRACKING_SCREENSHOTS="$RUNNER_TEMP/tracking-screenshots"
           node tests/company_tracking_focus_browser.mjs
           node tests/company_tracking_approved_fallback_browser.mjs
+          node tests/company_tracking_approved_imported_browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
