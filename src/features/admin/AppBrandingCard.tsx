@@ -104,10 +104,12 @@ export default function AppBrandingCard({
   });
 
   const locked = upload.isPending || save.isPending;
-  const available = ASSETS.filter(({key}) => app !== "vrixora" || key === "exterior" || key === "logo");
+  const available = ASSETS.filter(({key}) =>
+    app === "vrixora" ? key === "exterior" || key === "logo" :
+    app === "cliente" ? key !== "mascot" : true);
   const fallback = (key: AssetKey) => {
     if (app === "conductor") return key === "logo" ? legacyLogo : legacyIcon;
-    if (app === "cliente") return key === "exterior" ? CLIENT_ICON : "";
+    if (app === "cliente") return key === "exterior" || key === "startup" ? CLIENT_ICON : "";
     return key === "exterior" ? VRIXORA_ICON : key === "logo" ? VRIXORA_LOGO : "";
   };
 
