@@ -833,7 +833,7 @@ function MobileDrawer({
       <SheetContent
         side="left"
         data-admin-reference-drawer="graphite"
-        className="w-[82vw] max-w-[22rem] p-0 max-md:pb-[calc(env(safe-area-inset-bottom)+1rem)]"
+        className="w-[82vw] max-w-[22rem] p-0 max-md:pb-[calc(env(safe-area-inset-bottom)+1rem)] [&>button:first-child]:flex [&>button:first-child]:size-11 [&>button:first-child]:items-center [&>button:first-child]:justify-center"
       >
         <SheetHeader className="border-b border-sidebar-border/80 px-5 pb-4 pt-5 text-left">
           <SheetTitle className="flex items-center gap-3">

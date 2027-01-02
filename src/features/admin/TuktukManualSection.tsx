@@ -95,7 +95,7 @@ export default function TuktukManualSection({ projectId }: { projectId: string }
         <h2 className="text-lg font-semibold">{MANUAL_LABELS[activeKey]}</h2>
         {versions.length > 0 ? <div className="flex flex-wrap items-center gap-3">
           <label htmlFor="manual-version" className="text-sm font-medium">Historial de versiones</label>
-          <select id="manual-version" aria-label="Historial de versiones" className="rounded-lg border bg-background px-3 py-2 text-sm" value={activeVersion} onChange={event => setVersionByKey(previous => ({ ...previous, [activeKey]: event.target.value }))}>
+          <select id="manual-version" aria-label="Historial de versiones" className="min-w-0 w-full max-w-full rounded-lg border bg-background px-3 py-2 text-sm sm:w-auto" value={activeVersion} onChange={event => setVersionByKey(previous => ({ ...previous, [activeKey]: event.target.value }))}>
             {versions.map((version, index) => <option key={version.version} value={version.version}>Versión {version.version} · {version.updated_at}{index === 0 ? " (vigente)" : " (histórica)"}</option>)}
           </select>
           {manual.data && <p className="text-sm">Versión {manual.data.version} · {manual.data.updated_at}</p>}

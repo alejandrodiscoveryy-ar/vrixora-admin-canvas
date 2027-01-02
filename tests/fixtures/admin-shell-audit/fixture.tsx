@@ -1,0 +1,26 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {createRootRoute,createRoute,createRouter,RouterProvider,Outlet} from '@tanstack/react-router';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {Route as admin} from '@/routes/admin';
+import {Route as login} from '@/routes/admin.login';
+import {Route as projects} from '@/routes/admin.proyectos.index';
+import {Route as project} from '@/routes/admin.proyectos.$id';
+import {Route as landing} from '@/routes/admin.proyectos.$id.index';
+import {ResumenPage} from '@/routes/admin.proyectos.$id.index';
+import SystemHealthSection from '@/features/admin/SystemHealthSection';
+import TuktukManualSection from '@/features/admin/TuktukManualSection';
+import {useParams} from '@tanstack/react-router';
+function AuditSection(){const {id,section}=useParams({strict:false}) as {id:string,section:string};return section==='salud'?<SystemHealthSection/>:section==='manual-procedimientos'?<TuktukManualSection projectId={id}/>:<ResumenPage id={id}/>;}
+import '@/styles.css';
+const tree=createRootRoute({component:Outlet});
+const adminR=createRoute({getParentRoute:()=>tree,path:'admin',component:admin.options.component});
+const loginR=createRoute({getParentRoute:()=>adminR,path:'login',component:login.options.component});
+const projectsR=createRoute({getParentRoute:()=>adminR,path:'proyectos',component:Outlet});
+const projectListR=createRoute({getParentRoute:()=>projectsR,path:'/',component:projects.options.component});
+const projectR=createRoute({getParentRoute:()=>projectsR,path:'$id',component:project.options.component});
+const landingR=createRoute({getParentRoute:()=>projectR,path:'/',component:landing.options.component});
+const sectionR=createRoute({getParentRoute:()=>projectR,path:'$section',component:AuditSection});
+const router=createRouter({routeTree:tree.addChildren([adminR.addChildren([loginR,projectsR.addChildren([projectListR,projectR.addChildren([landingR,sectionR])])])])});
+const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><RouterProvider router={router}/></QueryClientProvider>);

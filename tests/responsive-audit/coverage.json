@@ -1,0 +1,389 @@
+{
+  "basis": "Admin main 0d77d1017b147870c8b4ad66df1e853c98476474 (inventory; runtime evidence recorded separately)",
+  "viewports": [
+    {
+      "width": 360,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 430,
+      "height": 932
+    },
+    {
+      "width": 1440,
+      "height": 900
+    }
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "rules": {
+    "production": "navigation, reading, opening/closing existing views, filters, search only; do not save, dispatch, debit, credit, invite, authorize or change configuration",
+    "fixtures": "use invented records for write-path forms and mutations; verify no real backend",
+    "statuses": [
+      "pending",
+      "pass",
+      "fail",
+      "blocked",
+      "not-applicable"
+    ],
+    "evidence": "viewport, theme, exact route/component, read-only/sample, interactions, screenshots if safe, issue and PR; no sensitive text in metrics Geometry alone is not functional approval."
+  },
+  "groups": [
+    {
+      "id": "shell",
+      "screens": [
+        {
+          "id": "login",
+          "path": "/admin/login",
+          "check": [
+            "Google sign-in button visible",
+            "narrow/keyboard",
+            "no real sign-in during fixture"
+          ]
+        },
+        {
+          "id": "projects",
+          "path": "/admin/proyectos/",
+          "check": [
+            "project rows/cards",
+            "active project icon",
+            "search/navigation"
+          ]
+        },
+        {
+          "id": "general",
+          "section": "panel-general",
+          "check": [
+            "summary cards",
+            "navigation"
+          ]
+        },
+        {
+          "id": "pulse",
+          "section": "trabajos",
+          "view": "resumen",
+          "fixture": "admin_pulso_dashboard_browser.mjs",
+          "check": [
+            "3 blocks",
+            "metric links"
+          ]
+        },
+        {
+          "id": "health",
+          "section": "salud",
+          "check": [
+            "health alerts",
+            "charts",
+            "scroll"
+          ]
+        },
+        {
+          "id": "manual",
+          "section": "manual-procedimientos",
+          "check": [
+            "navigation/reading",
+            "expand sections"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "operations",
+      "screens": [
+        {
+          "id": "jobs",
+          "section": "trabajos",
+          "view": "trabajos",
+          "check": [
+            "filters and search",
+            "job card",
+            "job 360 read-only",
+            "status badges",
+            "reservations list",
+            "share controls"
+          ]
+        },
+        {
+          "id": "care",
+          "section": "trabajos",
+          "view": "atencion",
+          "fixture": [
+            "admin_care_manual_browser.mjs",
+            "admin_care_immediate_v2_browser.mjs",
+            "admin_care_comfort_browser.mjs",
+            "admin_open_scheduled_browser.mjs",
+            "admin_reservation_clock_browser.mjs"
+          ],
+          "check": [
+            "client fields",
+            "origin/destination",
+            "quote form",
+            "time/keyboard",
+            "accept/assign controls preview only"
+          ]
+        },
+        {
+          "id": "radar",
+          "section": "trabajos",
+          "view": "mapa",
+          "fixture": "admin_operational_map_real_imported_browser.mjs",
+          "check": [
+            "approved Mapbox",
+            "drivers default ON",
+            "agenda",
+            "layers",
+            "fullscreen",
+            "focus and restore"
+          ]
+        },
+        {
+          "id": "incidents",
+          "section": "trabajos",
+          "view": "incidencias",
+          "check": [
+            "filters",
+            "detail modal",
+            "state clear"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "people",
+      "screens": [
+        {
+          "id": "drivers",
+          "section": "trabajos",
+          "view": "conductores",
+          "check": [
+            "search/filter/list",
+            "driver 360",
+            "documents/profile",
+            "GPS map link",
+            "no verification mutation"
+          ]
+        },
+        {
+          "id": "customers",
+          "section": "trabajos",
+          "view": "clientes",
+          "check": [
+            "filter/list",
+            "customer 360/read-only history"
+          ]
+        },
+        {
+          "id": "app-users",
+          "section": "clientes",
+          "check": [
+            "search/list",
+            "customer 360 child route"
+          ]
+        },
+        {
+          "id": "customer-360",
+          "path_template": "/admin/proyectos/{project}/clientes/{authorizedClient}",
+          "check": [
+            "tabs",
+            "cards",
+            "history tables"
+          ]
+        },
+        {
+          "id": "labels",
+          "section": "etiquetas",
+          "check": [
+            "labels/filter list",
+            "do not mutate tags"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finance",
+      "screens": [
+        {
+          "id": "wallets",
+          "section": "trabajos",
+          "view": "billeteras",
+          "check": [
+            "balances",
+            "search",
+            "detail safely"
+          ]
+        },
+        {
+          "id": "recharges",
+          "section": "trabajos",
+          "view": "recargas",
+          "check": [
+            "status/filter",
+            "receipt dialog read-only",
+            "no approve/reject"
+          ]
+        },
+        {
+          "id": "payments",
+          "section": "pagos",
+          "check": [
+            "amount columns",
+            "dialogs",
+            "no payment"
+          ]
+        },
+        {
+          "id": "licenses",
+          "section": "licencias",
+          "check": [
+            "license list, detail",
+            "permission"
+          ]
+        },
+        {
+          "id": "pricing",
+          "section": "planes",
+          "check": [
+            "global/passenger/cargo/courier",
+            "tariff cards",
+            "curve",
+            "schedule",
+            "simulation shared map",
+            "editor preview"
+          ]
+        },
+        {
+          "id": "analytics",
+          "section": "rendimiento",
+          "check": [
+            "charts",
+            "date filters",
+            "overflow"
+          ]
+        },
+        {
+          "id": "commercial",
+          "section": "comercial",
+          "check": [
+            "cards, campaign list",
+            "no publish"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "screens": [
+        {
+          "id": "operational-settings",
+          "section": "trabajos",
+          "view": "configuracion",
+          "check": [
+            "Centro de pruebas",
+            "Radar",
+            "Provincia",
+            "Cancelaciones",
+            "no sends/saves"
+          ]
+        },
+        {
+          "id": "settings-general",
+          "section": "configuracion",
+          "check": [
+            "brand cards",
+            "settings sections",
+            "no upload/change"
+          ]
+        },
+        {
+          "id": "employees",
+          "section": "empleados",
+          "check": [
+            "directory",
+            "permissions view",
+            "no grant"
+          ]
+        },
+        {
+          "id": "communications",
+          "section": "comunicados",
+          "check": [
+            "cards, editor preview",
+            "no send"
+          ]
+        },
+        {
+          "id": "integrations",
+          "section": "integraciones",
+          "check": [
+            "maps/routing",
+            "credential modal dimensions (do not read/show secrets)",
+            "no changes"
+          ]
+        },
+        {
+          "id": "audit",
+          "section": "auditoria",
+          "check": [
+            "filters",
+            "event rows/details"
+          ]
+        },
+        {
+          "id": "owner-operator",
+          "path": "/admin/operador",
+          "check": [
+            "grant summaries and review",
+            "no permission changes"
+          ]
+        },
+        {
+          "id": "operator-console",
+          "path": "/operador",
+          "check": [
+            "scoped console and fields",
+            "no command execution"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "companies",
+      "screens": [
+        {
+          "id": "companies-admin",
+          "section": "empresas",
+          "check": [
+            "compact directory",
+            "Ficha360 resumen/servicios/mapa/finanzas",
+            "access",
+            "no invitation or journal edits"
+          ]
+        },
+        {
+          "id": "company-portal",
+          "path": "/empresas",
+          "check": [
+            "authorized portal only",
+            "intake drafts in fixture",
+            "tracking/route details"
+          ]
+        },
+        {
+          "id": "own-fleet",
+          "path": "/empresas_/flota",
+          "check": [
+            "route planning",
+            "vehicles and evidence",
+            "fixtures only"
+          ]
+        }
+      ]
+    }
+  ]
+}
