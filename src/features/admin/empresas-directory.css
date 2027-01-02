@@ -342,3 +342,43 @@
  .empresas-directory .company-summary-layout{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
  .empresas-directory .company-summary-side{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:start}
 }
+
+/* Ficha 360: clear but restrained visual families. Actual finance/outcome
+   values remain unchanged. Each section owns a readable accent and a distinct
+   background, including the dark palette; labels remain neutral. */
+.empresas-directory .company-summary-identity{--section-tone:#216579;--section-bg:#edf6f8;--section-edge:#b8dce3}
+.empresas-directory .company-summary-access{--section-tone:#584b91;--section-bg:#f2eff9;--section-edge:#d4cceb}
+.empresas-directory :is(.company-summary-activity,.company-summary-results){--section-tone:#176952;--section-bg:#eaf6ef;--section-edge:#bcdecf}
+.empresas-directory .company-summary-commercial{--section-tone:#87560c;--section-bg:#fff4df;--section-edge:#e6cc90}
+:is(.dark,[data-theme=dark]) .empresas-directory .company-summary-identity{--section-tone:#9ad7e4;--section-bg:#20363e;--section-edge:#3d6575}
+:is(.dark,[data-theme=dark]) .empresas-directory .company-summary-access{--section-tone:#c5b7f3;--section-bg:#302b44;--section-edge:#66578a}
+:is(.dark,[data-theme=dark]) .empresas-directory :is(.company-summary-activity,.company-summary-results){--section-tone:#8edbb9;--section-bg:#20382f;--section-edge:#3b6c58}
+:is(.dark,[data-theme=dark]) .empresas-directory .company-summary-commercial{--section-tone:#f8d38a;--section-bg:#3a3021;--section-edge:#765c33}
+.empresas-directory .company-summary :is(.company-summary-identity,.company-summary-access,.company-summary-commercial,.company-summary-activity,.company-summary-results){background:var(--section-bg);border-color:var(--section-edge);border-inline-start:4px solid var(--section-tone)}
+.empresas-directory .company-summary :is(.company-summary-identity,.company-summary-access,.company-summary-commercial,.company-summary-activity,.company-summary-results) h3{color:var(--section-tone);font-weight:780;border-bottom:1px solid var(--section-edge);padding-bottom:5px;margin-bottom:6px}
+.empresas-directory .company-summary :is(.company-summary-identity,.company-summary-commercial) h3{margin-top:0}
+.empresas-directory .company-summary .company-summary-contact .company-360-kpi:first-child b{color:var(--section-tone)}
+.empresas-directory .company-summary-contact .company-360-kpi+.company-360-kpi,.empresas-directory .company-summary-activity .company-360-kpi+.company-360-kpi{border-color:var(--section-edge)}
+/* Agreement rows, not nested mini-card boxes; elevate gross tariff, included
+   commission and helper separately without making new amounts. */
+.empresas-directory .company-summary .company-terms-group{padding:5px 3px;background:transparent;border:0;border-radius:0}
+.empresas-directory .company-summary .company-terms-group+.company-terms-group{border-top:1px solid var(--section-edge)}
+.empresas-directory .company-summary .company-terms-group .company-360-kpi{border-color:var(--section-edge);padding:4px 0}
+.empresas-directory .company-summary .company-terms-group h4{margin-bottom:2px;letter-spacing:.055em;color:var(--section-tone);font-size:10px}
+.empresas-directory .company-summary .company-terms-group:first-child .company-360-kpi:first-of-type b{font-size:24px;letter-spacing:-.5px;color:var(--section-tone)}
+.empresas-directory .company-summary .company-terms-group:nth-child(2) .company-360-kpi:last-child b,.empresas-directory .company-summary .company-terms-group:nth-child(3) .company-360-kpi:first-of-type b{font-size:20px;color:var(--section-tone);font-weight:780}
+.empresas-directory .company-summary :is(.company-terms-group,.company-summary-contact) .company-360-kpi b{font-variant-numeric:tabular-nums}
+.empresas-directory .company-summary-activity .company-outcome-empty{margin:7px 0 0;padding-top:6px;border-top:1px solid var(--section-edge);line-height:1.35}
+.empresas-directory .company-summary-side[data-empty-outcomes=true]{display:block}
+.empresas-directory .company-summary-side[data-empty-outcomes=true] .company-summary-activity .company-360-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.empresas-directory .company-summary-side[data-empty-outcomes=true] .company-summary-activity .company-360-kpi{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:2px 5px;border:0}
+.empresas-directory .company-summary-side[data-empty-outcomes=true] .company-summary-activity .company-360-kpi+.company-360-kpi{border-left:1px solid var(--section-edge)}
+.empresas-directory .company-summary-side[data-empty-outcomes=true] .company-summary-activity .company-360-kpi small{font-size:10px;line-height:1.25}
+.empresas-directory .company-summary-side[data-empty-outcomes=true] .company-summary-activity .company-360-kpi b{font-size:19px;line-height:1.1}
+@media(max-width:760px),(max-width:1000px) and (orientation:portrait){
+ .empresas-directory .company-summary :is(.company-summary-identity,.company-summary-access,.company-summary-commercial,.company-summary-activity,.company-summary-results){padding:7px 9px}
+ .empresas-directory .company-summary .company-terms-group{padding:3px 3px}
+ .empresas-directory .company-summary .company-terms-group .company-360-kpi{padding:3px 0}
+ .empresas-directory .company-summary .company-terms-group:first-child .company-360-kpi:first-of-type b{font-size:22px}
+ .empresas-directory .company-summary .company-terms-group:nth-child(2) .company-360-kpi:last-child b,.empresas-directory .company-summary .company-terms-group:nth-child(3) .company-360-kpi:first-of-type b{font-size:18px}
+}
