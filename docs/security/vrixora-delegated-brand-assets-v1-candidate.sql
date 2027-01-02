@@ -166,7 +166,7 @@ begin
       if not exists(select 1 from storage.objects o
          where o.bucket_id='project-branding' and o.name=object_prefix||'/'||required_variant||'.png'
            and o.metadata->>'mimetype'='image/png'
-           and (not delegated or (o.owner_id=auth.uid()::text and case when coalesce(o.metadata->>'size','') ~ '^[0-9]+
+           and (not delegated or (o.owner_id=auth.uid()::text and case when coalesce(o.metadata->>'size','') ~ '^[0-9]+$' then (o.metadata->>'size')::numeric between 1 and 2097152 else false end))) then
         raise exception 'BRAND_VARIANTS_INCOMPLETE' using errcode='22023';
       end if;
     end loop;
@@ -195,33 +195,6 @@ begin
     insert into app_private.vrixora_delegated_operator_audit_v1(project_id,actor_id,action,event,target_id,authorization_reference)
       values(target_project_id,auth.uid(),'brand-cliente-conductor','execute',ticket.id,ticket.authorization_reference);
   end if;
-  return next_revision;
-end;
-$function$
- then (o.metadata->>'size')::numeric between 1 and 2097152 else false end))) then
-        raise exception 'BRAND_VARIANTS_INCOMPLETE' using errcode='22023';
-      end if;
-    end loop;
-  end if;
-  -- Serialize per exact resource, including first insert. Do not touch any other app or asset.
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-       target_project_id::text||':'||target_app_key||':'||target_asset_key,0));
-  select b.* into current_row from app_private.app_brand_assets_v1 b
-    where b.project_id=target_project_id and b.app_key=target_app_key and b.asset_key=target_asset_key;
-  if coalesce(current_row.revision,0) <> expected_revision then
-    raise exception 'BRAND_REVISION_CHANGED' using errcode='40001';
-  end if;
-  if current_row.object_path=target_object_path then return current_row.revision; end if;
-  next_revision := expected_revision+1;
-  insert into app_private.app_brand_assets_v1(project_id,app_key,asset_key,object_path,revision)
-    values(target_project_id,target_app_key,target_asset_key,target_object_path,next_revision)
-    on conflict(project_id,app_key,asset_key) do update set object_path=excluded.object_path,
-      revision=excluded.revision, updated_at=now();
-  insert into public.audit_events(project_id,actor_id,action,entity_type,entity_id,metadata)
-    values(target_project_id,auth.uid(),'publish','app_brand_asset',
-       target_app_key||':'||target_asset_key,
-       jsonb_build_object('old_object_path',current_row.object_path,'new_object_path',target_object_path,
-          'revision',next_revision));
   return next_revision;
 end;
 $function$
