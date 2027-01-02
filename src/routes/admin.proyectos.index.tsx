@@ -1,3 +1,4 @@
+import tuktukProjectMark from "@/features/admin/empresas-pilot/tuktuk-project-mark.svg";
 import { Link, createFileRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useSupabaseAuth } from "@/lib/supabase-auth";
@@ -99,12 +100,12 @@ function ProjectsList() {
               <CardHeader>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-3">
-                    {p.iconUrl ? (
+                    {p.slug === "tuktuk-control" || p.iconUrl ? (
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-muted/30 p-1.5">
                         <img
-                          src={p.iconUrl}
+                          src={p.slug === "tuktuk-control" ? tuktukProjectMark : p.iconUrl!}
                           alt=""
-                          className="h-full w-full rounded-lg object-contain"
+                          className={`h-full w-full rounded-lg object-contain ${p.slug === "tuktuk-control" ? "bg-[#101012] p-0.5" : ""}`}
                         />
                       </div>
                     ) : null}
