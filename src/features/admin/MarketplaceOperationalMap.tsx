@@ -829,6 +829,12 @@ export default function MarketplaceOperationalMap({
   const [mapInitNonce, setMapInitNonce] = useState(0);
   const [mapLoadError, setMapLoadError] = useState(false);
   const [localMode, setLocalMode] = useState(false);
+  const [remoteRestored, setRemoteRestored] = useState(false);
+  const [retryingRemote, setRetryingRemote] = useState(false);
+  const [networkOnline, setNetworkOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine);
+  const [styleEpoch, setStyleEpoch] = useState(0);
+  const remoteRetryCleanup = useRef<(() => void) | null>(null);
+  const automaticRetryUsed = useRef(false);
   const [mapViewportHeight, setMapViewportHeight] = useState<number | null>(null);
   const [driverListMode, setDriverListMode] = useState<"working" | "resting">("working");
   const [expandedDriverId, setExpandedDriverId] = useState<string | null>(null);
@@ -927,6 +933,8 @@ export default function MarketplaceOperationalMap({
   });
   const remoteConfig = localMode ? null : mapConfig.data;
   const selectedLocalStyle = localMode ? localStyle.data : undefined;
+  const showLocal = localMode && !remoteRestored;
+  useEffect(() => { const sync = () => setNetworkOnline(navigator.onLine); window.addEventListener("online",sync);window.addEventListener("offline",sync);return()=>{window.removeEventListener("online",sync);window.removeEventListener("offline",sync);}; }, []);
   const mapUnavailable = !mapLoaded && localMode && (mapLoadError || localStyle.isError);
   useEffect(() => {
     if (mapConfig.isError && !mapConfig.isFetching && operationalReady && !localMode) setLocalMode(true);
@@ -934,6 +942,7 @@ export default function MarketplaceOperationalMap({
   const retryInteractiveMap = useCallback(() => {
     setMapLoadError(false);
     setLocalMode(false);
+    setRemoteRestored(false);
     if (mapConfig.isError || !mapConfig.data) void mapConfig.refetch();
     setMapInitNonce((value) => value + 1);
   }, [mapConfig.isError, mapConfig.data, mapConfig.refetch]);
@@ -945,6 +954,71 @@ export default function MarketplaceOperationalMap({
     window.addEventListener("online", retryInteractiveMap);
     return () => window.removeEventListener("online", retryInteractiveMap);
   }, [isVisible, mapUnavailable, retryInteractiveMap]);
+
+  // Restore the approved style on the SAME map: no new map session, no blank
+  // canvas, no changes to camera or DOM markers while the network catches up.
+  const tryApprovedStyle = useCallback(async () => {
+    const map = mapRef.current, local = selectedLocalStyle;
+    if (!showLocal || !mapLoaded || !local || !map || remoteRetryCleanup.current || !navigator.onLine) return;
+    const canvas = map.getCanvas();
+    let ended = false, watchdog = 0;
+    const detach = () => {
+      if (ended) return;
+      ended = true; window.clearTimeout(watchdog);
+      map.off("idle", checkReady); map.off("render", checkReady);
+      remoteRetryCleanup.current = null;
+    };
+    const finish = (success: boolean) => {
+      if (ended) return;
+      detach();
+      if (mapRef.current !== map) return;
+      if (success) {
+        canvas.style.opacity = "1"; setRemoteRestored(true); setStyleEpoch(e => e + 1);
+      } else {
+        // Keep the local Canvas and live DOM markers visible even if the
+        // renderer needs time to restore the local style.
+        try { map.setStyle(local, { diff: false }); } catch { /* canvas still available */ }
+        canvas.style.opacity = "0";
+      }
+      setRetryingRemote(false);
+    };
+    const checkReady = () => {
+      if (ended || mapRef.current !== map || !map.isStyleLoaded() || !map.areTilesLoaded()) return;
+      // Idle alone can follow failed tile requests. Require real, non-radar
+      // base-map features, not simply the style JSON or our own markers.
+      try {
+        const geographic = map.queryRenderedFeatures().some(feature => typeof feature.source === "string" && feature.source !== MAP_SOURCE_POINTS && feature.source !== MAP_SOURCE_ROUTES && feature.source !== "havana-oadbl-roads");
+        if (geographic) finish(true);
+      } catch { /* keep the local map until a valid frame */ }
+    };
+    remoteRetryCleanup.current = detach;
+    setRetryingRemote(true);
+    automaticRetryUsed.current = true;
+    watchdog = window.setTimeout(() => finish(false), 30_000);
+    let config = mapConfig.data;
+    if (!config) {
+      const result = await mapConfig.refetch();
+      config = result.data;
+    }
+    if (ended || mapRef.current !== map) return;
+    if (!config) { detach(); setRetryingRemote(false); return; }
+    canvas.style.opacity = "0";
+    mapboxgl.accessToken = config.accessToken;
+    const url = config.mapStyle.startsWith("mapbox://styles/") ? config.mapStyle : `mapbox://styles/${config.mapStyle}`;
+    try {
+      map.setStyle(url, { diff: false });
+      map.on("idle", checkReady); map.on("render", checkReady);
+
+    } catch { finish(false); }
+  }, [showLocal, mapLoaded, selectedLocalStyle, mapConfig.data, mapConfig.refetch]);
+
+  useEffect(() => {
+    if (!isVisible || !showLocal || !mapLoaded || automaticRetryUsed.current) return;
+    const run = () => { if (navigator.onLine && !automaticRetryUsed.current) void tryApprovedStyle(); };
+    const timer = window.setTimeout(run, 15_000);
+    window.addEventListener("online", run);
+    return () => { window.clearTimeout(timer); window.removeEventListener("online", run); };
+  }, [isVisible, showLocal, mapLoaded, tryApprovedStyle]);
 
   const driverAvatars = useQuery({
     queryKey: ["marketplace-operational-driver-avatars", projectId],
@@ -1068,7 +1142,7 @@ export default function MarketplaceOperationalMap({
   // the geographic reference remains visible behind the live DOM markers.
   useEffect(() => {
     const canvas = localRoadCanvasRef.current, map = mapRef.current;
-    if (!localMode || !mapLoaded || !selectedLocalStyle || !canvas || !map || typeof map.getBounds !== "function") return;
+    if (!showLocal || !mapLoaded || !selectedLocalStyle || !canvas || !map || typeof map.getBounds !== "function") return;
     const source = selectedLocalStyle.sources["havana-oadbl-roads"] as { data?: { features?: { geometry: { coordinates: number[][][] } }[] } };
     const groups = source.data?.features ?? [];
     const ctx = canvas.getContext("2d");
@@ -1103,7 +1177,7 @@ export default function MarketplaceOperationalMap({
     };
     localRoadRedraw.current=draw;map.on("move", draw);map.on("resize", draw);draw();
     return () => {localRoadRedraw.current=null;window.cancelAnimationFrame(frame); map.off("move",draw);map.off("resize",draw);};
-  }, [localMode, mapLoaded, selectedLocalStyle]);
+  }, [showLocal, mapLoaded, selectedLocalStyle]);
 
   const selectedJob = useMemo(
     () => operational.data?.jobs.find((job) => job.jobId === selectedJobId) ?? null,
@@ -1303,6 +1377,8 @@ export default function MarketplaceOperationalMap({
     };
 
     let stylePrepared = false;
+    let styleNeedsSync = false;
+    let someStyleProgress = false;
     let firstRenderArmed = false;
 
     const prepareStyle = () => {
@@ -1310,8 +1386,10 @@ export default function MarketplaceOperationalMap({
         return;
       }
 
-      if (!stylePrepared) {
+      someStyleProgress = true;
+      if (!stylePrepared || !map.getSource(MAP_SOURCE_POINTS)) {
         addOperationalLayers(map);
+        if (stylePrepared) { styleNeedsSync = true; featureSignatureRef.current = { points: "", routes: "" }; }
         stylePrepared = true;
       }
 
@@ -1319,11 +1397,21 @@ export default function MarketplaceOperationalMap({
     };
 
     const markReady = () => {
-      if (ready || disposed || !map || mapRef.current !== map || !map.isStyleLoaded()) {
+      if (disposed || !map || mapRef.current !== map || !map.isStyleLoaded()) {
         return;
       }
 
+      if (!ready && !local) {
+        // Initial success also requires a genuine geographic frame; do not
+        // call an empty style ready merely because its tiles stopped loading.
+        try { if (!map.areTilesLoaded() || !map.queryRenderedFeatures().some(feature => typeof feature.source === "string" && feature.source !== MAP_SOURCE_POINTS && feature.source !== MAP_SOURCE_ROUTES)) return; }
+        catch { return; }
+      }
       prepareStyle();
+      if (ready) {
+        if (styleNeedsSync) { styleNeedsSync = false; setStyleEpoch(value => value + 1); }
+        return;
+      }
       ready = true;
 
         setMapLoadError(false);
@@ -1352,6 +1440,7 @@ export default function MarketplaceOperationalMap({
     // Do not store, stringify, render or log them. A tile error is not fatal;
     // the readiness watchdog handles genuine startup failures.
     const captureMapError = () => undefined;
+    const captureStyleProgress = (event: { dataType?: string }) => { if (event.dataType === "style") someStyleProgress = true; };
 
     const initialize = () => {
       if (disposed || initializationFailed || mapRef.current) {
@@ -1403,6 +1492,7 @@ export default function MarketplaceOperationalMap({
       map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-left");
 
       map.on("style.load", prepareStyle);
+      map.on("styledata", captureStyleProgress);
       map.on("load", revealOnFirstRender);
       map.on("idle", markReady);
       map.on("error", captureMapError);
@@ -1413,22 +1503,19 @@ export default function MarketplaceOperationalMap({
         settleMap();
       }
 
+      const failStartup = () => {
+        if (disposed || !map || mapRef.current !== map || ready) return;
+        map.resize(); map.triggerRepaint();
+        if (!local) setLocalMode(true);
+        else setMapLoadError(true);
+      };
       watchdog = window.setTimeout(() => {
-        if (disposed || !map || mapRef.current !== map || ready) {
-          return;
-        }
-
-        map.resize();
-        map.triggerRepaint();
-
-        if (!local) {
-          // Prefer the already hosted local road network over showing a black
-          // canvas through another remote request cycle.
-          setLocalMode(true);
-          return;
-        }
-        setMapLoadError(true);
-      }, local ? 15_000 : 8_000);
+        if (disposed || !map || mapRef.current !== map || ready) return;
+        // A slow device with actual style progress deserves a bounded extra
+        // interval rather than abandoning the approved style at eight seconds.
+        if (!local && someStyleProgress) watchdog = window.setTimeout(failStartup, 8_000);
+        else failStartup();
+      }, local ? 15_000 : 12_000);
     };
 
     const observer = new ResizeObserver(() => {
@@ -1450,6 +1537,8 @@ export default function MarketplaceOperationalMap({
 
     return () => {
       disposed = true;
+      remoteRetryCleanup.current?.();
+      setRetryingRemote(false);
 
       observer.disconnect();
 
@@ -1481,6 +1570,7 @@ export default function MarketplaceOperationalMap({
 
       if (map) {
         map.off("style.load", prepareStyle);
+        map.off("styledata", captureStyleProgress);
         map.off("load", revealOnFirstRender);
         map.off("idle", markReady);
         map.off("error", captureMapError);
@@ -2052,7 +2142,7 @@ export default function MarketplaceOperationalMap({
       routeSource.setData(routesData as never);
       featureSignatureRef.current.routes = routesSignature;
     }
-  }, [pointFeatures, routeFeatures, mapConfig.data, mapLoaded]);
+  }, [pointFeatures, routeFeatures, mapConfig.data, mapLoaded, styleEpoch]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2080,7 +2170,7 @@ export default function MarketplaceOperationalMap({
       mapViewMode === "operations" && layers.routes,
     );
     setLayerVisibility(map, MAP_LAYERS.incidents, mapViewMode === "operations" && layers.incidents);
-  }, [layers, mapLoaded, mapViewMode]);
+  }, [layers, mapLoaded, mapViewMode, styleEpoch]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2563,7 +2653,7 @@ export default function MarketplaceOperationalMap({
               ) : null}
             </div>
 
-            {localMode && selectedLocalStyle ? <canvas data-testid="radar-local-road-underlay" ref={localRoadCanvasRef} className="absolute inset-0 h-full w-full pointer-events-none" aria-hidden="true" /> : null}
+            {showLocal && selectedLocalStyle ? <canvas data-testid="radar-local-road-underlay" ref={localRoadCanvasRef} className="absolute inset-0 h-full w-full pointer-events-none" aria-hidden="true" /> : null}
             {(remoteConfig || selectedLocalStyle) ? (
               <div ref={mapNodeRef} className="absolute inset-0 h-full w-full" />
              ) : (mapConfig.isLoading || localMode && !mapUnavailable && !selectedLocalStyle) ? (
@@ -2572,10 +2662,10 @@ export default function MarketplaceOperationalMap({
               </div>
             ) : null}
 
-            {localMode && !mapUnavailable ? (
+            {showLocal && !mapUnavailable ? (
               <div role="status" className="absolute bottom-3 left-14 right-14 z-10 max-w-sm rounded-xl border border-white/15 bg-slate-950/90 px-3 py-2 text-xs text-white shadow-lg">
                 {mapLoaded ? "Mapa local de La Habana · posiciones según GPS recibido · © OpenStreetMap" : "Cargando mapa local de La Habana…"}
-                {mapLoaded && <button type="button" className="ml-2 underline text-cyan-200" onClick={retryInteractiveMap}>Volver al mapa habitual</button>}
+                {mapLoaded && <button type="button" disabled={retryingRemote || !networkOnline} className="ml-2 underline text-cyan-200" onClick={() => void tryApprovedStyle()}>{retryingRemote ? "Recuperando mapa habitual…" : !networkOnline ? "Sin conexión" : "Volver al mapa habitual"}</button>}
               </div>
             ) : null}
             {!localMode && !mapLoaded && remoteConfig && !mapUnavailable ? (
