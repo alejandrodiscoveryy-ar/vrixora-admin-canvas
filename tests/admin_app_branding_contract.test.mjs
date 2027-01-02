@@ -37,3 +37,25 @@ test("La carga y guardado requieren entrada explícita; el fallo conserva el rec
   assert.match(ui,/onClick=\{\(\) => setDraft\(null\)\}/);
   assert.match(ui,/legacyIcon/);
 });
+
+import {uniformOpaqueColor,transparentArtwork} from "../src/lib/app-brand-preview.mjs";
+test("Las tres variantes exteriores usan recursos opacos; fondo exacto, nunca un valor inventado",()=>{
+ assert.match(ui,/projectIconVariantUrl\(source, "android-launcher-192.png"\)/);
+ assert.match(ui,/\["android-launcher-192.png","round-192.png","maskable-192.png"\]/);
+ assert.match(ui,/readPublishedOpaqueBackground\(projectIconVariantUrl\(savedExteriorUrl!, "maskable-192.png"\)\)/);
+ assert.match(ui,/savedExteriorUrl \? actualBackground\.data \?\? null : iconBackground/);
+ assert.match(ui,/Fondo publicado no comprobado/);
+ const green=[16,46,41,255],blue=[15,23,42,255];
+ assert.equal(uniformOpaqueColor([green,green,green,green]),"#102e29");
+ assert.equal(uniformOpaqueColor([blue,blue,blue,blue]),"#0f172a");
+ assert.equal(uniformOpaqueColor([green,green,green,blue]),null);
+ assert.equal(uniformOpaqueColor([green,green,green,[16,46,41,0]]),null);
+});
+test("Logo, arranque y mascota TukTuk requieren transparencia, exterior conserva sus variantes",()=>{
+ assert.match(ui,/targetApp !== "vrixora" && key !== "exterior"\) await requireTransparentArtwork\(file\)/);
+ assert.equal(transparentArtwork([1,2,3,255,0,0,0,0]),true);
+ assert.equal(transparentArtwork([1,2,3,255,0,0,0,255]),false);
+ assert.equal(transparentArtwork([1,2,3,0,0,0,0,0]),false);
+ const delegated=readFileSync(new URL("../src/features/delegated-operator-candidate/brand-api.ts",import.meta.url),"utf8");
+ assert.match(delegated,/asset!=='exterior'\)await requireTransparentArtwork\(file\)/);
+});
