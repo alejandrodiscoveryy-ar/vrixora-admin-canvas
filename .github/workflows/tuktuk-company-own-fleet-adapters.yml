@@ -53,8 +53,8 @@ jobs:
       - name: Browser candidate, isolated from production
         run: |
           mkdir -p "$RUNNER_TEMP/fleet" "$RUNNER_TEMP/fleet-pw"
-          bun build tests/company_own_fleet_adapters_fixture.tsx --target browser --outfile "$RUNNER_TEMP/fleet/app.js"
-          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/fleet/index.html"
+          ./node_modules/.bin/esbuild tests/company_own_fleet_adapters_fixture.tsx --bundle --platform=browser --format=esm --outfile="$RUNNER_TEMP/fleet/app.js" --jsx=automatic --define:import.meta.env='{}'
+          printf '<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./app.css"><div id="root"></div><script type="module" src="./app.js"></script></html>' > "$RUNNER_TEMP/fleet/index.html"
           npm install --prefix "$RUNNER_TEMP/fleet-pw" playwright@1.51.1
           "$RUNNER_TEMP/fleet-pw/node_modules/.bin/playwright" install --with-deps chromium
           python3 -m http.server 8929 --bind 127.0.0.1 --directory "$RUNNER_TEMP/fleet" &
