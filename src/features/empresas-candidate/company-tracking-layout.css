@@ -105,3 +105,14 @@
  .company-tracking-zoom button{min-width:44px;min-height:44px}
  .company-tracking-stop-head button{width:44px;height:44px;min-width:44px;min-height:44px}
 }
+
+/* Expanded view reuses the mounted map, controls and stop popups. The local
+   fixed-ratio canvas letterboxes exactly like the SVG's default meet viewBox. */
+.company-tracking-canvas[data-expanded=true]{
+ position:fixed;inset:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+ width:auto;max-width:none;height:auto;max-height:none;aspect-ratio:auto;z-index:1000;
+ background:#1d2932;box-shadow:0 0 0 100vmax #101820d9;
+}
+.company-tracking-canvas[data-expanded=true]>canvas{object-fit:contain}
+.company-tracking-canvas[data-expanded=true]>.company-tracking-zoom button{min-width:44px;min-height:44px}
+.company-tracking-canvas[data-expanded=true] .company-tracking-stop-head button{min-width:44px;min-height:44px;width:44px;height:44px}
