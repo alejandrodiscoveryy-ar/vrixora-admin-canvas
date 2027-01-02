@@ -12,13 +12,21 @@ try {
   assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),1);
   assert.doesNotMatch(await page.locator("body").innerText(),/FIXTURE_SECRET|access_token|api\.mapbox\.com/);
   const button=page.getByRole("button",{name:"Volver al mapa habitual"});const b=await button.boundingBox();assert.ok(b.x>=0&&b.x+b.width<=width);
-  await page.evaluate(()=>{window.__mapFixture.mode="slow"});await button.click();await page.getByRole("button",{name:"Recuperando mapa habitual…"}).waitFor();assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),1);assert.equal(await page.evaluate(()=>window.__mapFixture.pins.length),7);await page.waitForFunction(()=>window.__mapFixture.attempts===2&&window.__mapFixture.styleChanges===1&&window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4);assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),0);await page.close();
+  await page.evaluate(()=>{window.__mapFixture.mode="partial-delayed"});await button.click();await page.getByRole("button",{name:"Recuperando mapa habitual…"}).waitFor();assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),1);assert.equal(await page.evaluate(()=>window.__mapFixture.pins.length),7);await page.waitForFunction(()=>window.__mapFixture.attempts===2&&window.__mapFixture.styleChanges===1&&window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4);await page.getByText(/Mapa local de La Habana · posiciones/).waitFor({state:"hidden",timeout:12000});await page.close();
  }
  const page=await browser.newPage({viewport:{width:390,height:844}});
- for(const mode of ["slow","progress"]){await page.goto(`http://127.0.0.1:4180/?map=${mode}`);await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4,{},{timeout:25000});assert.equal(await page.evaluate(()=>window.__mapFixture.localAttempts),0);}
+ for(const mode of ["partial","partial-tile","partial-delayed"]){
+  const p=await browser.newPage({viewport:{width:390,height:844}});await p.goto(`http://127.0.0.1:4180/?map=${mode}`);
+  await p.waitForFunction(()=>window.__mapFixture?.pins.length===7,{},{timeout:10000});
+  if(mode==="partial-delayed")assert.equal(await p.getByText("Conectando mapa…").count(),1,"markers appear before remaining tile requests complete");
+  await p.getByText("Conectando mapa…").waitFor({state:"hidden",timeout:10000});
+  await p.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4);
+  await p.clock.install();await p.clock.fastForward(25_000);assert.equal(await p.evaluate(()=>window.__mapFixture.localAttempts),0,"visible primary never replaced for pending tiles");assert.equal(await p.evaluate(()=>window.__mapFixture.pins.length),7);await p.close();
+ }
+ for(const mode of ["slow","progress"]){await page.goto(`http://127.0.0.1:4180/?map=${mode}`);await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4,{},{timeout:25000});await page.getByText("Conectando mapa…").waitFor({state:"hidden",timeout:12000});assert.equal(await page.evaluate(()=>window.__mapFixture.localAttempts),0);}
  await page.goto("http://127.0.0.1:4180/?map=error");await page.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4,{},{timeout:40000});
  await page.context().setOffline(true);await page.getByRole("button",{name:"Sin conexión"}).waitFor();assert.ok(await page.getByRole("button",{name:"Sin conexión"}).isDisabled());assert.equal(await page.evaluate(()=>window.__mapFixture.styleChanges),0);
- await page.evaluate(()=>window.__mapFixture.mode="ok");await page.context().setOffline(false);await page.waitForFunction(()=>window.__mapFixture.styleChanges===1&&window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4);assert.equal(await page.getByText(/Mapa local de La Habana · posiciones/).count(),0);
+ await page.evaluate(()=>window.__mapFixture.mode="ok");await page.context().setOffline(false);await page.waitForFunction(()=>window.__mapFixture.styleChanges===1&&window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4);await page.getByText(/Mapa local de La Habana · posiciones/).waitFor({state:"hidden",timeout:12000});
 
  const failed=await browser.newPage({viewport:{width:390,height:844}});
  await failed.goto("http://127.0.0.1:4180/?map=error");await failed.waitForFunction(()=>window.__mapFixture.sources["tuktuk-live-routes"]?.features.length===4,{},{timeout:40000});
