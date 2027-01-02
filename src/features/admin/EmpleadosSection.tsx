@@ -84,7 +84,7 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
   });
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-3 max-md:flex max-md:flex-col max-md:gap-3 max-md:space-y-0">
       {premium ? (
         <div className="flex flex-wrap justify-end">
           {canManage ? (
@@ -112,7 +112,7 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
       )}
 
       {/* Bloque Informativo: Roles del Proyecto */}
-      <SectionCard density="compact" appearance="premium" title="Roles del proyecto y permisos" module="empleados">
+      <SectionCard density="compact" appearance="premium" title="Roles del proyecto y permisos" module="empleados" className="max-md:order-2">
         
         <div className="grid min-w-0 gap-3 text-xs sm:grid-cols-3">
           {([
@@ -162,7 +162,7 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
           </TableHeader>
           <TableBody>
             {rows.map((member) => (
-              <TableRow key={member.id} className="group hover:bg-muted/40 transition-colors">
+              <TableRow key={member.id} className="group hover:bg-muted/40 transition-colors max-md:!bg-[var(--surface-2)]">
                 <TableCell className="max-md:before:content-none">
                   <div className="flex min-w-0 max-w-full items-center gap-3">
                     <Avatar className="h-9 w-9 border border-border/70">
@@ -211,7 +211,7 @@ export default function EmpleadosSection({ projectId, premium = false }: { proje
                     </Badge>
                   )}
                 </TableCell>
-                <TableCell data-label="Acciones" className="text-right max-md:gap-2">
+                <TableCell data-label="Acciones" className={`text-right max-md:gap-2 ${canManage && member.role !== "owner" ? "" : "max-md:hidden"}`}>
                   {canManage && member.role !== "owner" && (
                     <Button
                       variant="ghost"
