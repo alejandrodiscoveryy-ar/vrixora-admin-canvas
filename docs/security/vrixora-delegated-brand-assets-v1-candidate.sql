@@ -47,7 +47,7 @@ declare t app_private.vrixora_brand_upload_ticket_v1;
 begin
  if auth.uid() is null or p_owner is distinct from auth.uid()::text then return false;end if;
  select x.* into t from app_private.vrixora_brand_upload_ticket_v1 x where x.actor_id=auth.uid() and x.expires_at>clock_timestamp() and x.consumed_at is null
- and (x.object_path=p_name or (x.asset_key='exterior' and p_name ~ ('^'||regexp_replace(x.object_path,'\\.png$','')||'/(favicon-(16|32|48)|pwa-(192|512)|android-launcher-192|maskable-(192|512)|shortcut-(96|192)|windows-(44|150|310)|apple-touch-180|adaptive-(foreground|background|monochrome)-432|round-(192|512)|notification-(24|48|72|96))\\.png$')));
+ and (x.object_path=p_name or (x.asset_key='exterior' and p_name ~ ('^'||regexp_replace(x.object_path,'\.png$','')||'/(favicon-(16|32|48)|pwa-(192|512)|android-launcher-192|maskable-(192|512)|shortcut-(96|192)|windows-(44|150|310)|apple-touch-180|adaptive-(foreground|background|monochrome)-432|round-(192|512)|notification-(24|48|72|96))\.png$')));
  if not found or not app_private.vrixora_brand_scope_v1(t.app_key,t.asset_key) then return false;end if;
  perform app_private.vrixora_brand_require_lease_v1(t.project_id);
  return true;
